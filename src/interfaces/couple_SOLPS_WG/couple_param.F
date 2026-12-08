@@ -29,7 +29,12 @@ cpg called from find_param.f
 
 #ifndef DEF_NPHID
 #define DEF_NPHID 1
+#ifdef B25_EIRENE
       N3RD=DEF_NPHID
+#else
+C  standalone: keep the toroidal dimension from the input (NLTOR)
+      N3RD=MAX(N3RD,DEF_NPHID)
+#endif
 #endif
 
 #ifndef DEF_NGSTAL

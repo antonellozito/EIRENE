@@ -198,6 +198,17 @@ C     READ IN THE NUMBER OF TRIANGLES AND ATTRIBUTES OF THE TRIANGLES
 
       NKNOT=NRKNOT
       NTRI=NTRII
+C  toroidal grid on triangles: one cell per slot more (NR1ST=NTRII+1);
+C  arrays indexed by triangle number (INMP3I etc.) need
+C  N1ST >= NTRI, as FIND_TRIANG_DIM sets it in runs without interface;
+C  triangles have no poloidal index (IF0COP sets NP2ND=1);
+C  N3RD > 1 only with NLTOR (FIND_PARAM), the NLTOR flag itself
+C  is not set yet here
+      IF (N3RD.GT.1.AND.NTRII.GT.0) THEN
+        NTRI=NTRII+1
+        N1ST=MAX(N1ST,NTRI)
+        N2ND=1
+      ENDIF
 csw 09jan2012
       IF(NOPTIM.LT.0) NOPTIM=(NTRII+1)*N3RD !VK no storage optimization
 csw

@@ -985,12 +985,12 @@ C   POINT TO BE SAMPLED WITHIN TRIANGLE 2
 
 C...................................................................
       case (4)
-        X1=XTRIAN(NECKE(1,NCELL))
-        X2=XTRIAN(NECKE(2,NCELL))
-        X3=XTRIAN(NECKE(3,NCELL))
-        Y1=YTRIAN(NECKE(1,NCELL))
-        Y2=YTRIAN(NECKE(2,NCELL))
-        Y3=YTRIAN(NECKE(3,NCELL))
+        X1=XTRIAN(NECKE(1,NRCELL))
+        X2=XTRIAN(NECKE(2,NRCELL))
+        X3=XTRIAN(NECKE(3,NRCELL))
+        Y1=YTRIAN(NECKE(1,NRCELL))
+        Y2=YTRIAN(NECKE(2,NRCELL))
+        Y3=YTRIAN(NECKE(3,NRCELL))
         Z1=0.
         Z2=0.
         Z3=0.

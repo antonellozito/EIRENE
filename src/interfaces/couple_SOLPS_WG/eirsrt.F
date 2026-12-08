@@ -133,6 +133,9 @@ C
 C
       SAVE
       DATA IFIRST/0/, ifrst_save/0/
+C  coupled run: FLUX_SAVE is managed here, in every branch (IF1COP takes
+C  the input fluxes only in standalone runs, which never call EIRSRT)
+      flux_saved=.true.
 csw 28feb2011 mpi
       if(.not.allocated(fluxes)) allocate(fluxes(nstra),fluxs(nstra))
       call mpi_comm_rank(MPI_COMM_WORLD,rank_mpi,ierr_mpi)
@@ -364,7 +367,6 @@ csw 24oct2011
           DO ISTRAI=1,NSTRA
             FLUX_save(ISTRAI)=FLUXES(ISTRAI)
           ENDDO
-          flux_saved=.true.
         endif
 
 
