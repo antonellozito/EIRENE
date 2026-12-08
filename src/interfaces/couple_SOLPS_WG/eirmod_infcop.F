@@ -815,10 +815,41 @@ csw
         NR1ST=NTRII+1
         NLPOL=.FALSE.
         NP2ND=1
+C  cell index strides of the toroidal grid: set in CHECK_GEOM_CONSIST
+C  from the input mesh, they must follow the triangle mesh defined here
+        IF (NLTOR) THEN
+          NR1P2=NR1ST
+          NP2T3=NP2ND
+        ENDIF
         NR1TAL=NTRII
         NP2TAL=NP2ND
         NT3TAL=NT3RD
         NSBOX_TAL=NR1TAL*NP2TAL*NT3TAL*NBMLT+NRADD
+C  toroidal grid: the scoring map above covers the first toroidal slot;
+C  slot K of the geometry (stride NR1ST) scores into slot K of the tally
+C  grid (stride NR1TAL); the additional cells follow the last slot
+        IF (NLTOR) THEN
+          DO K=2,NT3RD
+            DO ITRI=1,NR1ST
+              IC=NCLTAL(ITRI)
+              IF (IC.GT.0) IC=IC+(K-1)*NR1TAL
+              NCLTAL(ITRI+(K-1)*NR1ST)=IC
+            END DO
+          END DO
+          DO IC=1,NRADD
+            NCLTAL(NR1ST*NT3RD+IC)=NCVTOT+IC
+          END DO
+C  the per-cell switches of the additional surfaces, set above for the
+C  triangles of the first toroidal slot, hold for the same triangle in
+C  every slot
+          DO I=1,NLIM
+            DO K=2,NT3RD
+              DO ITRI=1,NTRII
+                IGJUM3(ITRI+(K-1)*NR1ST,I)=IGJUM3(ITRI,I)
+              END DO
+            END DO
+          END DO
+        ENDIF
         NGITT = COUNT(INMTI(1:3,1:NTRII) .NE. 0)
       ELSE IF (.NOT.NLTRIMESH) THEN
         CALL EIRENE_LEER(2)
@@ -1393,10 +1424,23 @@ C
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: IENTRY
       INTEGER :: IN, IT, IFL, IPLSV, IPLSTI, JPLS,
-     I           IAIN, IREAD, ISTRAI, ITRI, IC
+     I           IAIN, IREAD, ISTRAI, ITRI, IC, IT3, IOFF
       REAL(DP) :: BX, BY, BZ, BN
       EXTERNAL :: EIRENE_PLASM, EIRENE_LEER,
      .            EIRENE_EXIT_OWN, EIRENE_READ_TARGET_DATA
+C
+C  periodic wedge (toroidal sectors, toroidal range ZDF below 2 pi): the
+C  cell volumes are made full-torus equivalent, so that the sources given
+C  for the full torus (recycling, puffs) and the volume sources computed
+C  from VOL (recombination) give full-torus densities and strengths. Done
+C  once, right after VOL is set, on the same condition as VOLTAL in INPUT;
+C  the tracking keeps the wedge geometry (CELDIA is set before)
+      IF (IENTRY.EQ.0 .AND. IITER.LE.1 .AND. ITIMV.LE.1 .AND.
+     .    NLTOR .AND. NLTRA .AND. ZDF.LT.PI2A*(1._DP-1.E-10_DP)) THEN
+        VOL(1:NSURF)=VOL(1:NSURF)*PI2A/ZDF
+        WRITE (iunout,*) 'IF1COP: WEDGE OF ',ZDF/DEGRAD,
+     .    ' DEGREES, CELL VOLUMES 1..',NSURF,' MULTIPLIED BY ',PI2A/ZDF
+      ENDIF
 
 C
 C   NOW READ THE PLASMA STATE GIVEN BY BRAAMS
@@ -1793,6 +1837,44 @@ cdr                       evaluated on computational grid. See Manual.
 
         ENDIF
  2300 CONTINUE
+C
+C  toroidal grid: the B2.5 plasma is toroidally symmetric, every toroidal
+C  slot gets the values of the first one; virtual species from fort.13
+C  (IFLB -13) keep their own values in each slot
+      IF (NLTOR) THEN
+        DO IT3=2,NT3RD
+          IOFF=(IT3-1)*NR1ST
+          DO ITRI=1,NTRII
+            TEINTF(IOFF+ITRI)=TEINTF(ITRI)
+            TIINTF(:,IOFF+ITRI)=TIINTF(:,ITRI)
+            DIINTF(:,IOFF+ITRI)=DIINTF(:,ITRI)
+            ZIIN(:,IOFF+ITRI)=ZIIN(:,ITRI)
+            VXINTF(:,IOFF+ITRI)=VXINTF(:,ITRI)
+            VYINTF(:,IOFF+ITRI)=VYINTF(:,ITRI)
+            VZINTF(:,IOFF+ITRI)=VZINTF(:,ITRI)
+            BXINTF(IOFF+ITRI)=BXINTF(ITRI)
+            BYINTF(IOFF+ITRI)=BYINTF(ITRI)
+            BZINTF(IOFF+ITRI)=BZINTF(ITRI)
+            BFINTF(IOFF+ITRI)=BFINTF(ITRI)
+            VLINTF(IOFF+ITRI)=VLINTF(ITRI)
+            ADINTF(:,IOFF+ITRI)=ADINTF(:,ITRI)
+          END DO
+          DO JPLS=1,NPLSI
+            IF (IFLB(JPLS).EQ.-13) THEN
+              IPLSTI=MPLSTI(JPLS)
+              IPLSV=MPLSV(JPLS)
+              DO ITRI=IOFF+1,IOFF+NTRII
+                DIINTF(JPLS,ITRI)=DIIN(JPLS,ITRI)
+                VXINTF(IPLSV,ITRI)=VXIN(IPLSV,ITRI)
+                VYINTF(IPLSV,ITRI)=VYIN(IPLSV,ITRI)
+                VZINTF(IPLSV,ITRI)=VZIN(IPLSV,ITRI)
+                TIINTF(IPLSTI,ITRI)=TIIN(IPLSTI,ITRI)
+                ZIIN(JPLS,ITRI)=0.0
+              END DO
+            END IF
+          END DO
+        END DO
+      ENDIF
 C
 c.......................................................................
 C
