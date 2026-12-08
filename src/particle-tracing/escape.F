@@ -541,12 +541,12 @@ C  NOTHING ELSE TO BE DONE, RETURN
 C
       IF (ILIIN(MSURF).EQ.2.AND..NOT.LTRANS) THEN
         IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           SPUMP(ISPZ,MSURF)=SPUMP(ISPZ,MSURF)+WPR
           IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             SPUMP(ISPZ,MSURFG)=SPUMP(ISPZ,MSURFG)+WPR
@@ -584,20 +584,20 @@ cdr this next stuff can go into update_surface(wpr,2)
 C
         IF (ITYP.EQ.1) THEN
           IF (LERFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFAAT(IATM,MSURF)=ERFAAT(IATM,MSURF)+E0*WPR
           ENDIF
           IF (LPRFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFAAT(IATM,MSURF)=PRFAAT(IATM,MSURF)+WPR
             IF (NLSPCSCL_ATM) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT2(IATM,IATM)=PRFAAT2(IATM,IATM)+WPR
@@ -605,7 +605,7 @@ C
               LMETSPW2(IATM,0) = .TRUE.
               LMETSPW2(IATM,IATM) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT(IATM+IATM*NATM,MSURF)=
@@ -618,20 +618,20 @@ C
           IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
         ELSEIF (ITYP.EQ.2) THEN
           IF (LERFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFMML(IMOL,MSURF)=ERFMML(IMOL,MSURF)+E0*WPR
           ENDIF
           IF (LPRFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFMML(IMOL,MSURF)=PRFMML(IMOL,MSURF)+WPR
             IF (NLSPCSCL_MOL) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML2(IMOL,IMOL)=PRFMML2(IMOL,IMOL)+WPR
@@ -639,7 +639,7 @@ C
               LMETSPW2(IMOL,0) = .TRUE.
               LMETSPW2(IMOL,IMOL) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML(IMOL+IMOL*NMOL,MSURF)=
@@ -652,20 +652,20 @@ C
           IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
         ELSEIF (ITYP.EQ.3) THEN
           IF (LERFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFIIO(IION,MSURF)=ERFIIO(IION,MSURF)+E0*WPR
           ENDIF
           IF (LPRFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFIIO(IION,MSURF)=PRFIIO(IION,MSURF)+WPR
             IF (NLSPCSCL_ION) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO2(IION,IION)=PRFIIO2(IION,IION)+WPR
@@ -673,7 +673,7 @@ C
               LMETSPW2(IION,0) = .TRUE.
               LMETSPW2(IION,IION) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO(IION+IION*NION,MSURF)=
@@ -686,20 +686,20 @@ C
           IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
         ELSEIF (ITYP.EQ.0) THEN
           IF (LERFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFPHPHT(IPHOT,MSURF)=ERFPHPHT(IPHOT,MSURF)+E0*WPR
           ENDIF
           IF (LPRFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFPHPHT(IPHOT,MSURF)=PRFPHPHT(IPHOT,MSURF)+WPR
             IF (NLSPCSCL_PHOT) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT2(IPHOT,IPHOT)=PRFPHPHT2(IPHOT,IPHOT)+WPR
@@ -707,7 +707,7 @@ C
               LMETSPW2(IPHOT,0) = .TRUE.
               LMETSPW2(IPHOT,IPHOT) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)=
@@ -722,20 +722,20 @@ C
         IF (MSURFG.GT.0) THEN
           IF (ITYP.EQ.1) THEN
             IF (LERFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFAAT(IATM,MSURFG)=ERFAAT(IATM,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT(IATM,MSURFG)=PRFAAT(IATM,MSURFG)+WPR
               IF (NLSPCSCL_ATM) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFAAT2(IATM,IATM)=PRFAAT2(IATM,IATM)+WPR
@@ -743,7 +743,7 @@ C
                 LMETSPW2(IATM,0) = .TRUE.
                 LMETSPW2(IATM,IATM) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFAAT(IATM+IATM*NATM,MSURFG)=
@@ -756,20 +756,20 @@ C
             IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
           ELSEIF (ITYP.EQ.2) THEN
             IF (LERFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFMML(IMOL,MSURFG)=ERFMML(IMOL,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML(IMOL,MSURFG)=PRFMML(IMOL,MSURFG)+WPR
               IF (NLSPCSCL_MOL) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFMML2(IMOL,IMOL)=PRFMML2(IMOL,IMOL)+WPR
@@ -777,7 +777,7 @@ C
                 LMETSPW2(IMOL,0) = .TRUE.
                 LMETSPW2(IMOL,IMOL) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFMML(IMOL+IMOL*NMOL,MSURFG)=
@@ -790,20 +790,20 @@ C
             IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
           ELSEIF (ITYP.EQ.3) THEN
             IF (LERFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFIIO(IION,MSURFG)=ERFIIO(IION,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO(IION,MSURFG)=PRFIIO(IION,MSURFG)+WPR
               IF (NLSPCSCL_ION) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFIIO2(IION,IION)=PRFIIO2(IION,IION)+WPR
@@ -811,7 +811,7 @@ C
                 LMETSPW2(IION,0) = .TRUE.
                 LMETSPW2(IION,IION) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFIIO(IION+IION*NION,MSURFG)=
@@ -824,20 +824,20 @@ C
             IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
           ELSEIF (ITYP.EQ.0) THEN
             IF (LERFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFPHPHT(IPHOT,MSURFG)=ERFPHPHT(IPHOT,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT(IPHOT,MSURFG)=PRFPHPHT(IPHOT,MSURFG)+WPR
               IF (NLSPCSCL_PHOT) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFPHPHT2(IPHOT,IPHOT)=PRFPHPHT2(IPHOT,IPHOT)+WPR
@@ -845,7 +845,7 @@ C
                 LMETSPW2(IPHOT,0) = .TRUE.
                 LMETSPW2(IPHOT,IPHOT) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)=
@@ -920,20 +920,20 @@ C ITYP_OLD=ITNEW=ITYP
 C
         IF (ITYP.EQ.1) THEN
           IF (LERFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFAAT(IATM,MSURF)=ERFAAT(IATM,MSURF)+E0*WPR
           ENDIF
           IF (LPRFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFAAT(IATM,MSURF)=PRFAAT(IATM,MSURF)+WPR
             IF (NLSPCSCL_ATM) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT2(IATM,IATM)=PRFAAT2(IATM,IATM)+WPR
@@ -941,7 +941,7 @@ C
               LMETSPW2(IATM,0) = .TRUE.
               LMETSPW2(IATM,IATM) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT(IATM+IATM*NATM,MSURF)=
@@ -954,20 +954,20 @@ C
           IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
         ELSEIF (ITYP.EQ.2) THEN
           IF (LERFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFMML(IMOL,MSURF)=ERFMML(IMOL,MSURF)+E0*WPR
           ENDIF
           IF (LPRFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFMML(IMOL,MSURF)=PRFMML(IMOL,MSURF)+WPR
             IF (NLSPCSCL_MOL) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML2(IMOL,IMOL)=PRFMML2(IMOL,IMOL)+WPR
@@ -975,7 +975,7 @@ C
               LMETSPW2(IMOL,0) = .TRUE.
               LMETSPW2(IMOL,IMOL) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML(IMOL+IMOL*NMOL,MSURF)=
@@ -988,20 +988,20 @@ C
           IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
         ELSEIF (ITYP.EQ.3) THEN
           IF (LERFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFIIO(IION,MSURF)=ERFIIO(IION,MSURF)+E0*WPR
           ENDIF
           IF (LPRFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFIIO(IION,MSURF)=PRFIIO(IION,MSURF)+WPR
             IF (NLSPCSCL_ION) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO2(IION,IION)=PRFIIO2(IION,IION)+WPR
@@ -1009,7 +1009,7 @@ C
               LMETSPW2(IION,0) = .TRUE.
               LMETSPW2(IION,IION) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO(IION+IION*NION,MSURF)=
@@ -1022,20 +1022,20 @@ C
           IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
         ELSEIF (ITYP.EQ.0) THEN
           IF (LERFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             ERFPHPHT(IPHOT,MSURF)=ERFPHPHT(IPHOT,MSURF)+E0*WPR
           ENDIF
           IF (LPRFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PRFPHPHT(IPHOT,MSURF)=PRFPHPHT(IPHOT,MSURF)+WPR
             IF (NLSPCSCL_PHOT) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURF)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT2(IPHOT,IPHOT)=PRFPHPHT2(IPHOT,IPHOT)+WPR
@@ -1043,7 +1043,7 @@ C
               LMETSPW2(IPHOT,0) = .TRUE.
               LMETSPW2(IPHOT,IPHOT) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)=
@@ -1058,20 +1058,20 @@ C
         IF (MSURFG.GT.0) THEN
           IF (ITYP.EQ.1) THEN
             IF (LERFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFAAT(IATM,MSURFG)=ERFAAT(IATM,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFAAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFAAT(IATM,MSURFG)=PRFAAT(IATM,MSURFG)+WPR
               IF (NLSPCSCL_ATM) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFAAT2(IATM,IATM)=PRFAAT2(IATM,IATM)+WPR
@@ -1079,7 +1079,7 @@ C
                 LMETSPW2(IATM,0) = .TRUE.
                 LMETSPW2(IATM,IATM) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFAAT(IATM+IATM*NATM,MSURFG)=
@@ -1092,20 +1092,20 @@ C
             IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
           ELSEIF (ITYP.EQ.2) THEN
             IF (LERFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFMML(IMOL,MSURFG)=ERFMML(IMOL,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFMML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFMML(IMOL,MSURFG)=PRFMML(IMOL,MSURFG)+WPR
               IF (NLSPCSCL_MOL) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFMML2(IMOL,IMOL)=PRFMML2(IMOL,IMOL)+WPR
@@ -1113,7 +1113,7 @@ C
                 LMETSPW2(IMOL,0) = .TRUE.
                 LMETSPW2(IMOL,IMOL) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFMML(IMOL+IMOL*NMOL,MSURFG)=
@@ -1126,20 +1126,20 @@ C
             IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
           ELSEIF (ITYP.EQ.3) THEN
             IF (LERFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFIIO(IION,MSURFG)=ERFIIO(IION,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFIIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFIIO(IION,MSURFG)=PRFIIO(IION,MSURFG)+WPR
               IF (NLSPCSCL_ION) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFIIO2(IION,IION)=PRFIIO2(IION,IION)+WPR
@@ -1147,7 +1147,7 @@ C
                 LMETSPW2(IION,0) = .TRUE.
                 LMETSPW2(IION,IION) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFIIO(IION+IION*NION,MSURFG)=
@@ -1160,20 +1160,20 @@ C
             IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
           ELSEIF (ITYP.EQ.0) THEN
             IF (LERFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               ERFPHPHT(IPHOT,MSURFG)=ERFPHPHT(IPHOT,MSURFG)+E0*WPR
             ENDIF
             IF (LPRFPHPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PRFPHPHT(IPHOT,MSURFG)=PRFPHPHT(IPHOT,MSURFG)+WPR
               IF (NLSPCSCL_PHOT) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURFG)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFPHPHT2(IPHOT,IPHOT)=PRFPHPHT2(IPHOT,IPHOT)+WPR
@@ -1181,7 +1181,7 @@ C
                 LMETSPW2(IPHOT,0) = .TRUE.
                 LMETSPW2(IPHOT,IPHOT) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)=
@@ -1251,12 +1251,12 @@ C  WITH SUPPRESSION OF ABSORPTION
           WABS=WEIGHT*(1.D0-RECYCT(ISPZ,MSURF))
           IF (WABS.GT.0.D0) THEN
             IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               SPUMP(ISPZ,MSURF)=SPUMP(ISPZ,MSURF)+WABS
               IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 SPUMP(ISPZ,MSURFG)=SPUMP(ISPZ,MSURFG)+WABS
@@ -1275,12 +1275,12 @@ C  NO SUPPRESSION OF ABSORPTION
           IF (ZVZ.LT.RECYCT(ISPZ,MSURF)) GOTO 610
 C  ABSORB THIS PARTICLE
           IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             SPUMP(ISPZ,MSURF)=SPUMP(ISPZ,MSURF)+WEIGHT
             IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               SPUMP(ISPZ,MSURFG)=SPUMP(ISPZ,MSURFG)+WEIGHT
@@ -1312,12 +1312,12 @@ C       ITYP=2
         ELSEIF (IMOL.EQ.0) THEN
 C  NO THERMAL EMISSION, ABSORB INSTEAD
           IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             SPUMP(ISPZ,MSURF)=SPUMP(ISPZ,MSURF)+WEIGHT
             IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               SPUMP(ISPZ,MSURFG)=SPUMP(ISPZ,MSURFG)+WEIGHT
