@@ -364,6 +364,7 @@ csw 24oct2011
           DO ISTRAI=1,NSTRA
             FLUX_save(ISTRAI)=FLUXES(ISTRAI)
           ENDDO
+          flux_saved=.true.
         endif
 
 

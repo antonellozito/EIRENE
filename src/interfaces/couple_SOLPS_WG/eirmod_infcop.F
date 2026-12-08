@@ -1805,6 +1805,12 @@ csw 24oct2011
            allocate(flux_save(nstra))
            flux_save = 0._dp
         end if
+!pb  if FLUX_SAVE was not set before it now needs to be set to
+!pb  the flux specified by the input
+        if (.not.flux_saved) then
+          flux_save=flux/elcha
+          flux_saved=.true.
+        end if
         if (.not.allocated(npts_save)) then
            allocate(npts_save(nstra))
            allocate(npts_saved(nstra))
