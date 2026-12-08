@@ -784,6 +784,16 @@ C SWITCHING ON ADDITIONAL SURFACE CHECKING FOR BOUNDARY CELL ITRI OF B2 GRID
 CVK END
 csw
 
+#ifdef B25_EIRENE
+C  toroidal cells: the coupling to B2.5 (sources, fort.44 and the other
+C  outputs) covers the first toroidal slot only
+      IF (NLTOR) THEN
+        WRITE (IUNOUT,*) ' TOROIDAL CELLS (NLTOR) ARE NOT YET SUPPORTED'
+        WRITE (IUNOUT,*) ' IN RUNS COUPLED TO B2.5: SET NLTOR TO F IN'
+        WRITE (IUNOUT,*) ' BLOCK 2 OF THE INPUT, EXIT CALLED'
+        CALL EIRENE_EXIT_OWN(1)
+      END IF
+#endif
       IF (NTRII.GT.0) THEN
         NLPLG=.FALSE.
         NLFEM=.TRUE.
@@ -1863,12 +1873,14 @@ csw 24oct2011
            allocate(flux_save(nstra))
            flux_save = 0._dp
         end if
+#ifndef B25_EIRENE
 !pb  if FLUX_SAVE was not set before it now needs to be set to
 !pb  the flux specified by the input
         if (.not.flux_saved) then
           flux_save=flux/elcha
           flux_saved=.true.
         end if
+#endif
         if (.not.allocated(npts_save)) then
            allocate(npts_save(nstra))
            allocate(npts_saved(nstra))
