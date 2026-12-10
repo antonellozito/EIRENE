@@ -36,7 +36,7 @@
       public :: eirene_wneutrals_reduce
       public :: eirene_wneutrals_dealloc
       public :: eirene_wneutrals_alloc_arrays
-      public :: wlstra_field, wlstra_res, wlstra_ready
+      public :: wlstra_field, wlstra_ready
 
 ! eirdiag.h/eirdiag.f
 !c*** Volume data:
@@ -1672,31 +1672,24 @@ C     READ IN THE NUMBER OF TRIANGLES
       end subroutine wlstra_field
 
       !c
-      !c*** wlstra allocated for the layout and nstrata strata (anew if
-      !c*** allocated otherwise, e.g. by B2.5 reading an older fort.44)
+      !c*** wlstra allocated for the layout and nstrata strata
       !c
       subroutine wlstra_ready(nstrata)
       implicit none
       integer, intent(in) :: nstrata
       integer :: nsp, nel, off
+      if (allocated(wlstra)) return
       call wlstra_field(nwlstra, nsp, nel, off)
-      if (allocated(wlstra)) then
-        if (size(wlstra,1).eq.max(1,off+nsp*nel) .and.
-     .      ubound(wlstra,2).ge.nstrata) return
-        deallocate(wlstra)
-      end if
       allocate(wlstra(max(1,off+nsp*nel),0:nstrata))
       wlstra=0.0_DP
       end subroutine wlstra_ready
 
       !c
-      !c*** the resolved fields of wlstra(:,k) from (store) or into the
-      !c*** _res arrays
+      !c*** the resolved fields of wlstra(:,k) from the _res arrays
       !c
-      subroutine wlstra_res(k, store)
+      subroutine wlstra_res(k)
       implicit none
       integer, intent(in) :: k
-      logical, intent(in) :: store
       integer :: n, nsp, nel, off, na, nm
       if (.not.allocated(wldna_res)) return
       na = size(wldna_res,1)
@@ -1747,22 +1740,14 @@ C     READ IN THE NUMBER OF TRIANGLES
       contains
       subroutine copy(a)
       real(DP) :: a(*)
-      if (store) then
-        wlstra(off+1:off+nsp*nel,k) = a(1:nsp*nel)
-      else
-        a(1:nsp*nel) = wlstra(off+1:off+nsp*nel,k)
-      end if
+      wlstra(off+1:off+nsp*nel,k) = a(1:nsp*nel)
       end subroutine copy
       subroutine pump(j0)
       integer, intent(in) :: j0
       integer :: i, j
       do i = 1, nel
         do j = 1, nsp
-          if (store) then
-            wlstra(off+j+(i-1)*nsp,k) = wlpump_res(j0+j,i)
-          else
-            wlpump_res(j0+j,i) = wlstra(off+j+(i-1)*nsp,k)
-          end if
+          wlstra(off+j+(i-1)*nsp,k) = wlpump_res(j0+j,i)
         end do
       end do
       end subroutine pump
@@ -1778,7 +1763,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       integer :: n, nsp, nel, off, i, j, j0, na, nm
       real(DP) :: e
       call wlstra_ready(nstra)
-      call wlstra_res(k, .true.)
+      call wlstra_res(k)
       na = size(wldna,2)
       nm = size(wldnm,2)
       do n = nwlstra_res+1, nwlstra
