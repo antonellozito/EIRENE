@@ -1165,9 +1165,11 @@ C     READ IN THE NUMBER OF TRIANGLES
      &             ewlda_res, ewldm_res, ewldt_res,
      &             ewldea_res, ewldem_res,
      &             wldspt_res, wldspta_res,
-     &             wlpump_res, sarea_res,
-     &             wldra_res, wldrm_res, wldpa_res, wldpm_res)
+     &             wlpump_res, sarea_res)
       end if
+C (allocated apart from the others, see WNEUTRAL_FLUXES)
+      if(allocated(wldra_res))
+     > deallocate(wldra_res, wldrm_res, wldpa_res, wldpm_res)
       if(allocated(wlstra)) deallocate(wlstra)
 
       if(allocated(pdena_int))
