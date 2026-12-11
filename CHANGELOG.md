@@ -14,6 +14,20 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/wall_fields_by_stratum
+
+### Based on SOLPS_develop - dee3c0c1605208c7f9756eb5168fd8ede90646a4
+
+** Changes **
+
+- couple_SOLPS_WG: wall tallies by stratum for B2.5 in one buffer wlstra of eirmod_wneutrals, from the existing tallies: for each stratum and the total, the fields resolved along the B2.5 faces (the _res arrays, as WNEUTRAL_FLUXES maps the tallies of the stratum) and, on the surfaces, the energy of the backscattered atoms and molecules (ewldea, ewldem), the energy of the molecules formed at the wall (ewldmr) and the pumped atoms, molecules and test ions (wlpump A, M, I); one MPI message per stratum
+- New resolved totals wldra_res, wldrm_res (reflected atoms and molecules) and wldpa_res, wldpm_res (atoms and molecules released by the plasma ions), allocated apart from the other _res arrays
+- fort.44 version 20261126: the new totals, then all the fields of each stratum, written at the end of the file (read by B2.5 from the same version on)
+
+No change of the existing fort.44 fields. No CI cases updated.
+
+---
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **
