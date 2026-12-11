@@ -14,6 +14,21 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/couple_SOLPS_WG_fixes
+
+### Based on SOLPS_develop - dee3c0c1605208c7f9756eb5168fd8ede90646a4
+
+** Changes **
+
+- couple_SOLPS_WG: pvx and pvy broadcast to all MPI ranks (size ncvp), so that the radial neutral flux densities of fort.44 are no longer zero from the workers
+- couple_SOLPS_WG: orientation of the triangle sides on additional surfaces (INMTINSS): +1 where a particle leaving the triangle moves along the surface normal (right of P1 to P2, as for a surface tracked in TIMEA), -1 otherwise; before +1 on both sides, so that semi-transparent additional surfaces on mesh edges used TRANSP1 from both sides and transparent ones scored gross instead of signed currents
+- escape.F: on the triangular grid (NLFEM) no structured cell switch when a neutral passes a semi-transparent standard surface (it restarted in an unrelated triangle and was mostly lost, NO INTERSECTION FOUND); the next flight enters the neighbour triangle as after a transparent surface
+- user_iter uptusr: the additional tallies (radial and poloidal neutral currents and energy fluxes) scored in the tally cell NCLTAL of the track, not in its triangle, so that the fort.44 energy flux densities refluxa, pefluxa, refluxm, pefluxm belong to the right B2.5 cell
+
+Results change: the fort.44 radial neutral flux densities of MPI runs, the four energy flux densities above, the currents through additional surfaces on mesh edges. No CI cases updated.
+
+---
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **

@@ -282,7 +282,7 @@ C
       INTEGER :: JS
 #endif
       REAL(DP) :: TX, TY, VS, VT,
-     R            VSX, VSY, VTX, VTY, VPRO
+     R            VSX, VSY, VTX, VTY, VPRO, XCTR, YCTR
       INTEGER, ALLOCATABLE :: JDUMMY(:)
 C
       CHARACTER(72) :: ZEILE
@@ -650,6 +650,27 @@ C  THE SURFACE
  1111       CONTINUE  ! END OF ITRI LOOP
           ENDIF
         ENDIF
+      ENDDO
+C
+C  ORIENTATION OF THE TRIANGLE SIDES ON ADDITIONAL SURFACES (INMTINSS
+C  WAS SET FROM IFCTRI ABOVE, +1 OFF THE B2.5 FACES): +1 IF A PARTICLE
+C  LEAVING TRIANGLE ITRI THROUGH THE SIDE MOVES ALONG THE SURFACE NORMAL
+C  (RIGHT OF P1->P2, AS FOR A SURFACE TRACKED IN TIMEA), -1 OTHERWISE.
+C  FOLNEUT PASSES IT TO ESCAPE AS SG, WHICH SELECTS TRANSP(:,1,I) OR
+C  TRANSP(:,2,I) AND SIGNS THE CURRENTS OF TRANSPARENT SURFACES.
+C
+      DO ITRI=1,NTRII
+        DO IS=1,3
+          I=ABS(INMTI(IS,ITRI))
+          IF (I.LT.1.OR.I.GT.NLIMI) CYCLE
+          XCTR=(XTRIAN(NECKE(1,ITRI))+XTRIAN(NECKE(2,ITRI))+
+     .          XTRIAN(NECKE(3,ITRI)))/3._DP
+          YCTR=(YTRIAN(NECKE(1,ITRI))+YTRIAN(NECKE(2,ITRI))+
+     .          YTRIAN(NECKE(3,ITRI)))/3._DP
+          INMTINSS(IS,ITRI)=NINT(SIGN(1._DP,
+     .      (P2(1,I)-P1(1,I))*(YCTR-P1(2,I))-
+     .      (P2(2,I)-P1(2,I))*(XCTR-P1(1,I))))
+        ENDDO
       ENDDO
 
 C  SET UP MAPPING ARRAY USED FOR DIRECTLY SCORING ON PLASMA CELLS
@@ -4888,6 +4909,10 @@ csw mpi 07apr2010
      .               0,MPI_COMM_WORLD,ier)
       call mpi_bcast(puy,ncvp,MPI_DOUBLE_PRECISION,
      .               0,MPI_COMM_WORLD,ier)
+      call mpi_bcast(pvx,ncvp,MPI_DOUBLE_PRECISION,
+     .               0,MPI_COMM_WORLD,ier)
+      call mpi_bcast(pvy,ncvp,MPI_DOUBLE_PRECISION,
+     .               0,MPI_COMM_WORLD,ier)
 #ifdef WG_RM
       call mpi_bcast(puxe,nrad,MPI_DOUBLE_PRECISION,
      .               0,MPI_COMM_WORLD,ier)
@@ -4896,10 +4921,6 @@ csw mpi 07apr2010
       call mpi_bcast(puxn,nrad,MPI_DOUBLE_PRECISION,
      .               0,MPI_COMM_WORLD,ier)
       call mpi_bcast(puyn,nrad,MPI_DOUBLE_PRECISION,
-     .               0,MPI_COMM_WORLD,ier)
-      call mpi_bcast(pvx,nrad,MPI_DOUBLE_PRECISION,
-     .               0,MPI_COMM_WORLD,ier)
-      call mpi_bcast(pvy,nrad,MPI_DOUBLE_PRECISION,
      .               0,MPI_COMM_WORLD,ier)
       call mpi_bcast(pvxe,nrad,MPI_DOUBLE_PRECISION,
      .               0,MPI_COMM_WORLD,ier)
