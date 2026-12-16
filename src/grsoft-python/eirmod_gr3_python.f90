@@ -1,0 +1,87 @@
+!> Points of the surfaces so far
+MODULE EIRMOD_GR3_PYTHON
+
+  USE EIRMOD_PRECISION, ONLY: SP
+
+  IMPLICIT NONE
+
+  INTEGER, SAVE :: NPOINT = 0
+  REAL(SP), ALLOCATABLE, SAVE :: POINTS(:,:)
+
+CONTAINS
+
+  !> Send a surface of NI by NJ points and keep the points. Those with Z
+  !> between -75.7501E20 and -75.7499E20 are not there and get the middle
+  !> height of the others.
+  SUBROUTINE EIRENE_GR3PY_NET(NI, NJ, XYZ, IFACES, JCO)
+    USE EIRMOD_GR_PYTHON, ONLY: EIRENE_GRPY_BEGIN, EIRENE_GRPY_PUT, &
+                                EIRENE_GRPY_SEND
+    INTEGER, INTENT(IN) :: NI, NJ, IFACES, JCO
+    REAL(SP), INTENT(INOUT) :: XYZ(:,:)
+    REAL(SP), PARAMETER :: BLIND1 = -75.7501E20_SP, BLIND2 = -75.7499E20_SP
+    REAL(SP), ALLOCATABLE :: MORE(:,:)
+    REAL(SP) :: SEEN
+    INTEGER :: I, N, NSEEN
+
+    N = NI*NJ
+    CALL EIRENE_GRPY_BEGIN(61)
+    CALL EIRENE_GRPY_PUT(NI)
+    CALL EIRENE_GRPY_PUT(NJ)
+    CALL EIRENE_GRPY_PUT(N, XYZ(:,1))
+    CALL EIRENE_GRPY_PUT(N, XYZ(:,2))
+    CALL EIRENE_GRPY_PUT(N, XYZ(:,3))
+    CALL EIRENE_GRPY_PUT(IFACES)
+    CALL EIRENE_GRPY_PUT(JCO)
+    CALL EIRENE_GRPY_SEND
+
+    SEEN = 0._SP
+    NSEEN = 0
+    DO I = 1, N
+      IF (XYZ(I,3) < BLIND1 .OR. XYZ(I,3) > BLIND2) THEN
+        SEEN = SEEN + XYZ(I,3)
+        NSEEN = NSEEN + 1
+      END IF
+    END DO
+    IF (NSEEN > 0) THEN
+      SEEN = SEEN/REAL(NSEEN,SP)
+      WHERE (XYZ(:,3) >= BLIND1 .AND. XYZ(:,3) <= BLIND2) XYZ(:,3) = SEEN
+    END IF
+    IF (.NOT.ALLOCATED(POINTS)) ALLOCATE (POINTS(MAX(N,1000),3))
+    IF (NPOINT+N > SIZE(POINTS,1)) THEN
+      ALLOCATE (MORE(2*(NPOINT+N),3))
+      MORE(1:NPOINT,:) = POINTS(1:NPOINT,:)
+      CALL MOVE_ALLOC(MORE, POINTS)
+    END IF
+    POINTS(NPOINT+1:NPOINT+N,:) = XYZ
+    NPOINT = NPOINT + N
+  END SUBROUTINE EIRENE_GR3PY_NET
+
+  !> Matrix of a turn by THETA degrees about the axis AX
+  FUNCTION EIRENE_GR3PY_TURN(AX, THETA) RESULT(ROT)
+    CHARACTER(*), INTENT(IN) :: AX
+    REAL(SP), INTENT(IN) :: THETA
+    REAL(SP) :: ROT(3,3), ANGLE, S, C
+
+    ANGLE = ATAN(1._SP)/45._SP*THETA
+    S = SIN(ANGLE)
+    C = COS(ANGLE)
+    ROT = 0._SP
+    SELECT CASE (AX(1:1))
+    CASE ('Z')
+      ROT(1,1:2) = (/ C, -S /)
+      ROT(2,1:2) = (/ S, C /)
+      ROT(3,3) = 1._SP
+    CASE ('Y')
+      ROT(1,1) = C
+      ROT(1,3) = S
+      ROT(2,2) = 1._SP
+      ROT(3,1) = -S
+      ROT(3,3) = C
+    CASE DEFAULT
+      ROT(1,1) = 1._SP
+      ROT(2,2:3) = (/ C, -S /)
+      ROT(3,2:3) = (/ S, C /)
+    END SELECT
+  END FUNCTION EIRENE_GR3PY_TURN
+
+END MODULE EIRMOD_GR3_PYTHON

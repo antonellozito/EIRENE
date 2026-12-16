@@ -14,6 +14,21 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/eirene_python_graphics
+
+### Based on SOLPS_develop - 349caaeca194109e38a690da70cc87bfb0321161
+
+** Changes **
+
+- Python graphics of the standalone code, in place of the GR and GKS libraries: src/grsoft-python holds the GR routines called by EIRENE (2D and 3D), which send every call with its arguments as a binary message to a named pipe (EIRENE_PY_FIFO; nothing is done when it is not set), and in src/grsoft-python/py the Python program which starts EIRENE, reads the messages and draws the same pictures into the same file gli.eps (GRSOFT_DEVICE 62, 61) or in a window (211, 210)
+- Makefile and CMake build: libgr_python.a and the executable python/eirobj in the build folder, always built for the standalone code, with or without GR and GKS
+- eirobj, eirobjx and the plot routines of EIRENE unchanged: the GR library remains in use where LD_GR and LD_GKS are set
+- CMake build on disks that ignore upper and lower case (macOS): the target of the executable is now eirene_exe, since eirene and the library target EIRENE shared one folder there; the names of the files are unchanged
+
+No change of results. No CI cases updated.
+
+---
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **
