@@ -15,6 +15,13 @@ ${OBJDIR}/%.o : ${SRCDIR}/grsoft-dummy/%.f
 	-${CPP} ${DEFINES} ${EQUIVS} -P ${INCLUDE} $< ${OBJDIR}/$*.f
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -c ${INCLUDE} ${INCMOD}${OBJDIR} ${OBJDEST} ${OBJDIR}/$*.f
 
+${OBJDIR}/%.o : ${SRCDIR}/grsoft-python/%.f90
+	-${CPP} ${DEFINES} ${EQUIVS} -P ${INCLUDE} $< ${OBJDIR}/$*.f90
+	${FC} ${FCOPTS} ${FFLAGSEXTRA} -c ${INCLUDE} ${INCMOD}${OBJDIR} ${OBJDEST} ${OBJDIR}/$*.f90
+ifneq ($(COMPILER),nag_f90)
+	@if [ -f ${OBJDIR}/$*.${MOD} ] ; then touch ${OBJDIR}/$*.${MOD} ; fi
+endif
+
 ${OBJDIR}/%.o : %.F
 	-${CPP} ${DEFINES} ${EQUIVS} -P ${INCLUDE} $< ${OBJDIR}/$*.f
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -c ${INCLUDE} ${INCMOD}${OBJDIR} ${OBJDEST} ${OBJDIR}/$*.f
