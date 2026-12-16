@@ -212,6 +212,7 @@ ALLOBJS+= ${OBJSFF90:%.o=${OBJDIR}/%.o}
 GRSOFT := ${patsubst ${SRCDIR}/grsoft-dummy/%.f,${OBJDIR}/%.o,${shell echo ${SRCDIR}/grsoft-dummy/*.f}}
 GRSOFT_EXCLUDE := ${patsubst ${SRCDIR}/grsoft-dummy/%.f,%.o,${shell echo ${SRCDIR}/grsoft-dummy/*.f}}
 MPILIST = ${patsubst ${SRCDIR}/broadcast_dummy/%.f,%.o,${shell echo ${SRCDIR}/broadcast_dummy/mpi_*.f}}
+GRPYTHON := ${patsubst ${SRCDIR}/grsoft-python/%.f90,${OBJDIR}/%.o,${shell echo ${SRCDIR}/grsoft-python/*.f90}}
 EXELIST = eirene_main.o ${GRSOFT_EXCLUDE} ${MPILIST}
 MAINLIST = ${addprefix $(OBJDIR)/,${EXELIST}}
 EXCLUDELIS = ${EXELIST:.o=\\.o}
@@ -219,6 +220,12 @@ EXCLUDELIS = ${EXELIST:.o=\\.o}
 testvar = ${addprefix $(OBJDIR)/,${OBJS}}
 
 all: dirs local links VERSION $(OBJDIR)/${PROG} ${OBJDIR}/${PROGX}
+
+# ${PROG} with the Python graphics (src/grsoft-python) in python/: always
+# built, needs neither GR nor GKS; scripts/eirobj chooses at each start
+ifndef USE_B25
+all: ${OBJDIR}/python/${PROG}
+endif
 
 .PHONY: dirs clean depend listobj tags echo local links VERSION force
 
@@ -236,6 +243,10 @@ endif
 
 ${OBJDIR}/${PROGX}: ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${MAKES}
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -o ${OBJDIR}/${PROGX} ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${LDLIBS} ${LD_NAG} ${LDEXTRA}
+
+${OBJDIR}/python/${PROG}: ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_python.a ${MAKES}
+	@mkdir -p ${OBJDIR}/python
+	${FC} ${FCOPTS} ${FFLAGSEXTRA} -o $@ ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_python.a ${LDLIBS} ${LD_NAG} ${LDEXTRA}
 
 ifdef LD_GR
 ifdef LD_GKS
@@ -539,12 +550,20 @@ ${OBJDIR}/libgr_dummy.a: ${GRSOFT}
 	ar r $@ $?
 	ranlib $@
 
+${OBJDIR}/libgr_python.a: ${GRPYTHON}
+	ar r $@ $?
+	ranlib $@
+
+${OBJDIR}/eirmod_gr_python.o: ${OBJDIR}/eirmod_precision.o
+${OBJDIR}/eirmod_gr3_python.o ${OBJDIR}/gr_python.o ${OBJDIR}/gr3_python.o ${OBJDIR}/gr_python_missing.o: ${OBJDIR}/eirmod_gr_python.o
+${OBJDIR}/gr3_python.o: ${OBJDIR}/eirmod_gr3_python.o
+
 clean:
 	rm -f $(OBJDIR)/*.f $(OBJDIR)/*.f90 $(OBJDIR)/*.o $(OBJDIR)/*.txt $(OBJDIR)/*.in $(OBJDIR)/*.cmake $(OBJDIR)/*.a $(OBJDIR)/${PROG} ${OBJDIR}/${PROGX} ${SRCDIR}/git_version_Eirene.h ${OBJDIR}/dependencies ${OBJDIR}/LISTOBJ ${OBJDIR}/Makefile ${OBJDIR}/mpiversion.mk ${OBJDIR}/mpi_version ${SRCEIR}/builds/binRelease/mpi_version.mk ${SRCEIR}/builds/binRelease/mpi_version.f90 ${SRCEIR}/builds/binRelease/mpi_version
 ifneq (${MOD},o)
 	rm -f ${OBJDIR}/*.${MOD}
 endif
-	rm -Rf ${OBJDIR}/CMakeFiles
+	rm -Rf ${OBJDIR}/CMakeFiles ${OBJDIR}/python
 ifndef NO_MANUAL
 	cd ${SRCEIR}/Manual ; rm -f *.aux *.log *.dvi *.pdf *.ps *.out *.toc *.bbl *.blg
 endif
