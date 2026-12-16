@@ -256,12 +256,10 @@ endif
 ${OBJDIR}/${PROG}: ${OBJDIR}/eirene_main.o ${OBJDIR}/${EIRLIB} ${MAKES}
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -o ${OBJDIR}/${PROG} ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${LDLIBS} ${GKS} ${LD_NAG} ${LDEXTRA}
 else
-$(warning Eirene graphics will be turned off because LD_GKS is not defined.)
 ${OBJDIR}/${PROG}: ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${MAKES}
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -o ${OBJDIR}/${PROG} ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${LDLIBS} ${LD_NAG} ${LDEXTRA}
 endif
 else
-$(warning Eirene graphics will be turned off because LD_GR is not defined.)
 ${OBJDIR}/${PROG}: ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${MAKES}
 	${FC} ${FCOPTS} ${FFLAGSEXTRA} -o ${OBJDIR}/${PROG} ${OBJDIR}/eirene_main.o ${OBJDIR}/$(EIRLIB) ${OBJDIR}/libgr_dummy.a ${LDLIBS} ${LD_NAG} ${LDEXTRA}
 endif
