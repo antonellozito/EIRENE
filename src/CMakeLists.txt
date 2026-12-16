@@ -950,11 +950,11 @@ find_package(Doxygen)
 
 if(DOXYGEN_FOUND)
   configure_file(${PROJECT_SOURCE_DIR}/cmake/Doxyfile.in
-                 ${PROJECT_BINARY_DIR}/../doc/Doxyfile @ONLY)
+                 ${PROJECT_BINARY_DIR}/doc/Doxyfile @ONLY)
 
   add_custom_target(doc
                    ${DOXYGEN_EXECUTABLE} Doxyfile
-                   WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/../doc
+                   WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/doc
                    COMMENT "Generating documentation with Doxygen" VERBATIM)
 
   message(STATUS "-----------------------------------------------------")
