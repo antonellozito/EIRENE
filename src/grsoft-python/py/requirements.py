@@ -500,8 +500,7 @@ def fail(found, extra=()):
                   "which has all of them:",
                   "  1. run:  install_python   (also run by "
                   "install_dependencies)",
-                  "     and answer y to \"Do you want to install a local "
-                  "SOLPS-ITER-specific Python installation?\"",
+                  "     and answer y to its questions,",
                   "  2. close the shell, open a new one and source setup.csh "
                   "again."]
     lines.append("See the SOLPS-ITER manual, %s." % MANUAL)
