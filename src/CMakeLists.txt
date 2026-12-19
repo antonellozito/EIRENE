@@ -381,6 +381,7 @@ endif()
 if(_dummy_no_unused_flag)
   set_source_files_properties(
     ${src_grsoft-dummy} ${src_plot_dummy} ${src_broadcast_dummy}
+    ${src_grsoft-python}
     ${PROJECT_SOURCE_DIR}/modules/eirmod_mpi.F90
     PROPERTIES COMPILE_FLAGS "${_dummy_no_unused_flag}")
 endif()
@@ -409,7 +410,10 @@ if(DEFINED ENV{SOLPS_CPP})
 
   if( NOT B25_EIRENE )
 
-    add_executable(eirene main-routines/eirene_main.F)
+    # Not "eirene": on a disk that ignores upper and lower case (macOS) its
+    # folder CMakeFiles/eirene.dir would be that of the library EIRENE. The
+    # names of the files come from OUTPUT_NAME below.
+    add_executable(eirene_exe main-routines/eirene_main.F)
     add_executable(eirenex main-routines/eirene_main.F)
 
     message(STATUS " --  Setting libraries for internal plotting:  --  --")
@@ -540,12 +544,12 @@ if(DEFINED ENV{SOLPS_CPP})
       message(STATUS " --  --  Real graphics libraries not found/specified: only")
       message(STATUS " --  --  eirobjx (dummy-graphics executable) will be built.")
       message(STATUS " --  --  Use -DLibGKS=... -DLibGRS=... -DLibX11=... -DLibXt=... -DLibz=... to also build eirobj.")
-      # eirene (eirobj) cannot link without the real graphics libraries.
+      # eirene_exe (eirobj) cannot link without the real graphics libraries.
       # Exclude it from CMake's default "all" meta-target so a plain build
       # (and CI, which never provides -DLibGKS=...) does not attempt to
       # link it and fail; it remains buildable on request via
-      # "cmake --build . --target eirene" once the libraries are supplied.
-      set_target_properties(eirene PROPERTIES EXCLUDE_FROM_ALL TRUE)
+      # "cmake --build . --target eirene_exe" once the libraries are supplied.
+      set_target_properties(eirene_exe PROPERTIES EXCLUDE_FROM_ALL TRUE)
     endif()
 
   else()
@@ -557,7 +561,7 @@ else()
   # --- Standalone Eirene CI (outside SOLPS-ITER): unchanged legacy behaviour -
   if( NOT B25_EIRENE )
 
-    add_executable(eirene main-routines/eirene_main.F)
+    add_executable(eirene_exe main-routines/eirene_main.F)
 
     if(GRAPHICS)
 
@@ -719,7 +723,7 @@ add_library(EIRENE ${src_assistant} ${EIRENE_VERSION_F} ${src_broadcast} ${src_d
 # it is needed for linking: always for the coupled (B25_EIRENE) case (B2.5
 # never uses real graphics), and also for the SOLPS-ITER standalone case
 # (used to link the dummy-graphics "eirenex"/eirobjx executable alongside
-# the real-graphics "eirene"/eirobj executable). It is intentionally NOT
+# the real-graphics "eirene_exe"/eirobj executable). It is intentionally NOT
 # built for the legacy standalone Eirene CI (non-SOLPS-ITER, GRAPHICS-toggle
 # based) case, where the dummy stubs are instead compiled directly into
 # EIRENE's own source list (see plotpath above).
@@ -729,6 +733,16 @@ if(B25_EIRENE OR DEFINED ENV{SOLPS_CPP})
   # EIRENE library's .mod files, so it must always be built after EIRENE,
   # in both the coupled (B25_EIRENE) and standalone cases.
   add_dependencies(gr_dummy EIRENE)
+endif()
+
+# gr_python (the GR calls sent to the Python graphics) and eirobj linked to
+# it, in the folder python: always built for the SOLPS-ITER standalone case,
+# as it needs neither the GKS nor the GRS library. scripts/eirobj of
+# SOLPS-ITER chooses between it and the real-graphics eirobj.
+if(DEFINED ENV{SOLPS_CPP} AND NOT B25_EIRENE)
+  add_library(gr_python ${src_grsoft-python})
+  add_dependencies(gr_python EIRENE)
+  add_executable(eirenepy main-routines/eirene_main.F)
 endif()
 
 if(B25_EIRENE)
@@ -748,58 +762,61 @@ if(B25_EIRENE)
 endif()
 
 if( NOT B25_EIRENE )
-  target_link_libraries(eirene EIRENE)
+  target_link_libraries(eirene_exe EIRENE)
 # Link it to the JSON library.
   if (LibJSON)
-    target_link_libraries(eirene ${LibJSON})
+    target_link_libraries(eirene_exe ${LibJSON})
   endif()
 # Link it to the MPI library.
   if (MPI)
-    target_link_libraries(eirene ${MPI_Fortran_LIBRARIES})
+    target_link_libraries(eirene_exe ${MPI_Fortran_LIBRARIES})
   endif()
 # Link it to the graphics libraries.
   if(LibGRS_found)
-    target_link_libraries(eirene ${LibGRS})
+    target_link_libraries(eirene_exe ${LibGRS})
   endif()
   if(LibGKS_found)
-    target_link_libraries(eirene ${LibGKS})
+    target_link_libraries(eirene_exe ${LibGKS})
   endif()
   if(LibX11_found)
-    target_link_libraries(eirene ${LibX11})
+    target_link_libraries(eirene_exe ${LibX11})
   endif()
   if(LibXt_found)
-    target_link_libraries(eirene ${LibXt})
+    target_link_libraries(eirene_exe ${LibXt})
   endif()
   if(Libz_found)
-    target_link_libraries(eirene ${Libz})
+    target_link_libraries(eirene_exe ${Libz})
   endif()
 # Link to any other additional libraries.
   if (ADD_LIBS)
-    target_link_libraries(eirene ${ADD_LIBS})
+    target_link_libraries(eirene_exe ${ADD_LIBS})
   endif()
 # Include any additional linker options
   if (LINK_OPTIONS)
-    target_link_options(eirene PUBLIC "LINKER:" ${LINK_OPTIONS})
+    target_link_options(eirene_exe PUBLIC "LINKER:" ${LINK_OPTIONS})
   endif()
 
   if(DEFINED ENV{SOLPS_CPP})
     # eirenex (eirobjx) always links against the dummy gr_dummy stubs, so it
-    # never depends on whether the real graphics libraries used by "eirene"
+    # never depends on whether the real graphics libraries used by "eirene_exe"
     # (eirobj) were found -- neither executable's link inputs change when
     # the other one's availability changes.
     target_link_libraries(eirenex EIRENE gr_dummy)
-    if (LibJSON)
-      target_link_libraries(eirenex ${LibJSON})
-    endif()
-    if (MPI)
-      target_link_libraries(eirenex ${MPI_Fortran_LIBRARIES})
-    endif()
-    if (ADD_LIBS)
-      target_link_libraries(eirenex ${ADD_LIBS})
-    endif()
-    if (LINK_OPTIONS)
-      target_link_options(eirenex PUBLIC "LINKER:" ${LINK_OPTIONS})
-    endif()
+    target_link_libraries(eirenepy EIRENE gr_python)
+    foreach(_target eirenex eirenepy)
+      if (LibJSON)
+        target_link_libraries(${_target} ${LibJSON})
+      endif()
+      if (MPI)
+        target_link_libraries(${_target} ${MPI_Fortran_LIBRARIES})
+      endif()
+      if (ADD_LIBS)
+        target_link_libraries(${_target} ${ADD_LIBS})
+      endif()
+      if (LINK_OPTIONS)
+        target_link_options(${_target} PUBLIC "LINKER:" ${LINK_OPTIONS})
+      endif()
+    endforeach()
   endif()
 
 endif()
@@ -807,8 +824,8 @@ endif()
 # This is the newer approach for adding OpenMP - ver >= 3.9
 #if(OPENMP OR EXT_OPENMP)
 #  target_compile_options(EIRENE PRIVATE ${OpenMP_Fortran_FLAGS})
-#  target_compile_options(eirene PRIVATE ${OpenMP_Fortran_FLAGS})
-#  target_link_libraries(eirene EIRENE ${OpenMP_Fortran_LIBRARIES})
+#  target_compile_options(eirene_exe PRIVATE ${OpenMP_Fortran_FLAGS})
+#  target_link_libraries(eirene_exe EIRENE ${OpenMP_Fortran_LIBRARIES})
 #endif()
 
 # Sets output directory of the library and executable and output name
@@ -821,7 +838,7 @@ if(DEFINED ENV{SOLPS_CPP})
   if ( NOT B25_EIRENE )
     # Both executables always coexist, unconditionally, from a single
     # configure/build -- neither one's name/location depends on GRAPHICS.
-    set_target_properties(eirene PROPERTIES
+    set_target_properties(eirene_exe PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY
                       ${PROJECT_BINARY_DIR}
                       OUTPUT_NAME ${EIRENE_EXECUTABLE_NAME})
@@ -829,6 +846,13 @@ if(DEFINED ENV{SOLPS_CPP})
                       RUNTIME_OUTPUT_DIRECTORY
                       ${PROJECT_BINARY_DIR}
                       OUTPUT_NAME ${EIRENE_EXECUTABLE_NAME}x)
+    set_target_properties(eirenepy PROPERTIES
+                      RUNTIME_OUTPUT_DIRECTORY
+                      ${PROJECT_BINARY_DIR}/python
+                      OUTPUT_NAME ${EIRENE_EXECUTABLE_NAME})
+    set_target_properties(gr_python PROPERTIES
+                      ARCHIVE_OUTPUT_DIRECTORY
+                      ${PROJECT_BINARY_DIR})
     set_target_properties(gr_dummy PROPERTIES
                       ARCHIVE_OUTPUT_DIRECTORY
                       ${PROJECT_BINARY_DIR}
@@ -845,7 +869,7 @@ else()
                       ${PROJECT_BINARY_DIR}/../lib${CMAKE_BUILD_TYPE}
                       OUTPUT_NAME ${EIRENE_LIBRARY_NAME}${EIRENE_POSTFIX})
   if ( NOT B25_EIRENE )
-    set_target_properties(eirene PROPERTIES
+    set_target_properties(eirene_exe PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY
                       ${PROJECT_BINARY_DIR}/../bin${CMAKE_BUILD_TYPE}
                       OUTPUT_NAME ${EIRENE_EXECUTABLE_NAME}${EIRENE_POSTFIX})
@@ -912,9 +936,10 @@ if(GIT_FOUND)
                                        -P version.cmake)
     add_dependencies(EIRENE version)
     if ( NOT B25_EIRENE )
-      add_dependencies(eirene version)
+      add_dependencies(eirene_exe version)
       if(DEFINED ENV{SOLPS_CPP})
         add_dependencies(eirenex version)
+        add_dependencies(eirenepy version)
       endif()
     endif()
   endif()
@@ -925,11 +950,11 @@ find_package(Doxygen)
 
 if(DOXYGEN_FOUND)
   configure_file(${PROJECT_SOURCE_DIR}/cmake/Doxyfile.in
-                 ${PROJECT_BINARY_DIR}/../doc/Doxyfile @ONLY)
+                 ${PROJECT_BINARY_DIR}/doc/Doxyfile @ONLY)
 
   add_custom_target(doc
                    ${DOXYGEN_EXECUTABLE} Doxyfile
-                   WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/../doc
+                   WORKING_DIRECTORY ${PROJECT_BINARY_DIR}/doc
                    COMMENT "Generating documentation with Doxygen" VERBATIM)
 
   message(STATUS "-----------------------------------------------------")
