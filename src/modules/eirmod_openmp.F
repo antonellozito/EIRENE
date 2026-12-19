@@ -154,6 +154,8 @@ c     ym copyin does not work for allocatable pointer arrrays
       IF(ALLOCATED(ISDVI)) RETURN
 
       ALLOCATE (ISDVI(MSDVI))
+      ALLOCATE (LMETSP(NSPZTOT))
+      ALLOCATE (LMETSPW(NSPZTOTW))
       ALLOCATE (LCMSOU(14,NSTRA))
       ALLOCATE (TIMINT(NRADS))
       ALLOCATE (TIMPOL(N1STS,N2NDPLGS))
@@ -331,6 +333,8 @@ c     ym make sure the clast variables do not take exotic values
       IF(EIRENE_ITHREAD == 0 ) RETURN
 
       DEALLOCATE (ISDVI)
+      DEALLOCATE (LMETSP)
+      DEALLOCATE (LMETSPW)
       DEALLOCATE (TIMINT)
       DEALLOCATE (TIMPOL)
       DEALLOCATE (NTIM)
