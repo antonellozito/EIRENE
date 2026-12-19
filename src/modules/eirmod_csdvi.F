@@ -59,6 +59,9 @@ c    species scoring at surface, somewhere: ISPZ=LMETSPW(...)
 !$OMP& NWLMT,NWLMTS,
 !$OMP& LMETSP2,LMETSPW2)
 #endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP  THREADPRIVATE(LMETSP,LMETSPW)
+#endif
 
       INTEGER, PUBLIC, ALLOCATABLE, SAVE ::
      I IIHC(:,:), IGHC(:,:)
