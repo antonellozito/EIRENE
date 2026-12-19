@@ -35,25 +35,43 @@ C
       USE EIRMOD_CGEOM, ONLY: NCLTAL
       use eirmod_extrab25
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(IN) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
      .                        XSTORV2(NSTORV,N2ND+N3RD), WV
       INTEGER, INTENT(IN) :: IFLAG
-CDR
-      REAL(DP), ALLOCATABLE, SAVE :: VPX(:),VPY(:),VRX(:),VRY(:)
-CDR
+C  data kept between calls (thread-private with OpenMP), as one
+C  variable: one thread-private access per call where thread-local
+C  storage is emulated
+      TYPE :: ei_uptusr_save_t
+        REAL(DP), ALLOCATABLE :: VPX(:),VPY(:),VRX(:),VRY(:)
+        INTEGER :: IFIRST = 0
+        INTEGER :: IA0, IA1, IA2, IA3, IA4
+      END TYPE ei_uptusr_save_t
+      TYPE(ei_uptusr_save_t), SAVE :: uptusrSave
 C  IRD: GEOMETRY CELL OF THE TRACK (UNIT VECTORS), ICL: ITS SCORING CELL
       INTEGER :: I, IRD, ICL
-      INTEGER, SAVE :: IFIRST, IA0, IA1, IA2, IA3, IA4
       integer :: icou
       real(dp) :: wtr,vr,vp,dist
       external :: eirene_masage
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(VPX,VPY,VRX,VRY,IFIRST,IA0,IA1,IA2,IA3,IA4)
+!$OMP THREADPRIVATE(uptusrSave)
 #endif
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, VEL => tpTab%VEL,
+     .  NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD, E0 => tpTab%E0, NUPC => tpTab%NUPC,
+     .  NRCELL => tpTab%NRCELL, NBLCKA => tpTab%NBLCKA,
+     .  VELX => tpTab%VELX,
+     .  VELY => tpTab%VELY, XSTOR => tpTab%XSTOR,
+     .  XSTORV => tpTab%XSTORV,
+     .  IATM => tpTab%IATM, IMOL => tpTab%IMOL, ADDV => tpTab%ADDV)
 
-      DATA IFIRST/0/
+      ASSOCIATE (IFIRST => uptusrSave%IFIRST, IA0 => uptusrSave%IA0,
+     .  IA1 => uptusrSave%IA1,
+     .           IA2 => uptusrSave%IA2, IA3 => uptusrSave%IA3,
+     .           IA4 => uptusrSave%IA4)
 
       IF (IFIRST.EQ.0) THEN
         IFIRST=1
@@ -70,20 +88,21 @@ C
           return
         endif
 
-        if(allocated(vpx)) deallocate(vpx,vpy,vrx,vry)
-        ALLOCATE (VPX(NRAD))
-        ALLOCATE (VPY(NRAD))
-        ALLOCATE (VRX(NRAD))
-        ALLOCATE (VRY(NRAD))
-        VPX=0.
-        VPY=0.
-        VRX=0.
-        VRY=0.
+        IF (ALLOCATED(uptusrSave%VPX)) DEALLOCATE(uptusrSave%VPX,
+     .    uptusrSave%VPY,uptusrSave%VRX,uptusrSave%VRY)
+        ALLOCATE (uptusrSave%VPX(NRAD))
+        ALLOCATE (uptusrSave%VPY(NRAD))
+        ALLOCATE (uptusrSave%VRX(NRAD))
+        ALLOCATE (uptusrSave%VRY(NRAD))
+        uptusrSave%VPX=0.
+        uptusrSave%VPY=0.
+        uptusrSave%VRX=0.
+        uptusrSave%VRY=0.
         DO I=1,NTRII
-          VRX(I)=PLNXTRI(i)    ! radial unit vector
-          VRY(I)=PLNYTRI(i)    ! => bxperp, byperp
-          VPX(I)=PPLNXTRI(i)   ! poloidal unit vector
-          VPY(I)=PPLNYTRI(i)   ! => BXIN, BYIN TO BE NORMALIZED
+          uptusrSave%VRX(I)=PLNXTRI(i)    ! radial unit vector
+          uptusrSave%VRY(I)=PLNYTRI(i)    ! => bxperp, byperp
+          uptusrSave%VPX(I)=PPLNXTRI(i)   ! poloidal unit vector
+          uptusrSave%VPY(I)=PPLNYTRI(i) ! => BXIN, BYIN TO BE NORMALIZED
         END DO
 
 cdr  increments for tally number iadv
@@ -104,6 +123,9 @@ csw so-called 'STANDARD' option in SOLPS4.3 user/uptusr.f from Vlad
 csw 21oct2011
 csw
       if (.not.allocated(plnxtri)) return
+      ASSOCIATE (VPX => uptusrSave%VPX, VPY => uptusrSave%VPY,
+     .  VRX => uptusrSave%VRX,
+     .           VRY => uptusrSave%VRY)
 C
 C  WV=WEIGHT/VEL
 C
@@ -220,6 +242,9 @@ C
       ENDIF
 C
       RETURN
+      END ASSOCIATE
+      END ASSOCIATE
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPTUSR
 
       END MODULE EIRMOD_UPTUSR

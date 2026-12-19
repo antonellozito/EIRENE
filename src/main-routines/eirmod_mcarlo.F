@@ -68,6 +68,7 @@ cym will disappear when parallel zone will encompass the whole code
 #endif
       USE EIRMOD_PLT2D, ONLY: EIRENE_CHCTRC
       USE EIRMOD_OPENMP
+      USE EIRMOD_TPTAB, ONLY: EIRENE_TPTAB_SET
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF3COP, EIRENE_INFCOP_PRE_STRATA,
      .                         EIRENE_INFCOP_POST_STRATUM,
      .                         EIRENE_IF3COP_SUM
@@ -926,15 +927,18 @@ csw
 !$OMP BARRIER
           CALL EIRENE_OMP_TIMER_START()
 #endif
+C  pointer table of the thread-private variables (EIRMOD_TPTAB)
+          CALL EIRENE_TPTAB_SET()
 C  PARTICLE LOOP WITHIN STRATUM ISTRA
-C  (private-tally scheme: LMETSP/LMETSPW are THREADPRIVATE, no reduction)
+C  (private-tally scheme: LMETSP/LMETSPW are THREADPRIVATE, no
+C  reduction)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
-!$OMP  DO SCHEDULE(RUNTIME)
+!$OMP  DO SCHEDULE(STATIC)
 !$OMP& REDUCTION(+:XMCP)
 !$OMP& PRIVATE(I,J,IN,ISPC,INODES,ISEED_IPTSI,IDUMRAN)
 !$OMP& PRIVATE(SECND1,SECND2,SECDEL)
 #elif ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP  DO SCHEDULE(RUNTIME)
+!$OMP  DO SCHEDULE(STATIC)
 !$OMP& REDUCTION(.OR.:LMETSPW,LMETSP)
 !$OMP& REDUCTION(+:XMCP)
 !$OMP& PRIVATE(I,J,IN,ISPC,INODES,ISEED_IPTSI,IDUMRAN)
@@ -948,6 +952,7 @@ C  (private-tally scheme: LMETSP/LMETSPW are THREADPRIVATE, no reduction)
 !pb#endif
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
             CALL EIRENE_OMP_TIMER_COUNT()
+            CALL EIRENE_FIRST_TOUCH_BEGIN()
 #endif
 
             call calstr_progress_message(iptsi, istra, nparts_loc)
@@ -1247,11 +1252,11 @@ C
      .          write (iunout,*) 'LONG HISTORY ',npanu,secdel
             ENDIF
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
-C  terminal statement records when this thread finished its last history
-  100     CALL EIRENE_OMP_TIMER_LAP()
-#else
-  100     CONTINUE    !  nparts_loc(istra)
+C  records when this thread finished its last history
+            CALL EIRENE_OMP_TIMER_LAP()
+            CALL EIRENE_FIRST_TOUCH_END()
 #endif
+  100     CONTINUE    !  nparts_loc(istra)
 
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP END DO NOWAIT
@@ -1264,6 +1269,10 @@ C  terminal statement records when this thread finished its last history
 C  sum the private tally copies of all threads into ESTIMV/ESTIMS
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
           CALL EIRENE_REDUCE_TALLIES_OPENMP()
+C  the post-processing of this stratum (master) hands loops to the other
+C  threads: their tally pointers address the global tallies until the
+C  end of the stratum
+          CALL EIRENE_CESTIM_VIEW(.TRUE.)
 #endif
 
           IF (.NOT.LGABORT) THEN
@@ -1282,7 +1291,7 @@ C  sum the private tally copies of all threads into ESTIMV/ESTIMS
             timused=real(itimend-itimstart,DP)/REAL(itimrate,DP)
             CALL EIRENE_MASR1('TIMUSED ',TIMUSED)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
-            CALL EIRENE_OMP_TIMER_REPORT(ISTRA)
+            CALL EIRENE_OMP_TIMER_REPORT(ISTRA,TRCTIM)
 #endif
 
             IF (NPRNLI.GT.0) THEN
@@ -1622,11 +1631,19 @@ C
 C
 C
             IF (NSMSTRA == 1) THEN
-C  VOLUME TALLIES
-              do idv=1,nidv
-                smestv(idv,1:nrtal) = smestv(idv,1:nrtal) +
-     .                                estimv(idv,1:nrtal)
-              end do
+C  VOLUME TALLIES (cell by cell: contiguous; tasks, which the other
+C  threads may run)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(512)
+#endif
+              DO j=1,nrtal
+                DO idv=1,nidv
+                  smestv(idv,j) = smestv(idv,j) + estimv(idv,j)
+                END DO
+              END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 C  SURFACE TALLIES
               SMESTS = SMESTS + ESTIMS
 C  SPECTRA
@@ -1691,6 +1708,9 @@ cdr  not ready. currently we do this in next time-cycle
 #if( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
         CALL EIRENE_CHECK_EXIT
 !$OMP BARRIER
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+        CALL EIRENE_CESTIM_VIEW(.FALSE.)
 #endif
 
       END DO                    ! ISTR

@@ -36,15 +36,13 @@ C
      .                        XSTORV2(NSTORV,N2ND+N3RD), WV
 
       REAL(DP) :: WTRSIG, EEION, DIST, WTR
-      INTEGER :: IRD, IFIRST,
+      INTEGER :: IRD,
      .           IRCX, ICOU, IACX, IRDD, IPLSTI
-      INTEGER :: NMTSP
+C  IFIRST and NMTSP are kept between calls (NMTSP set at the first call)
+      INTEGER, SAVE :: IFIRST, NMTSP
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(WTRSIG,EEION,DIST,WTR,
-!$OMP&              IRD,IFIRST,
-!$OMP&              IRCX,ICOU,IACX,IRDD,IPLSTI,
-!$OMP&              NMTSP)
+!$OMP THREADPRIVATE(IFIRST,NMTSP)
 #endif
 
 CDR
@@ -53,7 +51,6 @@ CDR
 !    .         VPX(:),    VPY(:),    VRX(:),    VRY(:)
 CDR
       DATA IFIRST/0/
-      SAVE
       IF (IFIRST.EQ.0) THEN
         IFIRST=1
 

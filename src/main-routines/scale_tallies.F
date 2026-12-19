@@ -97,6 +97,12 @@ C
 c  volumetric atomic tallies
         DO 2101 IATM=1,NATMI
           if (.not.logatm(iatm,istra)) cycle
+C  The cell loops of the species are tasks: this routine runs on the
+C  master thread after the reduction of a stratum, and the other threads
+C  take tasks while they wait at the end of the stratum.
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 111 J=1,NSBOX_TAL
             IF (LPDENA) PDENA(IATM,J)=PDENA(IATM,J)*FATM(IATM)
             IF (LEDENA) EDENA(IATM,J)=EDENA(IATM,J)*FATM(IATM)
@@ -193,6 +199,9 @@ c  volumetric atomic tallies
             IF (LVZDENA) VZDENA(IATM,J)=VZDENA(IATM,J)*FATM(IATM)
             IF (LRAEL) RAEL(IATM,J)=RAEL(IATM,J)*FATM(IATM)
   111     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 c  atomic surface tallies, outgoing species: iatm
           DO 310 J=1,NLMPGS
             IF (LPOTAT) POTAT(IATM,J)=POTAT(IATM,J)*FATM(IATM)
@@ -579,6 +588,9 @@ C  MOLECULE TALLIES
 C
         DO 2115 IMOL=1,NMOLI
           if (.not.logmol(imol,istra)) cycle
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 115 J=1,NSBOX_TAL
             IF (LPDENM) PDENM(IMOL,J)=PDENM(IMOL,J)*FMOL(IMOL)
             IF (LEDENM) EDENM(IMOL,J)=EDENM(IMOL,J)*FMOL(IMOL)
@@ -675,6 +687,9 @@ C
             IF (LVZDENM) VZDENM(IMOL,J)=VZDENM(IMOL,J)*FMOL(IMOL)
             IF (LRMEL) RMEL(IMOL,J)=RMEL(IMOL,J)*FMOL(IMOL)
   115     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
           DO 315 J=1,NLMPGS
             IF (LPOTML) POTML(IMOL,J)=POTML(IMOL,J)*FMOL(IMOL)
             IF (LPRFAML) THEN
@@ -1058,6 +1073,9 @@ C  TEST ION TALLIES
 C
         DO 420 IION=1,NIONI
           if (.not.logion(iion,istra)) cycle
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 421 J=1,NSBOX_TAL
             IF (LPDENI) PDENI(IION,J)=PDENI(IION,J)*FION(IION)
             IF (LEDENI) EDENI(IION,J)=EDENI(IION,J)*FION(IION)
@@ -1154,6 +1172,9 @@ C
             IF (LVZDENI) VZDENI(IION,J)=VZDENI(IION,J)*FION(IION)
             IF (LRIEL) RIEL(IION,J)=RIEL(IION,J)*FION(IION)
   421     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
           DO 422 J=1,NLMPGS
             IF (LPOTIO) POTIO(IION,J)=POTIO(IION,J)*FION(IION)
             IF (LPRFAIO) THEN
@@ -1535,6 +1556,9 @@ C  PHOTON TALLIES
 C
         DO IPHOT=1,NPHOTI
           if (.not.logphot(iphot,istra)) cycle
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO J=1,NSBOX_TAL
             IF (LPDENPH) PDENPH(IPHOT,J)=PDENPH(IPHOT,J)*FPHOT(IPHOT)
             IF (LEDENPH) EDENPH(IPHOT,J)=EDENPH(IPHOT,J)*FPHOT(IPHOT)
@@ -1633,6 +1657,9 @@ C
             IF (LVYDENPH) VYDENPH(IPHOT,J)=VYDENPH(IPHOT,J)*FPHOT(IPHOT)
             IF (LVZDENPH) VZDENPH(IPHOT,J)=VZDENPH(IPHOT,J)*FPHOT(IPHOT)
           END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 C  SURFACE-AVERAGED TALLIES
           DO J=1,NLMPGS
             IF (LPOTPHT)  POTPHT (IPHOT,J)=POTPHT (IPHOT,J)*FPHOT(IPHOT)
@@ -2126,6 +2153,9 @@ C  BULK ION TALLIES
 C
         DO IPLS=1,NPLSI
           if (.not.logpls(ipls,istra)) cycle
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024) PRIVATE(KK)
+#endif
           DO J=1,NSBOX_TAL
             IF (LPAPL) THEN
               IF (NLSPCSCL) THEN
@@ -2228,6 +2258,9 @@ C
      .          MPHPL_VEC(KK+IPLS,J)=MPHPL_VEC(KK+IPLS,J)*FPHOT(0)
             ENDDO
           END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         END DO
 
 cdr  sum over species IPLS

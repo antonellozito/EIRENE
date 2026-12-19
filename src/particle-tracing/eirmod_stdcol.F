@@ -90,6 +90,7 @@ C             THEN ABSORPTION, REFLECTION MODEL OR CONTINUATION OF FLIGHT
 C             (CALL SUBR. ESCAPE)
 C
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: SG
@@ -99,6 +100,29 @@ C
       REAL(DP) :: WINK
       INTEGER :: IDUM, IAN, IEN, EIRENE_LEARCA, EIRENE_LEARC2
       EXTERNAL :: EIRENE_EXIT_OWN, EIRENE_LEARCA, EIRENE_LEARC2
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, VEL => tpTab%VEL,
+     .  IUPDTE => tpTab%IUPDTE, NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, IPLS => tpTab%IPLS, X0 => tpTab%X0,
+     .  Y0 => tpTab%Y0,
+     .  Z0 => tpTab%Z0, IUNOUT => tpTab%IUNOUT, LGPART => tpTab%LGPART,
+     .  IFPATH => tpTab%IFPATH, IPHOT => tpTab%IPHOT,
+     .  NLTRC => tpTab%NLTRC,
+     .  NLSRFX => tpTab%NLSRFX, NLSRFY => tpTab%NLSRFY,
+     .  NLSRFZ => tpTab%NLSRFZ, SCOS => tpTab%SCOS, ZT => tpTab%ZT,
+     .  IPOLG => tpTab%IPOLG, IPOLGN => tpTab%IPOLGN,
+     .  NLSRFA => tpTab%NLSRFA,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  NPCELL => tpTab%NPCELL, IATM => tpTab%IATM,
+     .  MPSURF => tpTab%MPSURF,
+     .  X01 => tpTab%X01, Z01 => tpTab%Z01, TIME => tpTab%TIME,
+     .  NACELL => tpTab%NACELL, MSURF => tpTab%MSURF,
+     .  NBLOCK => tpTab%NBLOCK,
+     .  ITIME => tpTab%ITIME, PHI => tpTab%PHI, NPANU => tpTab%NPANU,
+     .  IMOL => tpTab%IMOL, IION => tpTab%IION, ISPZ => tpTab%ISPZ,
+     .  COLFLAG => tpTab%COLFLAG, IMETWL => tpTab%IMETWL,
+     .  NWLMT => tpTab%NWLMT, IWLMT => tpTab%IWLMT)
 
 C
 C   "COLLISION" WITH STANDARD SURFACE NO. MSURF=NLIM+ISTS
@@ -424,6 +448,7 @@ C
       WRITE (iunout,*) 'NPANU, MSURF = ',NPANU,MSURF
       CALL EIRENE_EXIT_OWN(1)
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_STDCOL
 
       SUBROUTINE EIRENE_STDNOR (X0E,Y0E,Z0E,IDIMM_IN,SCOSE,MSURFE)

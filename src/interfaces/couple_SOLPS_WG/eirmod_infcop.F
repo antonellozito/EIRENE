@@ -2506,6 +2506,7 @@ C
 C
 C
       SUBROUTINE EIRENE_IF3COP(IENTRY,LSTP,IFRST,ISTRAA,ISTRAE,NEW_ITER)
+      USE EIRMOD_TPTAB, ONLY: tpTab, EIRENE_TPTAB_SET
       IMPLICIT NONE
       INTEGER :: IFRST
       INTEGER, INTENT(IN) :: IENTRY, ISTRAA, ISTRAE, NEW_ITER
@@ -2533,6 +2534,26 @@ C
       REAL(DP), EXTERNAL :: EIRENE_FTABRC1, EIRENE_FEELRC1
       EXTERNAL :: EIRENE_MASR6, EIRENE_INDMPI, EIRENE_LEER,
      .            EIRENE_SAVE_TALLIES
+C  refresh the pointer table of this thread (EIRMOD_TPTAB): this routine
+C  is also called outside the particle loop
+      CALL EIRENE_TPTAB_SET()
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (IPLS => tpTab%IPLS, ISTRA => tpTab%ISTRA,
+     .  IUNOUT => tpTab%IUNOUT, IATM => tpTab%IATM, IMOL => tpTab%IMOL,
+     .  IION => tpTab%IION, COPV => tpTab%COPV, EAPL => tpTab%EAPL,
+     .  EMPL => tpTab%EMPL, EIPL => tpTab%EIPL,
+     .  MAPL_VEC => tpTab%MAPL_VEC,
+     .  MMPL_VEC => tpTab%MMPL_VEC, MIPL_VEC => tpTab%MIPL_VEC,
+     .  MPHPL_VEC => tpTab%MPHPL_VEC, EAEL => tpTab%EAEL,
+     .  EMEL => tpTab%EMEL,
+     .  EIEL => tpTab%EIEL, EDENA => tpTab%EDENA, PAEL => tpTab%PAEL,
+     .  PMEL => tpTab%PMEL, PIEL => tpTab%PIEL, PIAT => tpTab%PIAT,
+     .  PAAT => tpTab%PAAT, PMAT => tpTab%PMAT, PIML => tpTab%PIML,
+     .  PAML => tpTab%PAML, PMML => tpTab%PMML, PIIO => tpTab%PIIO,
+     .  PAIO => tpTab%PAIO, PMIO => tpTab%PMIO, PGENA => tpTab%PGENA,
+     .  VGENA => tpTab%VGENA, EGENA => tpTab%EGENA,
+     .  EDENI => tpTab%EDENI,
+     .  EDENM => tpTab%EDENM)
 C
       IF (IENTRY.EQ.0) THEN
         WRITE (iunout,*) 'IF3COP IS CALLED, ISTRAA,ISTRAE'
@@ -4111,6 +4132,7 @@ csw
 C
       RETURN
 C
+      END ASSOCIATE
       END SUBROUTINE EIRENE_IF3COP
 C
       SUBROUTINE EIRENE_IF4COP

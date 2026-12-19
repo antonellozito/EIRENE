@@ -46,12 +46,36 @@ c  lmetspw(ispz): species ispz is emitted, emitted flux tally is scored.
       USE EIRMOD_CSDVI
       USE EIRMOD_CLOGAU
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: ITOLD, IOLD, IND
       REAL(dp), INTENT(IN) :: WGHTSG
       REAL(dp) ::             EWGHTSG
       EXTERNAL :: EIRENE_EXIT_OWN
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, E0 => tpTab%E0, IPLS => tpTab%IPLS,
+     .  ISTRA => tpTab%ISTRA, IUNOUT => tpTab%IUNOUT,
+     .  IPHOT => tpTab%IPHOT,
+     .  MSURFG => tpTab%MSURFG, IATM => tpTab%IATM,
+     .  MSURF => tpTab%MSURF,
+     .  IMOL => tpTab%IMOL, IION => tpTab%IION,
+     .  ERFPHPHT => tpTab%ERFPHPHT,
+     .  ERFAAT => tpTab%ERFAAT, ERFMML => tpTab%ERFMML,
+     .  ERFIIO => tpTab%ERFIIO, EOTPHT => tpTab%EOTPHT,
+     .  POTPHT => tpTab%POTPHT, EOTPL => tpTab%EOTPL,
+     .  POTPL => tpTab%POTPL,
+     .  PRFPIO => tpTab%PRFPIO, ERFPIO => tpTab%ERFPIO,
+     .  EOTIO => tpTab%EOTIO,
+     .  POTIO => tpTab%POTIO, EOTAT => tpTab%EOTAT,
+     .  POTAT => tpTab%POTAT,
+     .  PRFPAT => tpTab%PRFPAT, ERFPAT => tpTab%ERFPAT,
+     .  PRFPML => tpTab%PRFPML, ERFPML => tpTab%ERFPML,
+     .  EOTML => tpTab%EOTML,
+     .  POTML => tpTab%POTML, ERFAML => tpTab%ERFAML,
+     .  ERFMAT => tpTab%ERFMAT,
+     .  ERFIAT => tpTab%ERFIAT, ERFAIO => tpTab%ERFAIO,
+     .  ERFIML => tpTab%ERFIML, ERFMIO => tpTab%ERFMIO)
 
       IF (MSURF .LE. 0) RETURN
 
@@ -1035,4 +1059,5 @@ c  no tallies for emitted bulk particles
       WRITE (IUNOUT,*) 'IND,ITOLD,ITYP ',IND,ITOLD,ITYP
       CALL EIRENE_EXIT_OWN(1)
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPDATE_SURFACE

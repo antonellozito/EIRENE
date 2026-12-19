@@ -65,6 +65,70 @@ For polygons
 
 The variable values correspond to the folder name without prefix (couple\_, user\_) in src/interfaces and src/user-routines.
 
+\subsection{OpenMP}
+\label{sec:openmp}
+With OpenMP (USE\_OPENMP, -DOPENMP=ON) the histories of each stratum are
+shared among the threads of one parallel region.
+\begin{itemize}
+  \item Tallies: every thread scores into its own copy of the volume and
+    surface tallies (ESTIMV, ESTIMS), without atomic updates; the copies are
+    summed into the global tallies after each stratum, always in the same
+    order. Each thread beyond the first therefore needs one more copy of
+    these arrays (the size is printed at the first call); the copies are
+    kept from one call to the next. Preprocessing with
+    -DEIRENE\_SHARED\_TALLIES restores the former scheme (one shared copy,
+    atomic updates): less memory, slower. There is no CMake option for it:
+    CMake build, add it to the compiler flags (CMake variable FLAGS\_EXTRA,
+    FFLAGSEXTRA in SOLPS-ITER); config/Makefile build, add it to the
+    preprocessor definitions (EIRENE\_DEFINES or SOLPS\_CPP).
+  \item Schedule: the particle loop is distributed statically, so that a
+    run is reproducible for a given number of threads (up to the rounding
+    of a few totals that the threads add atomically to shared variables, in
+    an order that depends on the timing). Each thread draws its
+    own random numbers (seed NINITL + 10000 times its global thread index),
+    so the results equal those of the serial code only up to the Monte Carlo
+    noise;
+    with NLIDENT (and NPTSDEL, see the OpenMP CI stages) they agree up to
+    the summation order.
+  \item Post-processing of each stratum (EIRENE\_INTEGRATE\_TALLIES,
+    EIRENE\_SCALE\_TALLIES, EIRENE\_SCAL\_VOLAV\_TALLIES,
+    EIRENE\_EMISSIVITY and the sums over strata) runs as OpenMP tasks, with
+    results independent of the number of threads. The task loops
+    (TASKLOOP) need OpenMP 4.5 (gfortran 7, Intel 17 or newer). Where the
+    preprocessor of the compiler is used (CMake build) and reports an
+    older OpenMP, these loops run on one thread; an external preprocessor
+    (config/Makefile build) does not report the OpenMP version, and the
+    task loops are then always compiled: with a compiler older than
+    OpenMP 4.5, add -D\_OPENMP=201307 to the preprocessor definitions of
+    such a build to leave them out.
+  \item Thread-local storage: with gfortran on macOS every access of a
+    THREADPRIVATE variable is a library call. The hot routines of the
+    particle tracking therefore reach the thread-private variables through
+    one table of pointers per thread (module eirmod\_tptab, which describes
+    when the table must be refreshed), the saved data of several routines
+    are grouped into one thread-private variable each (types ei\_*\_t),
+    the thread-private data of each thread are allocated one thread after
+    the other at the start, and four files are compiled with
+    -fstack-arrays (gfortran).
+  \item The team of every parallel region must have the number of threads
+    found at the initialisation of EIRENE (the thread copies are indexed by
+    thread number). The per-thread setup (EIRENE\_PREPARE\_OPENMP) and the
+    sum of the tallies check it and stop EIRENE with a message otherwise.
+\end{itemize}
+Saved and thread-private data introduced for this scheme (coding rules,
+SAVE): eirmod\_openmp: tallyRef (pointers to the tally copies of all
+threads), loopTime, loopCount, reduceTime (timing: one line OMPTIME per
+stratum, the values of each thread with TRCTIM), tallyMsgFirst,
+touchLock, touchLockInit, firstTouch; eirmod\_cestim: threadEstimV,
+threadEstimS, threadCemeteryV, threadCemeteryS, ownsEstim, globalEstimView,
+keptEstimV, keptEstimS; eirmod\_tptab: tpTab and its dummy targets;
+the grouped saved data collideWork (EIRENE\_COLLIDE), partinfoOld
+(EIRENE\_SWITCH\_PARTINFO), rngState (random number generator, module
+eirmod\_h1rnm), trimeshSave (EIRENE\_TIMER\_TRIANGLE\_MESH), uptusrSave
+(EIRENE\_UPTUSR, user\_iter); in EIRENE\_UPTBGK, and in EIRENE\_UPTCOP of
+the SOLPS-ITER and SOLPS\_WG interfaces, only IFIRST and NMTSP stay saved
+(thread-private), instead of all local variables.
+
 
 
 \section{EIRENE Continuous Integration}

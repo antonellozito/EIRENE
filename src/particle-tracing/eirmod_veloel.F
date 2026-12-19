@@ -177,6 +177,7 @@ C
 cym moving modules & local variables to declaration section
 cym this is because of SAVE attribute
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: RMASS
@@ -214,6 +215,18 @@ c       P_A_B(5)=P(4)*(1.-LOG(2.)/P(2))         (=R0, ROOT OF V)
 c       P_A_B(6)=P(4)*(1.+LOG(2.)/P(2)/P(3))    (=RW, INFLECTION OF V)
 c       P_A_B(8)=-3.*P(1)/4.                    (=V(RW) )
       SAVE
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, IPLS => tpTab%IPLS, X0 => tpTab%X0,
+     .  Y0 => tpTab%Y0,
+     .  Z0 => tpTab%Z0, SIGVEL => tpTab%SIGVEL, IUNOUT => tpTab%IUNOUT,
+     .  IATM => tpTab%IATM, NPANU => tpTab%NPANU, IMOL => tpTab%IMOL,
+     .  IION => tpTab%IION, IFLREL => tpTab%IFLREL,
+     .  NEMEAN => tpTab%NEMEAN,
+     .  XEMEAN => tpTab%XEMEAN, SGEVMX => tpTab%SGEVMX,
+     .  INIV2 => tpTab%INIV2,
+     .  FG1 => tpTab%FG1, FG2 => tpTab%FG2, FG3 => tpTab%FG3)
 C
 c initialize arrays for "on the fly" rejection efficiency estimates
 C NFLAG=1 AND NFLAG=3 OPTIONS
@@ -583,6 +596,7 @@ C
       WRITE (iunout,*)
      .  'PARAMETER ERROR IN SUBR. VELOEL. EXIT CALLED'
       CALL EIRENE_EXIT_OWN(1)
+      END ASSOCIATE
       END SUBROUTINE EIRENE_VELOEL
 
 
@@ -706,6 +720,7 @@ C
       USE EIRMOD_PRECISION
       USE EIRMOD_COMPRT, ONLY: IUNOUT
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(IN) :: RS, ER, B, P(*)
       REAL(DP), INTENT(OUT) :: RESULT
@@ -764,6 +779,8 @@ C                           INTEGRATION FROM A=0 TO B=1
      .    .28419221863676482994_DP,
      .    .29834597294520589473_DP,
      .    .30550677426145261144_DP/
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (IUNOUT => tpTab%IUNOUT)
 
       IF (IFIRST1.EQ.0) THEN
 C SET ROOTS AND WEIGHTS FOR GAUSS QUADRATURE RULES
@@ -853,6 +870,7 @@ C
         CALL EIRENE_EXIT_OWN(1)
       ENDIF
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_GAUMEH
 
 C
