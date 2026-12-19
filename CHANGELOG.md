@@ -14,6 +14,27 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/openmp_minimal - a7451b1130361a262dbc822ab422df08d55c5ad5
+
+### Based on SOLPS_develop cc88eb4b (EIRENE 1.2.0); change taken from W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
+
+** Changes **
+
+- OpenMP: LMETSP and LMETSPW (per-history species markers) are thread-private. Before, the particle loop made
+  them private only through a reduction, which does not reach the routines called from the loop: these wrote the
+  shared arrays from every thread at every score, the per-history reset did not reach them, and UPDLIN repeated
+  its critical sections for every species ever scored. OpenMP stopped scaling at about 4 threads (Linux). Now
+  THREADPRIVATE, allocated with the other thread-private arrays on the worker threads, no reduction in the
+  internal OpenMP mode (unchanged with USE_EXT_OPENMP)
+
+** Tests **
+
+- OpenMP, 1 thread: bit-identical to the serial build; more threads: equal to the base version up to the
+  summation order of the tallies; serial and MPI builds unchanged
+- Coupled one-step test case (44 strata, 206 000 histories), Eirene time of the call, base -> this version:
+  Linux (arm64, 6 cores, gfortran 10.5): OpenMP 6 threads 53.0 -> 35.5 s, 4 threads 54.1 -> 42.4 s; macOS (gfortran
+  16, emulated thread-local storage): no gain (8 threads 49.4 -> 51.3 s); memory unchanged
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **
