@@ -1575,6 +1575,7 @@ C
       USE EIRMOD_COMSOU
       USE EIRMOD_CLOGAU
 
+      USE EIRMOD_TPTAB, ONLY: tpTab, EIRENE_TPTAB_SET
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: ISTRAI
@@ -1583,6 +1584,18 @@ C
 
       TYPE(CELLSIM), POINTER :: CPSIM
       TYPE(CELLMUL), POINTER :: CPMUL
+C  refresh the pointer table of this thread (EIRMOD_TPTAB): this routine
+C  is also called outside the particle loop
+      CALL EIRENE_TPTAB_SET()
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (COPV => tpTab%COPV, EAPL => tpTab%EAPL,
+     .  EMPL => tpTab%EMPL,
+     .  EIPL => tpTab%EIPL, MAPL_VEC => tpTab%MAPL_VEC,
+     .  MMPL_VEC => tpTab%MMPL_VEC, MIPL_VEC => tpTab%MIPL_VEC,
+     .  MPHPL_VEC => tpTab%MPHPL_VEC, EAEL => tpTab%EAEL,
+     .  EMEL => tpTab%EMEL,
+     .  EIEL => tpTab%EIEL, PDENA => tpTab%PDENA, EDENA => tpTab%EDENA,
+     .  PDENM => tpTab%PDENM, PDENI => tpTab%PDENI)
 
       IF (ISTRAI.LE.NTARGI.AND.NLPLS(ISTRAI)) THEN
         IF (WTOTP(0,ISTRAI).NE.0.0_DP) THEN
@@ -1857,4 +1870,5 @@ cdr  save volumetric sources for plasma species ipls: particle, momentum, ion en
       ENDDO
 
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_SAVE_TALLIES

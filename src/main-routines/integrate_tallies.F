@@ -20,10 +20,7 @@ C
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: ISTRA
-      REAL(DP), SAVE, ALLOCATABLE :: DUMMY(:)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(DUMMY)
-#endif
+      REAL(DP), ALLOCATABLE :: DUMMY(:)
       INTEGER :: IATM, IMOL, IION, IPHOT, IPLS, IADV, ICLV, ISNV,
      .           ICPV, IBGV,
      .           JATM, JMOL, JION, JPHOT,
@@ -39,6 +36,14 @@ cdr  electron source rates, particles. missing: photon contributions PPHEL
 C
       ALLOCATE(DUMMY(NRTAL))
 
+C  The rows are integrated by tasks (the electron rows together, then
+C  each species), which the other threads may run: this routine runs
+C  on the master thread after the reduction of a stratum, the other
+C  threads take tasks while they wait at the end of the stratum. With
+C  TRCSCL (trace output) all tasks run at once on this thread, in order.
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) PRIVATE(DUMMY) IF(.NOT.TRCSCL)
+#endif
       IF (LPAEL) THEN
         DUMMY(1:NSBOX_TAL) = PAEL(1:NSBOX_TAL)
         CALL EIRENE_INTTAL (DUMMY,VOLTAL,1,1,NSBOX_TAL,PAELI(ISTRA),
@@ -228,8 +233,15 @@ cdr  source rates, energy.
      .               NR1TAL,NP2TAL,NT3TAL,NBMLT)
         EPPHT(1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
       END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
 
 cdr atom particle tallies
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY,IAD,KK)
+#endif
       DO 450 IATM=1,NATMI
         IF (.NOT.LOGATM(IATM,ISTRA)) CYCLE
         IF (LPDENA) THEN
@@ -459,8 +471,15 @@ cdr atom particle tallies
         END IF
 
   450 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
 cdr molecule particle tallies
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY,IAD,KK)
+#endif
       DO 451 IMOL=1,NMOLI
         IF (.NOT.LOGMOL(IMOL,ISTRA)) CYCLE
         IF (LPDENM) THEN
@@ -664,8 +683,15 @@ cdr molecule particle tallies
         END IF
 
   451 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
 cdr test ion particle tallies
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY,IAD,KK)
+#endif
       DO 452 IION=1,NIONI
         IF (.NOT.LOGION(IION,ISTRA)) CYCLE
         IF (LPDENI) THEN
@@ -869,8 +895,15 @@ cdr test ion particle tallies
         END IF
 
   452 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
 cdr  photon particle tallies
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY,IAD,KK)
+#endif
       DO 453 IPHOT=1,NPHOTI
         IF (.NOT.LOGPHOT(IPHOT,ISTRA)) CYCLE
         IF (LPDENPH) THEN
@@ -1066,9 +1099,16 @@ cdr  photon particle tallies
         END IF
 
   453 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
 cdr bulk (field) particle tallies,
 cdr plus EAPL, EMPL, EIPL, EPHPL, EPPL energy sources
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY,IAD,KK)
+#endif
       DO 454 IPLS=1,NPLSI
         IF (.NOT.LOGPLS(IPLS,ISTRA)) CYCLE
         IF (LPAPL) THEN
@@ -1276,8 +1316,15 @@ cdr  next: vectorial tallies
         enddo
 
   454 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
       IF (LADDV) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY)
+#endif
         DO 455 IADV=1,NADVI
           IF (IADVE(IADV).NE.2.AND.IADVE(IADV).NE.4) THEN
             DUMMY(1:NSBOX_TAL) = ADDV(IADV,1:NSBOX_TAL)
@@ -1294,9 +1341,16 @@ cdr  next: vectorial tallies
             ADDV(IADV,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
           END IF
   455   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 
       IF (LCOLV) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY)
+#endif
         DO 456 ICLV=1,NCLVI
           IF (ICLVE(ICLV).NE.2.AND.ICLVE(ICLV).NE.4) THEN
             DUMMY(1:NSBOX_TAL) = COLV(ICLV,1:NSBOX_TAL)
@@ -1313,9 +1367,16 @@ cdr  next: vectorial tallies
             COLV(ICLV,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
           END IF
   456   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 
       IF (LSNAPV) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY)
+#endif
         DO 457 ISNV=1,NSNVI
           IF (ISNVE(ISNV).NE.2.AND.ISNVE(ISNV).NE.4) THEN
             DUMMY(1:NSBOX_TAL) = SNAPV(ISNV,1:NSBOX_TAL)
@@ -1332,9 +1393,16 @@ cdr  next: vectorial tallies
             SNAPV(ISNV,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
           END IF
   457   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 
       IF (LCOPV) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY)
+#endif
         DO 458 ICPV=1,NCPVI
           DUMMY(1:NSBOX_TAL) = COPV(ICPV,1:NSBOX_TAL)
           CALL EIRENE_INTTAL (DUMMY,VOLTAL,1,1,NSBOX_TAL,
@@ -1342,9 +1410,16 @@ cdr  next: vectorial tallies
      .                 NR1TAL,NP2TAL,NT3TAL,NBMLT)
           COPV(ICPV,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
   458   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 
       IF (LBGKV) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) NOGROUP
+!$OMP& IF(.NOT.TRCSCL) PRIVATE(DUMMY)
+#endif
         DO 459 IBGV=1,NBGVI
           DUMMY(1:NSBOX_TAL) = BGKV(IBGV,1:NSBOX_TAL)
           CALL EIRENE_INTTAL(DUMMY,VOLTAL,1,1,NSBOX_TAL,
@@ -1352,7 +1427,15 @@ cdr  next: vectorial tallies
      .                 NR1TAL,NP2TAL,NT3TAL,NBMLT)
           BGKV(IBGV,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
   459   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
+
+C  wait for the tasks above
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
 
       DEALLOCATE(DUMMY)
 

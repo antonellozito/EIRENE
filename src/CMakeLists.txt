@@ -385,6 +385,21 @@ if(_dummy_no_unused_flag)
     PROPERTIES COMPILE_FLAGS "${_dummy_no_unused_flag}")
 endif()
 
+# gfortran puts automatic arrays on the heap (a malloc and free per call)
+# unless -fstack-arrays is given. The particle-tracking routines below run
+# once per track segment and have only small automatic arrays (sized by the
+# number of plasma species or reactions): on the stack, as with the Intel
+# compilers. Not for the whole code: other routines have mesh-sized automatic
+# arrays and array temporaries, too large for the stack (64 MB on macOS).
+if("${CMAKE_Fortran_COMPILER_ID}" STREQUAL "GNU")
+  set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/scoring/update.F
+    ${PROJECT_SOURCE_DIR}/volume-processes/fpath.f
+    ${PROJECT_SOURCE_DIR}/particle-tracing/escape.F
+    ${PROJECT_SOURCE_DIR}/particle-tracing/eirmod_collide.F
+    PROPERTIES COMPILE_FLAGS "-fstack-arrays")
+endif()
+
 # Add option to control whether graphics will be enabled.
 option(GRAPHICS "Build with graphics enabled" OFF)
 

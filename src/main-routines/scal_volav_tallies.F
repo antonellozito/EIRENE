@@ -55,6 +55,12 @@ C  ATOMIC PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
       DO 220 IATM=1,NATMI
         IF (LOGATM(IATM,ISTR)) THEN
+C  The cell loops of the species are tasks: this routine runs on the
+C  master thread after the reduction of a stratum, and the other threads
+C  take tasks while they wait at the end of the stratum.
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 221 J=1,NSBOX_TAL
             IF (LPDENA) PDENA(IATM,J)=PDENA(IATM,J)*ZVOLIN(J)
             IF (LEDENA) EDENA(IATM,J)=EDENA(IATM,J)*ZVOLIN(J)
@@ -127,6 +133,9 @@ C
             IF (LVZDENA) VZDENA(IATM,J)=VZDENA(IATM,J)*ZVOLIN(J)
             IF (LRAEL)  RAEL(IATM,J) =RAEL(IATM,J) *ZVOLIW(J)
   221     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         ENDIF
         SCLTAL(IATM,1)=1
         SCLTAL(IATM,5)=1
@@ -148,6 +157,9 @@ C  MOLECULAR PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
       DO 222 IMOL=1,NMOLI
         IF (LOGMOL(IMOL,ISTR)) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 223 J=1,NSBOX_TAL
             IF (LPDENM) PDENM(IMOL,J)=PDENM(IMOL,J)*ZVOLIN(J)
             IF (LEDENM) EDENM(IMOL,J)=EDENM(IMOL,J)*ZVOLIN(J)
@@ -220,6 +232,9 @@ C
             IF (LVZDENM) VZDENM(IMOL,J)=VZDENM(IMOL,J)*ZVOLIN(J)
             IF (LRMEL)  RMEL(IMOL,J) =RMEL(IMOL,J) *ZVOLIW(J)
   223     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         ENDIF
         SCLTAL(IMOL,2)=1
         SCLTAL(IMOL,6)=1
@@ -241,6 +256,9 @@ C  TEST ION PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
       DO 225 IION=1,NIONI
         IF (LOGION(IION,ISTR)) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO 226 J=1,NSBOX_TAL
             IF (LPDENI) PDENI(IION,J)=PDENI(IION,J)*ZVOLIN(J)
             IF (LEDENI) EDENI(IION,J)=EDENI(IION,J)*ZVOLIN(J)
@@ -313,6 +331,9 @@ C
             IF (LVZDENI) VZDENI(IION,J)=VZDENI(IION,J)*ZVOLIN(J)
             IF (LRIEL)  RIEL(IION,J) =RIEL(IION,J)*ZVOLIW(J)
   226     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         ENDIF
         SCLTAL(IION,3)=1
         SCLTAL(IION,7)=1
@@ -334,6 +355,9 @@ C  PHOTON PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
       DO IPHOT=1,NPHOTI
         IF (LOGPHOT(IPHOT,ISTR)) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
           DO J=1,NSBOX_TAL
             IF (LPDENPH) PDENPH(IPHOT,J)=PDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LEDENPH) EDENPH(IPHOT,J)=EDENPH(IPHOT,J)*ZVOLIN(J)
@@ -405,6 +429,9 @@ C
             IF (LVYDENPH) VYDENPH(IPHOT,J)=VYDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LVZDENPH) VZDENPH(IPHOT,J)=VZDENPH(IPHOT,J)*ZVOLIN(J)
           END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         ENDIF
         SCLTAL(IPHOT,4)=1
         SCLTAL(IPHOT,8)=1
@@ -426,6 +453,9 @@ C  ONLY SOURCE RATES, NO DENSITIES
 C
       DO 227 IPLS=1,NPLSI
         IF (LOGPLS(IPLS,ISTR)) THEN
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024) PRIVATE(KK)
+#endif
           DO 228 J=1,NSBOX_TAL
             IF (LPAPL) THEN
               IF (NLSPCSCL_ATM) THEN
@@ -507,6 +537,9 @@ C
      .                        MPHPL_VEC(KK+IPLS,J)*ZVOLIW(J)
             ENDDO
   228     CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
           SCLTAL(IPLS,14)=3
           SCLTAL(IPLS,20)=3
           SCLTAL(IPLS,26)=3
@@ -714,6 +747,9 @@ C  DO NOT SCALE AT ALL
 C
 C  OTHER TALLIES ESTIMATED FROM HISTORIES, NO FIRST (SPECIES) INDEX
 C
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1024)
+#endif
       DO 270 J=1,NSBOX_TAL
         IF (LPAEL)  PAEL(J) =PAEL(J) *ZVOLIW(J)
         IF (LEAEL)  EAEL(J) =EAEL(J) *ZVOLIW(J)
@@ -748,6 +784,9 @@ C
         IF (LEPIO)  EPIO(J) =EPIO(J) *ZVOLIW(J)
         IF (LEPPHT) EPPHT(J)=EPPHT(J)*ZVOLIW(J)
   270 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       SCLTAL(1,9)=3
       SCLTAL(1,15)=3
       SCLTAL(1,21)=3

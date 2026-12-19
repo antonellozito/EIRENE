@@ -11,10 +11,15 @@ C
       USE EIRMOD_RANF, ONLY: RANF_EIRENE
       USE EIRMOD_CCONA, ONLY: PI2 => PI2A
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP) :: ZCOS, ZSIN, ZT, AR, ZZ
       INTEGER :: JJ
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (INIV2 => tpTab%INIV2, FG1 => tpTab%FG1,
+     .  FG2 => tpTab%FG2,
+     .  FG3 => tpTab%FG3)
 
 !PB   DATA PI2/6.283185_DP/
 C
@@ -53,4 +58,5 @@ C
 C
       INIV2=IRNDVC
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_FGAUSS

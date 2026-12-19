@@ -15,8 +15,8 @@ C
 
       IESTR=-1
 C  TALLIES
-      ESTV=0._DP
-      ESTS=0._DP
+      threadEstimV=0._DP
+      threadEstimS=0._DP
       DO ISPC=1,NADSPC
         ESTIML(ISPC)%SPC = 0._DP
         ESTIML(ISPC)%SPCS = 0._DP

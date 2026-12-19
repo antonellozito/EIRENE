@@ -66,7 +66,10 @@ cdr  Write the newly defined tallies ADDV onto stream fort.10, fort.11, stratum 
      .            EIRENE_OTHER_RATE_COEFF,
      .            ratio1, ratio2, fpop_esc
       REAL(DP) :: DUMMY(NRTAL)
-      REAL(DP), ALLOCATABLE :: OUTAU(:)
+      REAL(DP), ALLOCATABLE :: OUTAU(:), SIGC(:)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+      LOGICAL :: useTasks
+#endif
       logical :: lwrite
       CHARACTER(6) :: CISTRA
       character(len=80) :: ctest2
@@ -85,6 +88,8 @@ cdr  Write the newly defined tallies ADDV onto stream fort.10, fort.11, stratum 
 
         WRITE (iunout,*) 'AFTER INTEGRATION OVER COMPUTATIONAL DOMAIN'
       ENDIF
+
+      ALLOCATE (SIGC(NSBOX))
 
       do i = lstart, lend
         ILINE=I
@@ -145,7 +150,41 @@ cdr  e.g. for both effective rate coefficients and line emission densities
               fpop_esc = reacdat(irc)%oth%crm%pop_esc
             end if
 
+            DO idens = 1, ndens
+              IF ((itp(idens) < 0 .OR. itp(idens) > 5) .AND.
+     .            lwrite) THEN
+                WRITE (iunout,*) ' ERROR IN EMISSIVITY'
+                WRITE (iunout,*)
+     .            ' WRONG PARTICLE TYPE SPECIFIED FOR'
+                WRITE (iunout,*) ' line ',i,
+     .             emis_lines(i)%line_name
+                WRITE (iunout,*) ' component ',j,
+     .             emis_lines(i)%compo(j)%compo_name
+                WRITE (iunout,*) ' contribution ',k
+                lwrite = .FALSE.
+              END IF
+            END DO
+
+C  The values of the cells are computed by tasks, which the other
+C  threads of the team may run (their tally pointers address the global
+C  tallies during the post-processing of a stratum, EIRENE_CESTIM_VIEW),
+C  and are summed afterwards in the order of the cells: the result does
+C  not depend on the number of threads. The CR model (IFIT=5) keeps a
+C  shared cache per cell: no tasks then; nor with TRCAMD (the trace
+C  output of the rate coefficients then stays in one file, in the order
+C  of the cells).
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+            useTasks = reacdat(irc)%oth%ifit /= 5 .AND. .NOT.TRCAMD
+            IF (iratio > 0) useTasks = useTasks .AND.
+     .        reacdat(irc_rat(1))%oth%ifit /= 5
+            IF (iratio == 2) useTasks = useTasks .AND.
+     .        reacdat(irc_rat(2))%oth%ifit /= 5
+!$OMP TASKLOOP IF(useTasks) DEFAULT(SHARED) GRAINSIZE(512)
+!$OMP& PRIVATE(NCELC,TE,DE,DEF,TEF,IDENS,DENSITY,POPCF,ADD,
+!$OMP&         RATIO1,RATIO2)
+#endif
             DO ICELL=1,NSBOX
+              SIGC(ICELL) = 0._DP
 C
 C  LOCAL BACKGROUND DATA ARE IN CELL ICELL
 C  LOCAL TEST PARTICLE DATA ARE IN (PERHAPS COARSER) SCORING CELL NCELC
@@ -178,17 +217,6 @@ C
                     density(idens) = dein(icell)
                   case default
                     density(idens) = 0._dp
-                    if (lwrite) then
-                      write (iunout,*) ' ERROR IN EMISSIVITY'
-                      write (iunout,*)
-     .                  ' WRONG PARTICLE TYPE SPECIFIED FOR'
-                      write (iunout,*) ' line ',i,
-     .                   emis_lines(i)%line_name
-                      write (iunout,*) ' component ',j,
-     .                   emis_lines(i)%compo(j)%compo_name
-                      write (iunout,*) ' contribution ',k
-                      lwrite = .false.
-                    end if
                 end select
               end do
 
@@ -230,7 +258,18 @@ c  here: electron density, and H2 density, hence: does not cancel.
 
 cdr so far: add is scored on the fine grid cell "icell".
 cdr         add volume-weighted contribution to coarse cell "ncelc"
-              sigadd = add * einstein * fpop_esc * vol(icell)
+              SIGC(ICELL) = add * einstein * fpop_esc
+            END DO               ! icell
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+
+            DO ICELL=1,NSBOX
+              IF (NSTGRD(ICELL) > 0) CYCLE
+              IF (LGVAC(ICELL,NPLS+1)) CYCLE
+              NCELC=NCLTAL(ICELL)
+
+              sigadd = SIGC(ICELL) * vol(icell)
 
               addv(iadv,ncelc) = addv(iadv,ncelc) + sigadd
               addv(iads,ncelc) = addv(iads,ncelc) + sigadd

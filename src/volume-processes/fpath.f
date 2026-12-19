@@ -91,6 +91,7 @@ C
       USE EIRMOD_CESTIM , ONLY: LEX
       USE EIRMOD_CTRCEI , ONLY: TRCAMD
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(OUT) :: CFLAG(7,MSTOR0)
@@ -135,6 +136,27 @@ cdr  functions for 'on the fly' evaluation of A&M data
      .            EIRENE_FTABCX3, EIRENE_FTABEI1, EIRENE_FTABPI3,
      .            EIRENE_ENERGY_RATE_COEFF, EIRENE_RATE_COEFF,
      .            EIRENE_SNGL_POLY
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, VEL => tpTab%VEL, E0 => tpTab%E0,
+     .  IXSPZ => tpTab%IXSPZ, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, SIGTOT => tpTab%SIGTOT,
+     .  SIGBGK => tpTab%SIGBGK,
+     .  LGXCX => tpTab%LGXCX, LGXEL => tpTab%LGXEL,
+     .  LGXEI => tpTab%LGXEI,
+     .  LGXPI => tpTab%LGXPI, XSTOR => tpTab%XSTOR,
+     .  XSTORV => tpTab%XSTORV,
+     .  NXPII => tpTab%NXPII, IPLS => tpTab%IPLS,
+     .  SIGVPI => tpTab%SIGVPI,
+     .  ESIGPI => tpTab%ESIGPI, LEX => tpTab%LEX, NXEII => tpTab%NXEII,
+     .  SIGVEI => tpTab%SIGVEI, NXELI => tpTab%NXELI,
+     .  SIGVEL => tpTab%SIGVEL,
+     .  ESIGEI => tpTab%ESIGEI, NXCXI => tpTab%NXCXI,
+     .  SIGVCX => tpTab%SIGVCX,
+     .  ESIGCX => tpTab%ESIGCX, ESIGEL => tpTab%ESIGEL,
+     .  SIGEIT => tpTab%SIGEIT, SIGPIT => tpTab%SIGPIT,
+     .  SIGCXT => tpTab%SIGCXT, SIGELT => tpTab%SIGELT,
+     .  ZMFPI => tpTab%ZMFPI,
+     .  IUNOUT => tpTab%IUNOUT)
 
 !  FOR PHOTONS CALL EIRENE_FPATHPH
       IF (ITYP == 0) THEN
@@ -824,4 +846,5 @@ C
       WRITE (iunout,*) 'ITYP,IXSPZ,IREL,MODCOL(5,J,IREL),J=1,4 '
       WRITE (iunout,*) ITYP,IXSPZ,IREL,(MODCOL(5,J,IREL),J=1,4)
       CALL EIRENE_EXIT_OWN(1)
+      END ASSOCIATE
       END FUNCTION EIRENE_FPATH
