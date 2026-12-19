@@ -14,6 +14,53 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - azito - 8817f31758b504b7ee21bdc6f8e247089f4306e1
+
+### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
+
+** Changes **
+
+- OpenMP (private tallies per thread, from b2137dd5): every thread scores into its own copy of the volume and
+  surface tallies, summed into the global tallies after each stratum; no atomic updates in the particle
+  tracking. Memory: one more copy of ESTIMV and ESTIMS per thread beyond the first (printed at the first call).
+  Compiling with -DEIRENE_SHARED_TALLIES restores the shared tallies with atomic updates
+- OpenMP: LMETSP and LMETSPW (per-history species markers) are thread-private (from b2137dd5): before, the
+  routines called from the particle loop wrote the shared arrays from every thread and the per-history reset did
+  not reach them (OpenMP stopped scaling at about 4 threads on Linux)
+- OpenMP fixes of b2137dd5: static schedule of the particle loop (b2137dd5 left it to the run time, dynamic with
+  gfortran: results not reproducible, and with correlated sampling each history's seed depended on the thread),
+  no STOP inside the parallel region, check of the team size before the per-thread setup, per-thread timing lines
+  only with TRCTIM, private-tally memory message once per run with the total
+- OpenMP: the data of a thread are first touched by that thread, one thread after the other (memory placement)
+- gfortran: -fstack-arrays for update.F, fpath.f, escape.F and eirmod_collide.F (no heap allocation per call)
+- OpenMP: the saved data of H1RN, UPTBGK, UPTCOP, UPTUSR, TIMER_TRIANGLE_MESH, COLLIDE and SWITCH_PARTINFO kept as
+  one thread-private variable each (one thread-private access per call where thread-local storage is emulated,
+  e.g. gfortran on macOS); SAVE only where needed in UPTBGK and UPTCOP (interfaces SOLPS_WG and SOLPS-ITER)
+- OpenMP: new module eirmod_tptab.F: table of pointers to the thread-private variables used by 23 hot routines
+  (UPDATE, FPATH, FOLNEUT, COLLIDE, TIMET, TIMER, ... and UPTCOP, SAVE_TALLIES, IF3COP of the SOLPS_WG
+  interface), refreshed at each stratum start, at the end of SWITCH_PARTINFO and at the start of LININT,
+  SAVE_TALLIES and IF3COP; the routines reach those variables through ASSOCIATE; the module header states when
+  the table must be refreshed and how to extend it
+- OpenMP: the post-processing of each stratum hands its cell loops to the other threads as tasks: SCALE_TALLIES,
+  SCAL_VOLAV_TALLIES, INTEGRATE_TALLIES, EMISSIVITY (not with TRCAMD), sum over strata; results bit-identical.
+  Needs OpenMP 4.5 (TASKLOOP); a CMake build with an older OpenMP runs these loops on one thread
+- Coding rules: new derived types named ei_*_t, new variables in camelCase (also those of b2137dd5),
+  output/emissivity.f renamed emissivity.F (it now has preprocessor lines)
+- Manual: chapter 5, new subsection OpenMP (scheme, memory, -DEIRENE_SHARED_TALLIES, schedule and
+  reproducibility, OpenMP 4.5, thread-local storage, saved data)
+- B2.5 (separate submodule change): cdfchord, cdfmovie and b2mod_ual_io added to EMSRCS so that
+  b2mn_eirene_mpi.exe links with the thread-private tally pointers
+
+** Tests **
+
+- Serial and MPI builds: results bit-identical to the base version
+- OpenMP, 1 thread: bit-identical to the serial build; more threads: equal to the base version up to the
+  summation order of the tallies (same histories on the same threads)
+- Coupled one-step test case (44 strata, 206 000 histories), Eirene time of the call, base -> this version:
+  Linux (arm64, 6 cores, gfortran 10.5): OpenMP 6 threads 53.0 -> 25.2 s, 4 threads 54.1 -> 32.7 s (serial 96.1 s);
+  macOS (M4 Pro, gfortran 16): OpenMP 8 threads 49.4 -> 25.5 s, 1 thread 143.8 -> 85.8 s (serial 80.9 s);
+  MPI 5-10 % faster (APCAS); results of serial and MPI runs bit-identical, OpenMP runs equal to rounding
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **
