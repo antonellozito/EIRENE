@@ -214,7 +214,7 @@ c                read from file AMJUEL rather than initialising them here
 c       P_A_B(5)=P(4)*(1.-LOG(2.)/P(2))         (=R0, ROOT OF V)
 c       P_A_B(6)=P(4)*(1.+LOG(2.)/P(2)/P(3))    (=RW, INFLECTION OF V)
 c       P_A_B(8)=-3.*P(1)/4.                    (=V(RW) )
-      SAVE
+      SAVE J, IRL
 C  thread-private variables through the pointer table (EIRMOD_TPTAB)
       ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
      .  VEL => tpTab%VEL, VELX => tpTab%VELX, VELY => tpTab%VELY,

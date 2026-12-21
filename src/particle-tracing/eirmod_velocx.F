@@ -121,7 +121,7 @@ C
 !$OMP THREADPRIVATE( J, IRL )
 #endif
 
-      SAVE
+      SAVE J, IRL
 C  thread-private variables through the pointer table (EIRMOD_TPTAB)
       ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
      .  VEL => tpTab%VEL, VELX => tpTab%VELX, VELY => tpTab%VELY,
