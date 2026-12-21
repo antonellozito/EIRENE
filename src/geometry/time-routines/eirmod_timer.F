@@ -133,8 +133,6 @@ C
 
 CYM/HJL Moved variables to module scope
 
-cym is this one really necessary ?
-      SAVE
 C  thread-private variables through the pointer table (EIRMOD_TPTAB)
       ASSOCIATE (NRCELL => tpTab%NRCELL, VELZ => tpTab%VELZ,
      .  IUNOUT => tpTab%IUNOUT, NLSRFX => tpTab%NLSRFX,
