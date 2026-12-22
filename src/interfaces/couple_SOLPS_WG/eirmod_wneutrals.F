@@ -391,6 +391,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       integer :: i,j,ic,in,istra_save,icell,jatm,jmol,jion
       real(DP) :: hlp
       character*36 hlp_frm
+      logical :: skipCell(ncip)
       !c
       !c write (iunout,*),'%%% wneutrals_fill: istra,istra_in = ',
       !c                                       istra,istra_in
@@ -408,6 +409,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       emolrad(:,:,istra) = 0.0_dp
       eionrad(:,:,istra) = 0.0_dp
       do icell=1,nCip
+        if (.not.scoredCell(icell)) cycle
         do jatm=1,natmi
           if (lrael) eneutrad(icell,jatm,istra)=
      &      eneutrad(icell,jatm,istra)+rael(jatm,icell)*voltal(icell)
@@ -421,6 +423,14 @@ C     READ IN THE NUMBER OF TRIANGLES
      &      eionrad(icell,jion,istra)+riel(jion,icell)*voltal(icell)
         enddo
       enddo
+
+      !c*** cells in which all tallies of this stratum are zero (the
+      !c*** additional tallies may be set in all cells)
+      do in=1,ncip
+        skipCell(in) = .not.scoredCell(in)
+        if (skipCell(in) .and. laddv)
+     &    skipCell(in) = all(addv(1:nadv,in) == 0.0_dp)
+      end do
 
       volcel = 0.0_dp
       do in=1,ntrii
@@ -441,6 +451,7 @@ C     READ IN THE NUMBER OF TRIANGLES
 #endif
       do jatm=1,natmi
         do in=1,ncip
+            if (skipCell(in)) cycle
             if (lpdena) dab2(in,jatm,1)=dab2(in,jatm,1)+
      &                         pdena(jatm,in)*1.0e6_dp
 !   IYS 20.01.2017
@@ -494,6 +505,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       do jmol=1,nmoli
         edissml(:,jmol,istra_in) = 0.0_dp
         do in=1,ncip
+            if (skipCell(in)) cycle
             if (lpdenm) dmb2(in,jmol,1)=dmb2(in,jmol,1)+
      &                         pdenm(jmol,in)*1.0e6_dp
 !   IYS 20.01.2017
@@ -552,6 +564,7 @@ C     READ IN THE NUMBER OF TRIANGLES
 #endif
       do jion=1,nioni
         do in=1,ncip
+            if (skipCell(in)) cycle
             if (lpdeni) dib2(in,jion,1)=dib2(in,jion,1)+
      &                         pdeni(jion,in)*1.0e6_dp
             if (ledeni) tib2(in,jion,1)=tib2(in,jion,1)+

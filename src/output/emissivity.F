@@ -201,7 +201,7 @@ C  rows IADV and IADS of ADDV, summed in contiguous arrays
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
       LOGICAL :: useTasks
 #endif
-      logical :: lwrite
+      logical :: lwrite, skipEmpty
       character(len=80) :: ctest2
       EXTERNAL :: EIRENE_INTTAL, EIRENE_LEER, EIRENE_OTHER_RATE_COEFF
 
@@ -288,6 +288,9 @@ C  not depend on the number of threads. The CR model (IFIT=5) keeps a
 C  shared cache per cell: no tasks then; nor with TRCAMD (the trace
 C  output of the rate coefficients then stays in one file, in the order
 C  of the cells).
+C  Cells without particles of the first species: no emission, the rate
+C  coefficients are not needed (with TRCAMD, CR model: as before).
+          skipEmpty = reacdat(irc)%oth%ifit /= 5 .AND. .NOT.TRCAMD
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
           useTasks = reacdat(irc)%oth%ifit /= 5 .AND. .NOT.TRCAMD
           IF (iratio > 0) useTasks = useTasks .AND.
@@ -334,6 +337,11 @@ C
                   density(idens) = 0._dp
               end select
             end do
+
+            if (skipEmpty .AND. density(1) == 0._dp) then
+              if (iratio /= 2) cycle
+              if (density(3) /= 0._dp) cycle
+            end if
 
 c  population coefficient, relative to density(1)
             popcf= EIRENE_OTHER_RATE_COEFF(IRC,ICELL,TEF,DEF,.TRUE.,1)

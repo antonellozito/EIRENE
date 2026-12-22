@@ -36,7 +36,7 @@ C
 #if ( defined(G95) || defined(LEGACYCOMP) )
      .           JMOL, JION, JPHOT,
 #endif
-     .           KK, ICO
+     .           KK, ICO, JC
       CHARACTER*24 HLP_FRM
       EXTERNAL :: EIRENE_GETSCL4, EIRENE_GETSCLS,
      .            EIRENE_TALLY_SANITY_CHECK,
@@ -100,13 +100,16 @@ C  Cells (surfaces) outside, species inside: contiguous in memory. The
 C  blocks of cells are tasks: this routine runs on the master thread
 C  after the reduction of a stratum, and the other threads take tasks
 C  while they wait at the end of the stratum.
+C  Only the cells and surfaces in which the stratum has scored
+C  (scoredCells, scoredSurfs).
 C  128 tasks for any grid: gfortran runs the whole loop on this thread if
 C  it is cut into more than 64 tasks per thread.
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IATM)
+!$OMP& PRIVATE(J,IATM)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IATM=1,NATMI
             IF (.NOT.LOGATM(IATM,ISTRA)) CYCLE
             IF (LPDENA) PDENA(IATM,J)=PDENA(IATM,J)*FATM(IATM)
@@ -211,9 +214,10 @@ C  it is cut into more than 64 tasks per thread.
 c  atomic surface tallies, outgoing species: iatm
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IATM)
+!$OMP& PRIVATE(J,IATM)
 #endif
-        DO J=1,NLMPGS
+        DO JC=1,numScoredSurfs
+          J = scoredSurfs(JC)
           DO IATM=1,NATMI
             IF (.NOT.LOGATM(IATM,ISTRA)) CYCLE
             IF (LPOTAT) POTAT(IATM,J)=POTAT(IATM,J)*FATM(IATM)
@@ -588,9 +592,10 @@ cdr  ?? scaling with bulk flux ??
         sptatti(istra) = sptatti(istra)*fatm(0)
 
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-        DO 2112 J=1,NSBOX_TAL
+        DO 2112 JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LEAAT) EAAT(J)=EAAT(J)*FATM(0)
           IF (LEMAT) EMAT(J)=EMAT(J)*FMOL(0)
           IF (LEIAT) EIAT(J)=EIAT(J)*FION(0)
@@ -608,9 +613,10 @@ C  MOLECULE TALLIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IMOL)
+!$OMP& PRIVATE(J,IMOL)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IMOL=1,NMOLI
             IF (.NOT.LOGMOL(IMOL,ISTRA)) CYCLE
             IF (LPDENM) PDENM(IMOL,J)=PDENM(IMOL,J)*FMOL(IMOL)
@@ -714,9 +720,10 @@ C
 #endif
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IMOL)
+!$OMP& PRIVATE(J,IMOL)
 #endif
-        DO J=1,NLMPGS
+        DO JC=1,numScoredSurfs
+          J = scoredSurfs(JC)
           DO IMOL=1,NMOLI
             IF (.NOT.LOGMOL(IMOL,ISTRA)) CYCLE
             IF (LPOTML) POTML(IMOL,J)=POTML(IMOL,J)*FMOL(IMOL)
@@ -1090,9 +1097,10 @@ cdr  ?? scaling with bulk flux ??
         sptmtti(istra) = sptmtti(istra)*fmol(0)
 
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-        DO 2117 J=1,NSBOX_TAL
+        DO 2117 JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LEAML) EAML(J)=EAML(J)*FATM(0)
           IF (LEMML) EMML(J)=EMML(J)*FMOL(0)
           IF (LEIML) EIML(J)=EIML(J)*FION(0)
@@ -1110,9 +1118,10 @@ C  TEST ION TALLIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IION)
+!$OMP& PRIVATE(J,IION)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IION=1,NIONI
             IF (.NOT.LOGION(IION,ISTRA)) CYCLE
             IF (LPDENI) PDENI(IION,J)=PDENI(IION,J)*FION(IION)
@@ -1216,9 +1225,10 @@ C
 #endif
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IION)
+!$OMP& PRIVATE(J,IION)
 #endif
-        DO J=1,NLMPGS
+        DO JC=1,numScoredSurfs
+          J = scoredSurfs(JC)
           DO IION=1,NIONI
             IF (.NOT.LOGION(IION,ISTRA)) CYCLE
             IF (LPOTIO) POTIO(IION,J)=POTIO(IION,J)*FION(IION)
@@ -1590,9 +1600,10 @@ cdr  ?? scaling with bulk flux ??
         sptitti(istra) = sptitti(istra)*fion(0)
 
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-        DO 432 J=1,NSBOX_TAL
+        DO 432 JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LEAIO) EAIO(J)=EAIO(J)*FATM(0)
           IF (LEMIO) EMIO(J)=EMIO(J)*FMOL(0)
           IF (LEIIO) EIIO(J)=EIIO(J)*FION(0)
@@ -1610,9 +1621,10 @@ C  PHOTON TALLIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IPHOT)
+!$OMP& PRIVATE(J,IPHOT)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IPHOT=1,NPHOTI
             IF (.NOT.LOGPHOT(IPHOT,ISTRA)) CYCLE
             IF (LPDENPH) PDENPH(IPHOT,J)=PDENPH(IPHOT,J)*FPHOT(IPHOT)
@@ -1719,9 +1731,10 @@ C
 C  SURFACE-AVERAGED TALLIES
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IPHOT)
+!$OMP& PRIVATE(J,IPHOT)
 #endif
-        DO J=1,NLMPGS
+        DO JC=1,numScoredSurfs
+          J = scoredSurfs(JC)
           DO IPHOT=1,NPHOTI
             IF (.NOT.LOGPHOT(IPHOT,ISTRA)) CYCLE
             IF (LPOTPHT)  POTPHT (IPHOT,J)=POTPHT (IPHOT,J)*FPHOT(IPHOT)
@@ -2111,12 +2124,19 @@ cdr  ?? scaling with bulk flux ??
 
         sptphtti(istra) = sptphtti(istra)*fphot(0)
 
-        DO J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LEAPHT) EAPHT(J)=EAPHT(J)*FATM(0)
           IF (LEMPHT) EMPHT(J)=EMPHT(J)*FMOL(0)
           IF (LEIPHT) EIPHT(J)=EIPHT(J)*FION(0)
           IF (LEPHPHT) EPHPHT(J)=EPHPHT(J)*FPHOT(0)
         END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
         EAPHTI(ISTRA)=EAPHTI(ISTRA)*FATM(0)
         EMPHTI(ISTRA)=EMPHTI(ISTRA)*FMOL(0)
         EIPHTI(ISTRA)=EIPHTI(ISTRA)*FION(0)
@@ -2143,9 +2163,10 @@ C
             ADDVI(IADV,ISTRA)=ADDVI(IADV,ISTRA)*FADD
   423     CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IADV)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J,IADV)
 #endif
-          DO J=1,NSBOX_TAL
+          DO JC=1,numScoredCells
+            J = scoredCells(JC)
             DO IADV=1,NADVI
               ADDV(IADV,J)=ADDV(IADV,J)*facAddv(IADV)
             ENDDO
@@ -2177,9 +2198,10 @@ C
             COLVI(ICLV,ISTRA)=COLVI(ICLV,ISTRA)*FADD
   426     CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(ICLV)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J,ICLV)
 #endif
-          DO J=1,NSBOX_TAL
+          DO JC=1,numScoredCells
+            J = scoredCells(JC)
             DO ICLV=1,NCLVI
               COLV(ICLV,J)=COLV(ICLV,J)*facAddv(ICLV)
             ENDDO
@@ -2215,9 +2237,10 @@ C
             COPVI(ICPV,ISTRA)=COPVI(ICPV,ISTRA)*FADD
   435     CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(ICPV)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J,ICPV)
 #endif
-          DO J=1,NSBOX_TAL
+          DO JC=1,numScoredCells
+            J = scoredCells(JC)
             DO ICPV=1,NCPVI
               COPV(ICPV,J)=COPV(ICPV,J)*facAddv(ICPV)
             ENDDO
@@ -2249,9 +2272,10 @@ C
             BGKVI(IBGV,ISTRA)=BGKVI(IBGV,ISTRA)*FADD
   437     CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IBGV)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J,IBGV)
 #endif
-          DO J=1,NSBOX_TAL
+          DO JC=1,numScoredCells
+            J = scoredCells(JC)
             DO IBGV=1,NBGVI
               BGKV(IBGV,J)=BGKV(IBGV,J)*facAddv(IBGV)
             ENDDO
@@ -2266,9 +2290,10 @@ C  BULK ION TALLIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IPLS,KK,ICO)
+!$OMP& PRIVATE(J,IPLS,KK,ICO)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IPLS=1,NPLSI
             IF (.NOT.LOGPLS(IPLS,ISTRA)) CYCLE
             IF (LPAPL) THEN
@@ -2563,9 +2588,10 @@ C
 C  ELECTRON TALLIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-        DO 551 J=1,NSBOX_TAL
+        DO 551 JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LPAEL) PAEL(J)=PAEL(J)*FATM(0)
           IF (LPMEL) PMEL(J)=PMEL(J)*FMOL(0)
           IF (LPIEL) PIEL(J)=PIEL(J)*FION(0)
@@ -2579,9 +2605,10 @@ C
         PIELI(ISTRA)=PIELI(ISTRA)*FION(0)
         PPHELI(ISTRA)=PPHELI(ISTRA)*FPHOT(0)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-        DO 552 J=1,NSBOX_TAL
+        DO 552 JC=1,numScoredCells
+          J = scoredCells(JC)
           IF (LEAEL) EAEL(J)=EAEL(J)*FATM(0)
           IF (LEMEL) EMEL(J)=EMEL(J)*FMOL(0)
           IF (LEIEL) EIEL(J)=EIEL(J)*FION(0)

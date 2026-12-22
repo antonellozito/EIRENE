@@ -9,7 +9,7 @@ cdr  purpose: Lists and pointers for stratum-selective short cycle
 
       USE EIRMOD_PRECISION
       USE EIRMOD_PARMMOD
-      USE EIRMOD_CGRID, ONLY: NSBOX_TAL
+      USE EIRMOD_CESTIM, ONLY: scoredCells, numScoredCells
 
       IMPLICIT NONE
 
@@ -227,15 +227,17 @@ C  RESTORE of different lists may run at the same time (OpenMP tasks).
       SUBROUTINE EIRENE_STORE_SIMARR(T,FAC,LIST)
 C  store the nonzero elements of T, times FAC, in LIST
 C  the nodes that LIST had before are used again
+C  only the cells in which the stratum has scored (EIRMOD_CESTIM)
 
       REAL(DP), INTENT(IN) :: T(:), FAC
       TYPE(SIMARR), INTENT(INOUT) :: LIST
       TYPE(CELLSIM), POINTER :: POOL, NODE
-      INTEGER :: IN
+      INTEGER :: IN, K
 
       POOL => LIST%PSIM
       NULLIFY(LIST%PSIM)
-      DO IN=1,NSBOX_TAL
+      DO K=1,numScoredCells
+        IN = scoredCells(K)
         IF (T(IN) == 0._DP) CYCLE
         IF (ASSOCIATED(POOL)) THEN
           NODE => POOL
@@ -261,16 +263,18 @@ C  store the nonzero elements of T(1:N1,:), times FAC, in LIST
 C  partType=1,2,3: also the parts T(I+K*NDIM,:), K=1,NSP, that come from
 C               atoms, molecules, test ions; partType=0: no such parts
 C  the nodes that LIST had before are used again
+C  only the cells in which the stratum has scored (EIRMOD_CESTIM)
 
       REAL(DP), INTENT(IN) :: T(:,:), FAC
       INTEGER, INTENT(IN) :: N1, partType, NSP, NDIM
       TYPE(MULARR), INTENT(INOUT) :: LIST
       TYPE(CELLMUL), POINTER :: POOL, NODE
-      INTEGER :: IN, I, K
+      INTEGER :: IN, I, K, JC
 
       POOL => LIST%PMUL
       NULLIFY(LIST%PMUL)
-      DO IN=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        IN = scoredCells(JC)
         DO I=1,N1
           IF (T(I,IN) == 0._DP) CYCLE
           IF (ASSOCIATED(POOL)) THEN
@@ -308,15 +312,25 @@ C  the nodes that LIST had before are used again
       END SUBROUTINE EIRENE_STORE_MULARR
 
 
-      SUBROUTINE EIRENE_RESTORE_SIMARR(T,LFILL,LIST)
+      SUBROUTINE EIRENE_RESTORE_SIMARR(T,LFILL,LIST,
+     .                                 NCELL,CELLS)
 C  T = 0, then the elements stored in LIST, if LFILL
+C  NCELL >= 0: T is not zero only in the cells CELLS(1:NCELL)
 
-      REAL(DP), INTENT(OUT) :: T(:)
+      REAL(DP), INTENT(INOUT) :: T(:)
       LOGICAL, INTENT(IN) :: LFILL
+      INTEGER, INTENT(IN) :: NCELL, CELLS(:)
       TYPE(SIMARR), INTENT(IN) :: LIST
       TYPE(CELLSIM), POINTER :: NODE
+      INTEGER :: K
 
-      T = 0._DP
+      IF (NCELL < 0) THEN
+        T = 0._DP
+      ELSE
+        DO K=1,NCELL
+          T(CELLS(K)) = 0._DP
+        END DO
+      END IF
       IF (.NOT.LFILL) RETURN
       NODE => LIST%PSIM
       DO WHILE (ASSOCIATED(NODE))
@@ -328,18 +342,27 @@ C  T = 0, then the elements stored in LIST, if LFILL
       END SUBROUTINE EIRENE_RESTORE_SIMARR
 
 
-      SUBROUTINE EIRENE_RESTORE_MULARR(T,LFILL,LIST,partType,NSP,NDIM)
+      SUBROUTINE EIRENE_RESTORE_MULARR(T,LFILL,LIST,partType,NSP,NDIM,
+     .                                 NCELL,CELLS)
 C  T = 0, then the elements stored in LIST, if LFILL
+C  NCELL >= 0: T is not zero only in the cells CELLS(1:NCELL)
 C  partType, NSP, NDIM: see EIRENE_STORE_MULARR
 
-      REAL(DP), INTENT(OUT) :: T(:,:)
+      REAL(DP), INTENT(INOUT) :: T(:,:)
       LOGICAL, INTENT(IN) :: LFILL
+      INTEGER, INTENT(IN) :: NCELL, CELLS(:)
       INTEGER, INTENT(IN) :: partType, NSP, NDIM
       TYPE(MULARR), INTENT(IN) :: LIST
       TYPE(CELLMUL), POINTER :: NODE
       INTEGER :: IN, I, K
 
-      T = 0._DP
+      IF (NCELL < 0) THEN
+        T = 0._DP
+      ELSE
+        DO K=1,NCELL
+          T(:,CELLS(K)) = 0._DP
+        END DO
+      END IF
       IF (.NOT.LFILL) RETURN
       NODE => LIST%PMUL
       DO WHILE (ASSOCIATED(NODE))

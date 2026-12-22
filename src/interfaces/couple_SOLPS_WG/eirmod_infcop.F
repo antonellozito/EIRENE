@@ -230,6 +230,17 @@ c  for short cycle correction terms, in vol. rec. strata.
       REAL(DP), SAVE :: V, VL, BRAD, BPOL, BTOR
 C  .FALSE. while PPPL_COP, MPPL_COP and EPPL_COP are zero everywhere
       LOGICAL, SAVE :: copvIsSet = .TRUE.
+C  cells of the present stratum with sources: srcCells(1:numSrcCells)
+      INTEGER, ALLOCATABLE, SAVE :: srcCells(:)
+      INTEGER, SAVE :: numSrcCells = 0
+C  the same for every stratum, from its last full run (short cycle), and
+C  the cells of the stratum before in the short cycle (numPrevCells=-1:
+C  first stratum)
+      LOGICAL, ALLOCATABLE, SAVE :: hasSource(:,:)
+      INTEGER, ALLOCATABLE, SAVE :: prevCells(:)
+      INTEGER, SAVE :: numPrevCells = -1
+C  short-cycle changes CHPM, CHMOM, CHEEM, CHEIM not zero
+      LOGICAL, SAVE :: chIsSet = .TRUE.
 
       INTEGER, SAVE :: NPBS, NPES
       INTEGER, ALLOCATABLE, SAVE :: NPTS_SAVE(:)
@@ -2393,10 +2404,12 @@ C
      .          EAMISUM, EEADD, EIADD, CHE, CHI, CHP, CHEES, CHEIS
 C
       logical :: lhit(nrad)
+C  short cycle: does a reaction of the particle lead to bulk ion JPLS?
+      LOGICAL :: makesIon(NPLS)
       INTEGER :: I, JATM, JMOL, JION, JPLS, IPLSV, IPLSTI, ISTRAI,
      .           IN, IT, IC, IFL, INC, IIRC, IRRC, IST_RATE, IER,
      .           ISTAT_COP, ICPV, ICOND,
-     .           KK, KKK, ICO
+     .           K, KK, KKK, ICO
       INTEGER, SAVE :: IFIRST
 
       TYPE(CELLSIM), POINTER :: CPSIM
@@ -2466,6 +2479,10 @@ csw 14jul2011
       IF (.NOT.ALLOCATED(CHPS)) THEN
         ALLOCATE (CHPS(NFL))
         ALLOCATE (seisSpecies(NFL))
+        ALLOCATE (srcCells(NRAD))
+        ALLOCATE (prevCells(NRAD))
+        ALLOCATE (hasSource(NRAD,NSTRA))
+        hasSource = .TRUE.
         ALLOCATE (SNIS(0:NFL))
         ALLOCATE (CHMOS(NFL))
         ALLOCATE (SMOS(3*NFL))
@@ -2530,6 +2547,7 @@ C
       volSUMEI(ISTRAA:ISTRAE)=0.0          !dpc
       volSUMEE(ISTRAA:ISTRAE)=0.0          !dpc
 
+      numPrevCells = -1
       DO 10000 ISTRAI=ISTRAA,ISTRAE
 C
 csw 20mar2013
@@ -2574,7 +2592,12 @@ C  STATEMENT NO 7000 ---> 7999
 C
 C 7000   CONTINUE
 C
-        IF (.NOT.LSHORT) CALL EIRENE_SAVE_TALLIES(ISTRAI)
+        IF (.NOT.LSHORT) THEN
+          CALL EIRENE_SAVE_TALLIES(ISTRAI)
+          hasSource(1:NSBOX_TAL,ISTRAI) = scoredCell(1:NSBOX_TAL) .OR.
+     .                               NCOND.GT.0 .OR.
+     .                               (NLVOL(ISTRAI).AND.NLPLS(ISTRAI))
+        END IF
 C
 C  SCALE SURFACE SOURCES PER UNIT FLUX, FOR OTHER SOURCES USE
 C  EIRENE SCALINGS
@@ -2629,12 +2652,22 @@ C  FIRSTLY INITIALIZE SOURCE TERM ARRAYS
 
 CDR: already done above !
 
+C  cells with contributions to the sources: those in which the stratum
+C  has scored (EIRMOD_CESTIM; short cycle: in its last full run), or
+C  all: volume recombination (PPPL_COP, ...), condensation
+        numSrcCells = 0
+        DO IN=1,NCIP
+          IF (hasSource(IN,ISTRAI)) THEN
+            numSrcCells = numSrcCells+1
+            srcCells(numSrcCells) = IN
+          END IF
+        END DO
 C
         DO IFL=0,NFL
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
 #endif
-          CALL EIRENE_IF3COP_CLEAR(IFL,ISTRAI)
+          CALL EIRENE_IF3COP_CLEAR(IFL,ISTRAI,FLXI)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP END TASK
 #endif
@@ -2643,10 +2676,21 @@ C
 !$OMP TASKWAIT
 #endif
 C
-        CHPM  = 0._DP
-        CHMOM = 0._DP
-        CHEEM = 0._DP
-        CHEIM = 0._DP
+        IF (chIsSet .AND. numPrevCells >= 0) THEN
+          DO K=1,numPrevCells
+            IN = prevCells(K)
+            CHPM(:,IN)  = 0._DP
+            CHMOM(:,IN) = 0._DP
+            CHEEM(IN) = 0._DP
+            CHEIM(IN) = 0._DP
+          END DO
+        ELSE IF (chIsSet) THEN
+          CHPM  = 0._DP
+          CHMOM = 0._DP
+          CHEEM = 0._DP
+          CHEIM = 0._DP
+        END IF
+        chIsSet = LSHORT
 C
         IF (.NOT.LSHORT) GOTO 7400
 
@@ -2666,6 +2710,14 @@ C  tallies of the last full run of this stratum, one task per tally
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP TASKWAIT
 #endif
+C  the saved tallies may also hold cells after NCIP
+        numPrevCells = 0
+        DO IN=1,NSBOX_TAL
+          IF (hasSource(IN,ISTRAI)) THEN
+            numPrevCells = numPrevCells+1
+            prevCells(numPrevCells) = IN
+          END IF
+        END DO
 
 cdr begin
 cdr this next code snippet is likely something unfinished for primary vol.rec.
@@ -2697,11 +2749,21 @@ C  ION ENERGY: SPLIT FOR MULTIPLE IPLS SPECIES
         IF (IFIRST.EQ.0) GOTO 7310
 
         CPMUL => PDENAS(ISTRAI)%PMUL
+        INC = -1
         DO WHILE (ASSOCIATED(CPMUL))
           IATM=CPMUL%IART
           IN=CPMUL%ICM
+          IF (IATM /= INC) THEN
+            INC = IATM
+            makesIon = .FALSE.
+            DO I=1,NAEII(IATM)
+              WHERE (PPLEI(LGAEI(IATM,I),1:NPLSI) /= 0._DP)
+     .          makesIon(1:NPLSI) = .TRUE.
+            END DO
+          END IF
 cdr for particle source, from atoms
           DO JPLS=1,NPLSI
+            IF (.NOT.makesIon(JPLS)) CYCLE
             CHP=CPMUL%VALUEM*
      .          (SPLNWA(IN,IATM,JPLS)-RTIS%SPLODA(IN,IATM,JPLS))*ELCHA
             IF (LPAPL) THEN
@@ -2757,11 +2819,21 @@ cdr for ion energy source, from test ions
         IF (IFIRST.EQ.0) GOTO 7330
 
         CPMUL => PDENIS(ISTRAI)%PMUL
+        INC = -1
         DO WHILE (ASSOCIATED(CPMUL))
           IION=CPMUL%IART
           IN=CPMUL%ICM
+          IF (IION /= INC) THEN
+            INC = IION
+            makesIon = .FALSE.
+            DO I=1,NIEII(IION)
+              WHERE (PPLEI(LGIEI(IION,I),1:NPLSI) /= 0._DP)
+     .          makesIon(1:NPLSI) = .TRUE.
+            END DO
+          END IF
 cdr for particle source, from test ions
           DO JPLS=1,NPLSI
+            IF (makesIon(JPLS)) THEN
             CHP=CPMUL%VALUEM *
      .          (SPLNWI(IN,IION,JPLS)-RTIS%SPLODI(IN,IION,JPLS))*ELCHA
             IF (LPIPL) THEN
@@ -2776,6 +2848,7 @@ cdr for particle source, from test ions
               END IF
             END IF
             CHPM(JPLS,IN)=CHPM(JPLS,IN)+CHP
+            END IF
 cdr for ion energy source, from test ions
             CHI=CPMUL%VALUEM *
      .          (SEINWI(IN,IION)-RTIS%SEIODI(IN,IION))*ELCHA
@@ -2805,11 +2878,21 @@ C
         IF (IFIRST.EQ.0) GOTO 7350
 
         CPMUL => PDENMS(ISTRAI)%PMUL
+        INC = -1
         DO WHILE (ASSOCIATED(CPMUL))
           IMOL=CPMUL%IART
           IN=CPMUL%ICM
+          IF (IMOL /= INC) THEN
+            INC = IMOL
+            makesIon = .FALSE.
+            DO I=1,NMEII(IMOL)
+              WHERE (PPLEI(LGMEI(IMOL,I),1:NPLSI) /= 0._DP)
+     .          makesIon(1:NPLSI) = .TRUE.
+            END DO
+          END IF
 cdr for particle source, from molecules
           DO JPLS=1,NPLSI
+            IF (.NOT.makesIon(JPLS)) CYCLE
             CHP=CPMUL%VALUEM*
      .          (SPLNWM(IN,IMOL,JPLS)-RTIS%SPLODM(IN,IMOL,JPLS))*ELCHA
             IF (LPMPL) THEN
@@ -3096,56 +3179,40 @@ C  one task per B2.5 species: each writes only the arrays of its species
         END DO ! IFL LOOP
 C
         DO JATM=1,NATM
-          DO INC = 1, NCIP
-            IT = INVNCLTAL(INC)
-            IF (IT == 0) CYCLE
-            IF (LPAAT) SNA_PAAT(INC,JATM,ISTRAI)=
-     .               SNA_PAAT(INC,JATM,ISTRAI)+PAAT(JATM,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPMAT) SNA_PMAT(INC,JATM,ISTRAI)=
-     .               SNA_PMAT(INC,JATM,ISTRAI)+PMAT(JATM,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPIAT) SNA_PIAT(INC,JATM,ISTRAI)=
-     .               SNA_PIAT(INC,JATM,ISTRAI)+PIAT(JATM,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-          END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(JATM,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_NEUTRAL(1,JATM,ISTRAI,FLX_EIR)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
         END DO
 C
         DO JMOL=1,NMOL
-          DO INC = 1, NCIP
-            IT = INVNCLTAL(INC)
-            IF (IT == 0) CYCLE
-            IF (LPAML) SNA_PAML(INC,JMOL,ISTRAI)=
-     .               SNA_PAML(INC,JMOL,ISTRAI)+PAML(JMOL,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPMML) SNA_PMML(INC,JMOL,ISTRAI)=
-     .               SNA_PMML(INC,JMOL,ISTRAI)+PMML(JMOL,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPIML) SNA_PIML(INC,JMOL,ISTRAI)=
-     .               SNA_PIML(INC,JMOL,ISTRAI)+PIML(JMOL,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-          END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(JMOL,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_NEUTRAL(2,JMOL,ISTRAI,FLX_EIR)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
         END DO
 C
         DO JION=1,NION
-          DO INC = 1, NCIP
-            IT = INVNCLTAL(INC)
-            IF (IT == 0) CYCLE
-            IF (LPAIO) SNA_PAIO(INC,JION,ISTRAI)=
-     .               SNA_PAIO(INC,JION,ISTRAI)+PAIO(JION,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPMIO) SNA_PMIO(INC,JION,ISTRAI)=
-     .               SNA_PMIO(INC,JION,ISTRAI)+PMIO(JION,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-            IF (LPIIO) SNA_PIIO(INC,JION,ISTRAI)=
-     .               SNA_PIIO(INC,JION,ISTRAI)+PIIO(JION,INC)*
-     .                                         VOLTAL(INC)*FLX_EIR
-          END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(JION,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_NEUTRAL(3,JION,ISTRAI,FLX_EIR)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
         END DO
 C
         CHEES=0.
         SEES=0.
-        DO IN=1,NCIP
+        DO K=1,MERGE(NCIP,numSrcCells,LSHORT)
+          IN = K
+          IF (.NOT.LSHORT) IN = srcCells(K)
           IF (LEAEL) SEE(IN,ISTRAI)=SEE(IN,ISTRAI)+
      .            EAEL(IN)*VOLTAL(IN)*ELCHA
           IF (LEMEL) SEE(IN,ISTRAI)=SEE(IN,ISTRAI)+
@@ -3196,6 +3263,10 @@ C  one task per B2.5 species: each writes only the arrays of its species
 !$OMP TASKWAIT
 #endif
         SEIS=SUM(seisSpecies(1:NFLA))
+C  INC: as after a loop over all cells. CHEIM is zero outside the short
+C  cycle
+        INC = NCIP+1
+        IF (LSHORT) THEN
         DO IFL=1,NFLA
           DO JPLS=1,NPLSI
             IF (IFLB(JPLS).NE.IFL) CYCLE
@@ -3204,6 +3275,7 @@ C  one task per B2.5 species: each writes only the arrays of its species
             ENDDO ! IN LOOP
           ENDDO  ! JPLS LOOP
         ENDDO  ! IFL LOOP
+        END IF
 
         IF (.NOT.LSHORT) THEN
 
@@ -3266,6 +3338,7 @@ CVK CALCULATES TOTAL POWER FOR SCALING
           IC=IXTRI(IT)                !VK
           IF(IC.GT.0) THEN  !VK
             IN=NCLTAL(IT)
+            IF (.NOT.scoredCell(IN)) CYCLE
             IF (LEDENA) PRESS00=PRESS00+
      +              SUM(EDENA(:,IN))*VOLTAL(IN)*FLX_EIR
             IF (LEDENM) PRESS00=PRESS00+
@@ -3338,48 +3411,19 @@ cdjm Jan2017
             SEE_EPEL(IC,ISTRAI)=SEE_EPEL(IC,ISTRAI)*SCALN(0)
           END DO
 
+C  one task per B2.5 species: each writes only the arrays of its species
           DO IFL=1,NFLA
-            DO IC=1,NCIP
-              SEI(IC,IFL,ISTRAI)=SEI(IC,IFL,ISTRAI)*SCALN(0)
-cdjm Jan2017
-              SEI_EAPL(IC,IFL,ISTRAI)=SEI_EAPL(IC,IFL,ISTRAI)*SCALN(0)
-              SEI_EMPL(IC,IFL,ISTRAI)=SEI_EMPL(IC,IFL,ISTRAI)*SCALN(0)
-              SEI_EIPL(IC,IFL,ISTRAI)=SEI_EIPL(IC,IFL,ISTRAI)*SCALN(0)
-              SEI_EPPL(IC,IFL,ISTRAI)=SEI_EPPL(IC,IFL,ISTRAI)*SCALN(0)
-            END DO  ! IC
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
+#endif
+            CALL EIRENE_IF3COP_RESCALE(IFL,ISTRAI,SCALN(IFL),SCALN(0))
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
           END DO
-
-          DO IFL=1,NFLA
-            DO IC=1,NCIP
-              SNI(IC,IFL,ISTRAI)=SNI(IC,IFL,ISTRAI)*SCALN(IFL)
-cdjm Jan2017
-              SNI_PAPL(IC,IFL,ISTRAI)=
-     .                 SNI_PAPL(IC,IFL,ISTRAI)*SCALN(IFL)
-              SNI_PMPL(IC,IFL,ISTRAI)=
-     .                 SNI_PMPL(IC,IFL,ISTRAI)*SCALN(IFL)
-              SNI_PIPL(IC,IFL,ISTRAI)=
-     .                 SNI_PIPL(IC,IFL,ISTRAI)*SCALN(IFL)
-              SNI_PPPL(IC,IFL,ISTRAI)=
-     .                 SNI_PPPL(IC,IFL,ISTRAI)*SCALN(IFL)
-
-              KKK=IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*SCALN(IFL)
-              KKK=NFL+IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*SCALN(IFL)
-              KKK=2*NFL+IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*SCALN(IFL)
-cdjm Jan2017
-              SMO_MAPL(IC,IFL,ISTRAI)=
-     .                 SMO_MAPL(IC,IFL,ISTRAI)*SCALN(IFL)
-              SMO_MMPL(IC,IFL,ISTRAI)=
-     .                 SMO_MMPL(IC,IFL,ISTRAI)*SCALN(IFL)
-              SMO_MIPL(IC,IFL,ISTRAI)=
-     .                 SMO_MIPL(IC,IFL,ISTRAI)*SCALN(IFL)
-!dr  smo_cppv --> smo_MPPL
-              SMO_MPPL(IC,IFL,ISTRAI)=
-     .                 SMO_MPPL(IC,IFL,ISTRAI)*SCALN(IFL)
-            END DO  ! IC
-          END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
           DO JATM=1,NATM
             IFL=1
             DO WHILE (LKINDP(IFL).NE.JATM.AND.IFL.LT.NFLA)
@@ -3500,7 +3544,8 @@ csw
 C
         IF (.NOT.LSHORT) THEN
 C
-          DO IC=1,NCIP
+          DO K=1,numSrcCells
+            IC = srcCells(K)
             SEE(IC,ISTRAI)=SEE(IC,ISTRAI)*FLXI
 cdjm Jan2017
             SNE_PAEL(IC,ISTRAI)=SNE_PAEL(IC,ISTRAI)*FLXI
@@ -3517,13 +3562,14 @@ C  one task per B2.5 species: each writes only the arrays of its species
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
 #endif
-            CALL EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FLXI)
+            CALL EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FLXI,FLXI)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP END TASK
 #endif
           END DO ! IFL LOOP
           DO JATM=1,NATM
-            DO IC=1,NCIP
+            DO K=1,numSrcCells
+              IC = srcCells(K)
               SNA_PAAT(IC,JATM,ISTRAI)=
      .             SNA_PAAT(IC,JATM,ISTRAI)*FLXI
               SNA_PMAT(IC,JATM,ISTRAI)=
@@ -3533,7 +3579,8 @@ C  one task per B2.5 species: each writes only the arrays of its species
             END DO
           END DO
           DO JMOL=1,NMOL
-            DO IC=1,NCIP
+            DO K=1,numSrcCells
+              IC = srcCells(K)
               SNA_PAML(IC,JMOL,ISTRAI)=
      .             SNA_PAML(IC,JMOL,ISTRAI)*FLXI
               SNA_PMML(IC,JMOL,ISTRAI)=
@@ -3543,7 +3590,8 @@ C  one task per B2.5 species: each writes only the arrays of its species
             END DO
           END DO
           DO JION=1,NION
-            DO IC=1,NCIP
+            DO K=1,numSrcCells
+              IC = srcCells(K)
               SNA_PAIO(IC,JION,ISTRAI)=
      .             SNA_PAIO(IC,JION,ISTRAI)*FLXI
               SNA_PMIO(IC,JION,ISTRAI)=
@@ -3586,53 +3634,92 @@ C
       END SUBROUTINE EIRENE_IF3COP
 
 
-      SUBROUTINE EIRENE_IF3COP_CLEAR(IFL,ISTRAI)
+      SUBROUTINE EIRENE_IF3COP_CLEAR(IFL,ISTRAI,FLXI)
 C  source arrays of B2.5 species IFL from stratum ISTRAI = 0
 C  IFL=0: source arrays without index of B2.5 species
 C  (called by EIRENE_IF3COP, one OpenMP task per species)
+C  Cells without contributions (not in srcCells) get their final value
+C  0*FLXI (the sign of the zero as from EIRENE_IF3COP_RESCALE)
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: IFL, ISTRAI
-      INTEGER :: KK
+      REAL(DP), INTENT(IN) :: FLXI
+      REAL(DP) :: Z
+      INTEGER :: KK, J
 C
+      Z = 0._DP
+      IF (.NOT.LSHORT .AND. IFL <= NFLA) Z = Z*FLXI
       IF (IFL == 0) THEN
-        SEE(:,ISTRAI)=0.
-        SNE_PAEL(:,ISTRAI)=0. !djm Jan2017
-        SNE_PMEL(:,ISTRAI)=0.
-        SNE_PIEL(:,ISTRAI)=0.
-        SEE_EAEL(:,ISTRAI)=0. !djm Jan2017
-        SEE_EMEL(:,ISTRAI)=0.
-        SEE_EIEL(:,ISTRAI)=0.
-        SEE_EPEL(:,ISTRAI)=0.
-        SNA_PAAT(:,:,ISTRAI)=0.
-        SNA_PMAT(:,:,ISTRAI)=0.
-        SNA_PIAT(:,:,ISTRAI)=0.
-        SNA_PAML(:,:,ISTRAI)=0.
-        SNA_PMML(:,:,ISTRAI)=0.
-        SNA_PIML(:,:,ISTRAI)=0.
-        SNA_PAIO(:,:,ISTRAI)=0.
-        SNA_PMIO(:,:,ISTRAI)=0.
-        SNA_PIIO(:,:,ISTRAI)=0.
+        CALL EIRENE_IF3COP_ZERO(SEE(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNE_PAEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNE_PMEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNE_PIEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEE_EAEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEE_EMEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEE_EIEL(:,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEE_EPEL(:,ISTRAI),Z)
+        DO J=1,SIZE(SNA_PAAT,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PAAT(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PMAT,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PMAT(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PIAT,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PIAT(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PAML,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PAML(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PMML,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PMML(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PIML,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PIML(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PAIO,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PAIO(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PMIO,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PMIO(:,J,ISTRAI),Z)
+        END DO
+        DO J=1,SIZE(SNA_PIIO,2)
+          CALL EIRENE_IF3COP_ZERO(SNA_PIIO(:,J,ISTRAI),Z)
+        END DO
       ELSE
-        SEI(:,IFL,ISTRAI)=0.
-        SEI_EAPL(:,IFL,ISTRAI)=0.
-        SEI_EMPL(:,IFL,ISTRAI)=0.
-        SEI_EIPL(:,IFL,ISTRAI)=0.
-        SEI_EPPL(:,IFL,ISTRAI)=0.
-        SNI(:,IFL,ISTRAI)=0.
-        SNI_PAPL(:,IFL,ISTRAI)=0.
-        SNI_PMPL(:,IFL,ISTRAI)=0.
-        SNI_PIPL(:,IFL,ISTRAI)=0.
-        SNI_PPPL(:,IFL,ISTRAI)=0.
-        SMO_MAPL(:,IFL,ISTRAI)=0.
-        SMO_MMPL(:,IFL,ISTRAI)=0.
-        SMO_MIPL(:,IFL,ISTRAI)=0.
-        SMO_MPPL(:,IFL,ISTRAI)=0.
+        CALL EIRENE_IF3COP_ZERO(SEI(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEI_EAPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEI_EMPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEI_EIPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SEI_EPPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNI(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNI_PAPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNI_PMPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNI_PIPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SNI_PPPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SMO_MAPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SMO_MMPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SMO_MIPL(:,IFL,ISTRAI),Z)
+        CALL EIRENE_IF3COP_ZERO(SMO_MPPL(:,IFL,ISTRAI),Z)
         DO KK=0,2*NFL,NFL
-          SMO(:,KK+IFL,ISTRAI)=0.
+          CALL EIRENE_IF3COP_ZERO(SMO(:,KK+IFL,ISTRAI),Z)
         END DO
       END IF
       RETURN
       END SUBROUTINE EIRENE_IF3COP_CLEAR
+
+
+      SUBROUTINE EIRENE_IF3COP_ZERO(A,Z)
+C  A = 0 in the cells srcCells, Z (a zero) in the other cells
+      IMPLICIT NONE
+      REAL(DP), INTENT(INOUT) :: A(:)
+      REAL(DP), INTENT(IN) :: Z
+      INTEGER :: K
+      A(1:NCIP) = Z
+      A(NCIP+1:) = 0._DP
+      DO K=1,numSrcCells
+        A(srcCells(K)) = 0._DP
+      END DO
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_ZERO
 
 
       SUBROUTINE EIRENE_IF3COP_RESTORE(ITAL,ISTRAI)
@@ -3646,56 +3733,142 @@ C
       CASE (1)
         partType = MERGE(1,0,NLSPCSCL_ATM)
         CALL EIRENE_RESTORE_MULARR(PAPL,LPAPL,PAPLS(ISTRAI),
-     .                             partType,NATMI,NPLS)
+     .                             partType,NATMI,NPLS,
+     .                             numPrevCells,prevCells)
       CASE (2)
         partType = MERGE(2,0,NLSPCSCL_MOL)
         CALL EIRENE_RESTORE_MULARR(PMPL,LPMPL,PMPLS(ISTRAI),
-     .                             partType,NMOLI,NPLS)
+     .                             partType,NMOLI,NPLS,
+     .                             numPrevCells,prevCells)
       CASE (3)
         partType = MERGE(3,0,NLSPCSCL_ION)
         CALL EIRENE_RESTORE_MULARR(PIPL,LPIPL,PIPLS(ISTRAI),
-     .                             partType,NIONI,NPLS)
+     .                             partType,NIONI,NPLS,
+     .                             numPrevCells,prevCells)
       CASE (4)
         CALL EIRENE_RESTORE_MULARR(MAPL_VEC,LMAPL_VEC,MAPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (5)
         CALL EIRENE_RESTORE_MULARR(MMPL_VEC,LMMPL_VEC,MMPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (6)
         CALL EIRENE_RESTORE_MULARR(MIPL_VEC,LMIPL_VEC,MIPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (7)
         CALL EIRENE_RESTORE_MULARR(MPHPL_VEC,LMPHPL_VEC,MPHPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (8)
         CALL EIRENE_RESTORE_MULARR(EAPL,LEAPL,EAPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (9)
         CALL EIRENE_RESTORE_MULARR(EMPL,LEMPL,EMPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (10)
         CALL EIRENE_RESTORE_MULARR(EIPL,LEIPL,EIPLS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (11)
         CALL EIRENE_RESTORE_MULARR(COPV,LCOPV,COPVS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (12)
         CALL EIRENE_RESTORE_MULARR(PPLODA,.TRUE.,PPPL_COPS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (13)
         CALL EIRENE_RESTORE_MULARR(MPLODA,.TRUE.,MPPL_COPS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (14)
         CALL EIRENE_RESTORE_MULARR(EPLODA,.TRUE.,EPPL_COPS(ISTRAI),
-     .                             0,0,0)
+     .                             0,0,0,
+     .                             numPrevCells,prevCells)
       CASE (15)
-        CALL EIRENE_RESTORE_SIMARR(EAEL,LEAEL,EAELS(ISTRAI))
-        CALL EIRENE_RESTORE_SIMARR(EMEL,LEMEL,EMELS(ISTRAI))
-        CALL EIRENE_RESTORE_SIMARR(EIEL,LEIEL,EIELS(ISTRAI))
-        CALL EIRENE_RESTORE_SIMARR(EPEODA,.TRUE.,EPELS(ISTRAI))
+        CALL EIRENE_RESTORE_SIMARR(EAEL,LEAEL,EAELS(ISTRAI),
+     .                             numPrevCells,prevCells)
+        CALL EIRENE_RESTORE_SIMARR(EMEL,LEMEL,EMELS(ISTRAI),
+     .                             numPrevCells,prevCells)
+        CALL EIRENE_RESTORE_SIMARR(EIEL,LEIEL,EIELS(ISTRAI),
+     .                             numPrevCells,prevCells)
+        CALL EIRENE_RESTORE_SIMARR(EPEODA,.TRUE.,EPELS(ISTRAI),
+     .                             numPrevCells,prevCells)
       END SELECT
       RETURN
       END SUBROUTINE EIRENE_IF3COP_RESTORE
+C
+C
+      SUBROUTINE EIRENE_IF3COP_NEUTRAL(partType,JSPC,ISTRAI,FLX_EIR)
+C  sources of atom (partType=1), molecule (2) or test ion (3) species
+C  JSPC from stratum ISTRAI
+C  (called by EIRENE_IF3COP, one OpenMP task per species)
+C  Short cycle: these tallies are not restored, all cells
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: partType, JSPC, ISTRAI
+      REAL(DP), INTENT(IN) :: FLX_EIR
+      INTEGER :: JATM, JMOL, JION, INC, IT, K, numCells
+C
+      numCells = MERGE(NCIP,numSrcCells,LSHORT)
+      SELECT CASE (partType)
+      CASE (1)
+        JATM = JSPC
+        DO K = 1, numCells
+          INC = K
+          IF (.NOT.LSHORT) INC = srcCells(K)
+          IT = INVNCLTAL(INC)
+          IF (IT == 0) CYCLE
+          IF (LPAAT) SNA_PAAT(INC,JATM,ISTRAI)=
+     .               SNA_PAAT(INC,JATM,ISTRAI)+PAAT(JATM,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPMAT) SNA_PMAT(INC,JATM,ISTRAI)=
+     .               SNA_PMAT(INC,JATM,ISTRAI)+PMAT(JATM,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPIAT) SNA_PIAT(INC,JATM,ISTRAI)=
+     .               SNA_PIAT(INC,JATM,ISTRAI)+PIAT(JATM,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+        END DO
+      CASE (2)
+        JMOL = JSPC
+        DO K = 1, numCells
+          INC = K
+          IF (.NOT.LSHORT) INC = srcCells(K)
+          IT = INVNCLTAL(INC)
+          IF (IT == 0) CYCLE
+          IF (LPAML) SNA_PAML(INC,JMOL,ISTRAI)=
+     .               SNA_PAML(INC,JMOL,ISTRAI)+PAML(JMOL,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPMML) SNA_PMML(INC,JMOL,ISTRAI)=
+     .               SNA_PMML(INC,JMOL,ISTRAI)+PMML(JMOL,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPIML) SNA_PIML(INC,JMOL,ISTRAI)=
+     .               SNA_PIML(INC,JMOL,ISTRAI)+PIML(JMOL,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+        END DO
+      CASE (3)
+        JION = JSPC
+        DO K = 1, numCells
+          INC = K
+          IF (.NOT.LSHORT) INC = srcCells(K)
+          IT = INVNCLTAL(INC)
+          IF (IT == 0) CYCLE
+          IF (LPAIO) SNA_PAIO(INC,JION,ISTRAI)=
+     .               SNA_PAIO(INC,JION,ISTRAI)+PAIO(JION,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPMIO) SNA_PMIO(INC,JION,ISTRAI)=
+     .               SNA_PMIO(INC,JION,ISTRAI)+PMIO(JION,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+          IF (LPIIO) SNA_PIIO(INC,JION,ISTRAI)=
+     .               SNA_PIIO(INC,JION,ISTRAI)+PIIO(JION,INC)*
+     .                                         VOLTAL(INC)*FLX_EIR
+        END DO
+      END SELECT
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_NEUTRAL
 C
 C
       SUBROUTINE EIRENE_IF3COP_PART_MOM(IFL,ISTRAI,FLX_EIR)
@@ -3705,7 +3878,8 @@ C  (called by EIRENE_IF3COP, one OpenMP task per species)
       INTEGER, INTENT(IN) :: IFL, ISTRAI
       REAL(DP), INTENT(IN) :: FLX_EIR
       REAL(DP) :: SNICL, SMOCL_VEC(0:2), SNIRES, SMORES
-      INTEGER :: I, IN, INC, IT, JPLS, ISTAT_COP, KK, KKK, ICO
+      INTEGER :: I, IN, INC, IT, JPLS, ISTAT_COP, K, KK, KKK,
+     .           ICO
 C
 
           CHPS(IFL)=0.
@@ -3719,7 +3893,8 @@ C
           DO JPLS=1,NPLSI
             IF (IFLB(JPLS).NE.IFL) CYCLE
 c  jpls contributes to plasma code species ifl
-            DO IN=1,NCIP
+            DO K=1,numSrcCells
+              IN = srcCells(K)
               SNICL=0._DP
               IF (LPAPL)
      .         SNICL=SNICL+PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
@@ -3782,7 +3957,8 @@ cdr   particle sources done.
 cdr   next: dwell on momentum sources. still inside IFL and JPLS loop
 cdr   JPLS contributes to plasma code species IFL
 
-            DO INC=1,NCIP
+            DO K=1,numSrcCells
+              INC = srcCells(K)
               IT = INVNCLTAL(INC)
               IF (IT == 0) CYCLE
               SMOCL_VEC(0:2)=0._DP
@@ -3831,6 +4007,8 @@ cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
      .                VOLTAL(INC)*1.D-5*FLX_EIR
 cdr:  totals, these now include MPPL contribution (from mppl_cop)
             ENDDO  ! INC LOOP
+C  as after a loop over all cells
+            INC = NCIP+1
 
             IF (.NOT.LSHORT) THEN
 
@@ -3875,12 +4053,13 @@ C  ion energy sources of B2.5 species IFL from stratum ISTRAI
 C  (called by EIRENE_IF3COP, one OpenMP task per species)
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: IFL, ISTRAI
-      INTEGER :: IN, JPLS
+      INTEGER :: IN, JPLS, K
 C
           seisSpecies(IFL)=0.
           DO JPLS=1,NPLSI
             IF (IFLB(JPLS).NE.IFL) CYCLE
-            DO IN=1,NCIP
+            DO K=1,numSrcCells
+              IN = srcCells(K)
               IF (LEAPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
      .                  EAPL(JPLS,IN)*VOLTAL(IN)*ELCHA
               IF (LEMPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
@@ -3922,49 +4101,58 @@ cdr  account for vol.rec bulk ion energy loss
       END SUBROUTINE EIRENE_IF3COP_ENERGY
 
 
-      SUBROUTINE EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FLXI)
-C  sources of B2.5 species IFL from stratum ISTRAI, times FLXI
+      SUBROUTINE EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FAC,FACE)
+C  sources of B2.5 species IFL from stratum ISTRAI, times FAC
+C  (particles, momentum) and FACE (energy)
 C  (called by EIRENE_IF3COP, one OpenMP task per species)
       IMPLICIT NONE
       INTEGER, INTENT(IN) :: IFL, ISTRAI
-      REAL(DP), INTENT(IN) :: FLXI
-      INTEGER :: IC, KKK
-C
-        DO IC=1,NCIP
-          SEI(IC,IFL,ISTRAI)=SEI(IC,IFL,ISTRAI)*FLXI
+      REAL(DP), INTENT(IN) :: FAC, FACE
+      INTEGER :: IC, K, KKK, numCells
+      LOGICAL :: allCells
+C  the other cells are zero; in the short cycle all cells if a factor is
+C  negative (sign of the zeros, else set in EIRENE_IF3COP_CLEAR)
+        allCells = LSHORT .AND. .NOT.(FAC > 0._DP .AND. FACE > 0._DP)
+        numCells = MERGE(NCIP,numSrcCells,allCells)
+        DO K=1,numCells
+          IC = K
+          IF (.NOT.allCells) IC = srcCells(K)
+          SEI(IC,IFL,ISTRAI)=SEI(IC,IFL,ISTRAI)*FACE
 cdjm Jan2017
-          SEI_EAPL(IC,IFL,ISTRAI)=SEI_EAPL(IC,IFL,ISTRAI)*FLXI
-          SEI_EMPL(IC,IFL,ISTRAI)=SEI_EMPL(IC,IFL,ISTRAI)*FLXI
-          SEI_EIPL(IC,IFL,ISTRAI)=SEI_EIPL(IC,IFL,ISTRAI)*FLXI
-          SEI_EPPL(IC,IFL,ISTRAI)=SEI_EPPL(IC,IFL,ISTRAI)*FLXI
+          SEI_EAPL(IC,IFL,ISTRAI)=SEI_EAPL(IC,IFL,ISTRAI)*FACE
+          SEI_EMPL(IC,IFL,ISTRAI)=SEI_EMPL(IC,IFL,ISTRAI)*FACE
+          SEI_EIPL(IC,IFL,ISTRAI)=SEI_EIPL(IC,IFL,ISTRAI)*FACE
+          SEI_EPPL(IC,IFL,ISTRAI)=SEI_EPPL(IC,IFL,ISTRAI)*FACE
         END DO  ! IC
-        DO IC=1,NCIP
-          SNI(IC,IFL,ISTRAI)=SNI(IC,IFL,ISTRAI)*FLXI
+        DO K=1,numCells
+          IC = K
+          IF (.NOT.allCells) IC = srcCells(K)
+          SNI(IC,IFL,ISTRAI)=SNI(IC,IFL,ISTRAI)*FAC
 cdjm Jan2017
           SNI_PAPL(IC,IFL,ISTRAI)=
-     .           SNI_PAPL(IC,IFL,ISTRAI)*FLXI
+     .           SNI_PAPL(IC,IFL,ISTRAI)*FAC
           SNI_PMPL(IC,IFL,ISTRAI)=
-     .           SNI_PMPL(IC,IFL,ISTRAI)*FLXI
+     .           SNI_PMPL(IC,IFL,ISTRAI)*FAC
           SNI_PIPL(IC,IFL,ISTRAI)=
-     .           SNI_PIPL(IC,IFL,ISTRAI)*FLXI
+     .           SNI_PIPL(IC,IFL,ISTRAI)*FAC
           SNI_PPPL(IC,IFL,ISTRAI)=
-     .           SNI_PPPL(IC,IFL,ISTRAI)*FLXI
+     .           SNI_PPPL(IC,IFL,ISTRAI)*FAC
 
           KKK=IFL
-          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FAC
           KKK=NFL+IFL
-          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FAC
           KKK=2*NFL+IFL
-          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FAC
 cdjm Jan2017
           SMO_MAPL(IC,IFL,ISTRAI)=
-     .           SMO_MAPL(IC,IFL,ISTRAI)*FLXI
+     .           SMO_MAPL(IC,IFL,ISTRAI)*FAC
           SMO_MMPL(IC,IFL,ISTRAI)=
-     .           SMO_MMPL(IC,IFL,ISTRAI)*FLXI
+     .           SMO_MMPL(IC,IFL,ISTRAI)*FAC
           SMO_MIPL(IC,IFL,ISTRAI)=
-     .           SMO_MIPL(IC,IFL,ISTRAI)*FLXI
+     .           SMO_MIPL(IC,IFL,ISTRAI)*FAC
           SMO_MPPL(IC,IFL,ISTRAI)=
-     .           SMO_MPPL(IC,IFL,ISTRAI)*FLXI
+     .           SMO_MPPL(IC,IFL,ISTRAI)*FAC
         END DO  ! IC
 
       RETURN
@@ -5579,6 +5767,9 @@ c
 
         DEALLOCATE (FLXEIR)
         DEALLOCATE (seisSpecies)
+        DEALLOCATE (srcCells)
+        DEALLOCATE (prevCells)
+        DEALLOCATE (hasSource)
       END IF
 
       IF (ALLOCATED(CHPM)) THEN

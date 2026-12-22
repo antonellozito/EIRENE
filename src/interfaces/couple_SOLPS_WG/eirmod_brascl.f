@@ -221,18 +221,24 @@ C
       SUBROUTINE EIRENE_INIT_RATE_ARRAY(ISTR)
 
       INTEGER, INTENT(IN) :: ISTR
+      INTEGER :: JPLS
 
       RTS(ISTR)%RTA%SEIOD = 0.D0
 C
-      RTS(ISTR)%RTA%SPLODA = 0.D0
+C  the large arrays by all threads
+!$OMP PARALLEL DO DEFAULT(SHARED)
+      DO JPLS=1,NPLS
+        RTS(ISTR)%RTA%SPLODA(:,:,JPLS) = 0.D0
+        RTS(ISTR)%RTA%SPLODI(:,:,JPLS) = 0.D0
+        RTS(ISTR)%RTA%SPLODM(:,:,JPLS) = 0.D0
+      END DO
+!$OMP END PARALLEL DO
       RTS(ISTR)%RTA%SEIODA = 0.D0
       RTS(ISTR)%RTA%SEEODA = 0.D0
       RTS(ISTR)%RTA%SMOODA = 0.D0
-      RTS(ISTR)%RTA%SPLODI = 0.D0
       RTS(ISTR)%RTA%SEIODI = 0.D0
       RTS(ISTR)%RTA%SEEODI = 0.D0
       RTS(ISTR)%RTA%SMOODI = 0.D0
-      RTS(ISTR)%RTA%SPLODM = 0.D0
       RTS(ISTR)%RTA%SEIODM = 0.D0
       RTS(ISTR)%RTA%SEEODM = 0.D0
       RTS(ISTR)%RTA%SMOODM = 0.D0
@@ -243,17 +249,24 @@ C
 
       SUBROUTINE EIRENE_INIT_BRASCL
 
+      INTEGER :: JPLS
+
       SEINW = 0.D0
 C
-      SPLNWA = 0.D0
+C  the large arrays by all threads
+!$OMP PARALLEL DO DEFAULT(SHARED)
+      DO JPLS=1,NPLS
+        SPLNWA(:,:,JPLS) = 0.D0
+        SPLNWI(:,:,JPLS) = 0.D0
+        SPLNWM(:,:,JPLS) = 0.D0
+      END DO
+!$OMP END PARALLEL DO
       SEINWA = 0.D0
       SEENWA = 0.D0
       SMONWA = 0.D0
-      SPLNWI = 0.D0
       SEINWI = 0.D0
       SEENWI = 0.D0
       SMONWI = 0.D0
-      SPLNWM = 0.D0
       SEINWM = 0.D0
       SEENWM = 0.D0
       SMONWM = 0.D0
