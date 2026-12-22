@@ -64,6 +64,8 @@
 - OpenMP with the Intel compiler: no general SAVE in routines with ASSOCIATE names (TIMER, VELOCX, VELOEL: the names
   became shared, particles killed); tasks call module procedures with plain arguments, no internal procedures, array
   sections or PRIVATE allocatable arrays (crash, wrong sources)
+- config/Makefile (build without CMake): -D_OPENMP of SETUP/openmp is not passed to the preprocessor (value 1 instead
+  of the OpenMP version: the task loops were left out); -fstack-arrays as in the next point
 - gfortran: -fstack-arrays for update.F, fpath.f, escape.F and eirmod_collide.F (no heap allocation per call)
 - Coding rules: new derived types named ei_*_t, new variables in camelCase (also those of b2137dd5),
   output/emissivity.f renamed emissivity.F (it now has preprocessor lines)
