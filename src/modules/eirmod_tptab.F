@@ -15,7 +15,7 @@
 !!!   tally and cross-section pointers (EIRENE_TPTAB_SWITCH: those
 !!!   entries);
 !!! - at the start of the routines that call a hot routine outside the
-!!!   particle loop (EIRENE_LININT, EIRENE_IF3COP, EIRENE_SAVE_TALLIES).
+!!!   particle loop (EIRENE_LININT, EIRENE_IF3COP).
 !!! A routine that re-points, allocates or deallocates one of these
 !!! variables inside the particle loop, or a new caller of a hot
 !!! routine, must refresh the table afterwards.
@@ -24,7 +24,7 @@
 !!! of the table gets a pointer component of the same name in
 !!! ei_tptab_t, a line in EIRENE_TPTAB_SET (and in EIRENE_TPTAB_SWITCH
 !!! if EIRENE_SWITCH_PARTINFO re-points it) and an entry in the
-!!! ASSOCIATE of the routine. The table is used by the 23 routines
+!!! ASSOCIATE of the routine. The table is used by the 22 routines
 !!! EIRENE_COLLIDE, EIRENE_STDCOL, EIRENE_ESCAPE, EIRENE_FOLNEUT,
 !!! EIRENE_FPATH, EIRENE_FGAUSS, EIRENE_TIME_TO_STANDARD_SURFACE,
 !!! EIRENE_VELOCX, EIRENE_VELOEL, EIRENE_GAUMEH, EIRENE_UPDATE,
@@ -32,7 +32,7 @@
 !!! EIRENE_TIMER, EIRENE_TIMER_TRIANGLE_MESH, EIRENE_TIMEA1,
 !!! EIRENE_TIMET, EIRENE_TIMET_CYLINDER_GEOMETRY,
 !!! EIRENE_TIMET_TOR_APPROX and, in the SOLPS_WG interface,
-!!! EIRENE_UPTCOP, EIRENE_SAVE_TALLIES, EIRENE_IF3COP.
+!!! EIRENE_UPTCOP, EIRENE_IF3COP.
 !!!
 !!! Saved data of this module (coding_rules.md): tpTab (THREADPRIVATE,
 !!! the table of the thread) and the dummy targets below (shared, never

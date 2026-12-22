@@ -78,6 +78,7 @@ C  thread-private variables through the pointer table (EIRMOD_TPTAB)
      .  ERFIML => tpTab%ERFIML, ERFMIO => tpTab%ERFMIO)
 
       IF (MSURF .LE. 0) RETURN
+      CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
 
       EWGHTSG=E0*WGHTSG
 

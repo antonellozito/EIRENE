@@ -75,7 +75,12 @@ shared among the threads of one parallel region.
     summed into the global tallies after each stratum, always in the same
     order. Each thread beyond the first therefore needs one more copy of
     these arrays (the size is printed at the first call); the copies are
-    kept from one call to the next. Preprocessing with
+    kept from one call to the next. Only the cells and surfaces in which a
+    thread has scored are summed, and cleared before the next stratum: a
+    routine that scores a tally during the particle tracking must mark its
+    cell (threadScoredV) or surface (EIRENE\_MARK\_SURFACE, both in
+    eirmod\_cestim). The tallies of the user routines (ADDV to ALGV, ADDS,
+    ALGS) need no mark. Preprocessing with
     -DEIRENE\_SHARED\_TALLIES restores the former scheme (one shared copy,
     atomic updates): less memory, slower. There is no CMake option for it:
     CMake build, add it to the compiler flags (CMake variable FLAGS\_EXTRA,
@@ -92,7 +97,9 @@ shared among the threads of one parallel region.
     the summation order.
   \item Post-processing of each stratum (EIRENE\_INTEGRATE\_TALLIES,
     EIRENE\_SCALE\_TALLIES, EIRENE\_SCAL\_VOLAV\_TALLIES,
-    EIRENE\_EMISSIVITY and the sums over strata) runs as OpenMP tasks, with
+    EIRENE\_EMISSIVITY, the sums over strata and, in the SOLPS\_WG
+    interface, the transfer of the sources to B2.5: EIRENE\_IF3COP,
+    EIRENE\_SAVE\_TALLIES) runs as OpenMP tasks, with
     results independent of the number of threads. The task loops
     (TASKLOOP) need OpenMP 4.5 (gfortran 7, Intel 17 or newer). Where the
     preprocessor of the compiler is used (CMake build) and reports an
@@ -120,8 +127,9 @@ SAVE): eirmod\_openmp: tallyRef (pointers to the tally copies of all
 threads), loopTime, loopCount, reduceTime (timing: one line OMPTIME per
 stratum, the values of each thread with TRCTIM), tallyMsgFirst,
 touchLock, touchLockInit, firstTouch; eirmod\_cestim: threadEstimV,
-threadEstimS, threadCemeteryV, threadCemeteryS, ownsEstim, globalEstimView,
-keptEstimV, keptEstimS; eirmod\_tptab: tpTab and its dummy targets;
+threadEstimS, threadCemeteryV, threadCemeteryS, threadScoredV,
+threadScoredS, ownsEstim, globalEstimView, keptEstimV, keptEstimS;
+eirmod\_infcop (SOLPS\_WG interface): copvIsSet, seisSpecies; eirmod\_tptab: tpTab and its dummy targets;
 the grouped saved data collideWork (EIRENE\_COLLIDE), partinfoOld
 (EIRENE\_SWITCH\_PARTINFO), rngState (random number generator, module
 eirmod\_h1rnm), trimeshSave (EIRENE\_TIMER\_TRIANGLE\_MESH), uptusrSave

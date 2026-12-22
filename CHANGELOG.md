@@ -14,6 +14,36 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - azito - 580699aa5a6bdc465eba3ce77e6a0420c64bf88a
+
+### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
+
+** Changes **
+
+- OpenMP: the work after the particle loop of each stratum, which grows with the number of species and did not
+  become faster with more threads, is shared among the threads (tasks): transfer of the sources to B2.5 (IF3COP,
+  SAVE_TALLIES, WNEUTRALS; SOLPS_WG interface), one task per B2.5 species or tally; EMISSIVITY, one task per line;
+  SCALE_TALLIES, SCAL_VOLAV_TALLIES and SCAL_SURF_TALLIES with the loop over cells outside and species inside;
+  sum over strata of the surface tallies
+- OpenMP: the threads also share the call of IF3COP from EIRSRT and the cell loop of PLASMA_DERIV
+- OpenMP: only the cells and surfaces in which a thread has scored are summed and cleared (before: the whole copy of
+  every thread for every stratum). The scoring routines mark them: threadScoredV, EIRENE_MARK_SURFACE (eirmod_cestim)
+- OpenMP: task loops cut into 128 tasks (NUM_TASKS) instead of blocks of fixed size: gfortran runs a loop with more
+  than 64 tasks per thread on one thread only
+- OpenMP: ESTIMV and SMESTV first filled by all threads (memory placement)
+- SOLPS_WG interface: the lists of stored tallies are written and read by common routines (EIRENE_STORE_MULARR,
+  EIRENE_RESTORE_MULARR, ... in eirmod_braspoi); SAVE_TALLIES no longer uses the table of eirmod_tptab
+- Manual: chapter 5, OpenMP
+
+** Tests **
+
+- SOLPS-ITER case with D, N and W sputtering (65 strata), gfortran on macOS, one EIRENE call with 8 threads:
+  41 -> 27 s, of which outside the particle loops 19 -> 6 s
+- Serial build: results bit-identical to the base version
+- OpenMP (8 threads) and MPI with OpenMP (2 x 4): the work after the particle loops gives bit-identical results in
+  all 65 strata (tested with all histories on one thread; otherwise a few totals depend on the thread timing,
+  as in the base version)
+
 ## A. Zito - azito - 8817f31758b504b7ee21bdc6f8e247089f4306e1
 
 ### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5

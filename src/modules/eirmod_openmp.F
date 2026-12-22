@@ -16,7 +16,9 @@
       USE EIRMOD_CUPD
       USE EIRMOD_PARMMOD
       USE EIRMOD_PRECISION
-      USE EIRMOD_CESTIM, ONLY: threadEstimV, threadEstimS, ESTIMV,
+      USE EIRMOD_CESTIM, ONLY: threadScoredV, threadScoredS, NADDV,
+     .                         NADDW,
+     .                         threadEstimV, threadEstimS, ESTIMV,
      .  ESTIMS,
      .                         EIRENE_ALLOC_CESTIM_THREAD
 #ifdef USE_EXT_OPENMP
@@ -34,6 +36,8 @@
       PUBLIC :: EIRENE_INIT_OPENMP, EIRENE_PREPARE_OPENMP,
      .          EIRENE_DEALLOCATE_OPENMP,
      .          EIRENE_REDUCE_TALLIES_OPENMP,
+     .          EIRENE_CLEAR_TALLIES_OPENMP,
+     .          EIRENE_SCALE_ESTIMS_OPENMP,
      .          EIRENE_OMP_TIMER_START, EIRENE_OMP_TIMER_COUNT,
      .          EIRENE_OMP_TIMER_STOP, EIRENE_OMP_TIMER_REPORT,
      .          EIRENE_OMP_TIMER_LAP,
@@ -69,6 +73,9 @@ C  Entry 0 is the master's ESTIMV/ESTIMS (the arrays used for output).
       TYPE :: ei_tally_ref_t
         REAL(DP), POINTER :: V(:,:) => NULL()
         REAL(DP), POINTER :: S(:,:) => NULL()
+C  cells / surfaces of this copy that hold anything but zero
+        LOGICAL, POINTER :: scoredV(:) => NULL()
+        LOGICAL, POINTER :: scoredS(:) => NULL()
       END TYPE ei_tally_ref_t
       TYPE(ei_tally_ref_t), ALLOCATABLE, SAVE :: tallyRef(:)
 
@@ -584,6 +591,10 @@ c     ym make sure the clast variables do not take exotic values
      .  ALLOCATE(tallyRef(0:EIRENE_NTHREADS-1))
       DO IT=0,EIRENE_NTHREADS-1
         NULLIFY(tallyRef(IT)%V, tallyRef(IT)%S)
+        IF (ASSOCIATED(tallyRef(IT)%scoredV))
+     .    DEALLOCATE(tallyRef(IT)%scoredV)
+        IF (ASSOCIATED(tallyRef(IT)%scoredS))
+     .    DEALLOCATE(tallyRef(IT)%scoredS)
       END DO
 !$OMP END SINGLE
 
@@ -601,6 +612,12 @@ C  safety net: a worker must never score into the master's arrays
         END IF
         tallyRef(EIRENE_ITHREAD)%V => threadEstimV
         tallyRef(EIRENE_ITHREAD)%S => threadEstimS
+        ALLOCATE(tallyRef(EIRENE_ITHREAD)%scoredV(SIZE(threadEstimV,2)))
+        ALLOCATE(tallyRef(EIRENE_ITHREAD)%scoredS(SIZE(threadEstimS,2)))
+        tallyRef(EIRENE_ITHREAD)%scoredV = .TRUE.
+        threadScoredV => tallyRef(EIRENE_ITHREAD)%scoredV
+        tallyRef(EIRENE_ITHREAD)%scoredS = .TRUE.
+        threadScoredS => tallyRef(EIRENE_ITHREAD)%scoredS
 C  per-history species markers (thread-private)
         IF (ALLOCATED(LMETSP)) THEN
           IF (SIZE(LMETSP) /= NSPZTOT) DEALLOCATE(LMETSP)
@@ -651,6 +668,23 @@ C  per-history species markers (thread-private)
       CALL EIRENE_CHECK_TEAM_OPENMP('EIRENE_REDUCE_TALLIES_OPENMP')
       IF (EIRENE_NTHREADS <= 1) RETURN
 
+C  Only the cells and surfaces in which a thread has scored are summed
+C  below, and cleared before the next stratum. They are marked by the
+C  scoring routines (threadScoredV, EIRENE_MARK_SURFACE); the tallies
+C  that the user routines score (ADDV to ALGV, ADDS, ALGS) are searched.
+      IF (EIRENE_ITHREAD > 0) THEN
+        PT => tallyRef(EIRENE_ITHREAD)%V
+        N1 = NADDV(NTALA)+1
+        N2 = NADDV(NTALR+1)
+        CALL EIRENE_FIND_SCORED(PT(N1:N2,:),
+     .                          tallyRef(EIRENE_ITHREAD)%scoredV)
+        PT => tallyRef(EIRENE_ITHREAD)%S
+        N1 = NADDW(82)+1
+        N2 = NADDW(84)
+        CALL EIRENE_FIND_SCORED(PT(N1:N2,:),
+     .                          tallyRef(EIRENE_ITHREAD)%scoredS)
+      END IF
+
 !$OMP BARRIER
 !$OMP MASTER
       reduceStart = OMP_GET_WTIME()
@@ -659,9 +693,10 @@ C  volume tallies, split over cells
       P0 => tallyRef(0)%V
       N1 = SIZE(P0,1)
       N2 = SIZE(P0,2)
-!$OMP DO SCHEDULE(STATIC)
+!$OMP DO SCHEDULE(STATIC,32)
       DO J=1,N2
         DO IT=1,EIRENE_NTHREADS-1
+          IF (.NOT.tallyRef(IT)%scoredV(J)) CYCLE
           PT => tallyRef(IT)%V
           DO I=1,N1
             P0(I,J)=P0(I,J)+PT(I,J)
@@ -673,9 +708,10 @@ C  surface tallies, split over surfaces
       P0 => tallyRef(0)%S
       N1 = SIZE(P0,1)
       N2 = SIZE(P0,2)
-!$OMP DO SCHEDULE(STATIC)
+!$OMP DO SCHEDULE(STATIC,32)
       DO J=1,N2
         DO IT=1,EIRENE_NTHREADS-1
+          IF (.NOT.tallyRef(IT)%scoredS(J)) CYCLE
           PT => tallyRef(IT)%S
           DO I=1,N1
             P0(I,J)=P0(I,J)+PT(I,J)
@@ -689,6 +725,87 @@ C  surface tallies, split over surfaces
 #endif
       RETURN
       END SUBROUTINE EIRENE_REDUCE_TALLIES_OPENMP
+
+      SUBROUTINE EIRENE_FIND_SCORED(P,L)
+C  L(J) set to .TRUE. if any element of P(:,J) is not zero
+      REAL(DP), INTENT(IN) :: P(:,:)
+      LOGICAL, INTENT(INOUT) :: L(:)
+      INTEGER, PARAMETER :: NBLOCK = 256
+      INTEGER :: I, J, K, N, N1
+      N1 = SIZE(P,1)
+      DO J=1,SIZE(P,2)
+        IF (L(J)) CYCLE
+        DO K=1,N1,NBLOCK
+          N = 0
+          DO I=K,MIN(K+NBLOCK-1,N1)
+            IF (P(I,J) /= 0._DP) N = N+1
+          END DO
+          IF (N > 0) THEN
+            L(J) = .TRUE.
+            EXIT
+          END IF
+        END DO
+      END DO
+      RETURN
+      END SUBROUTINE EIRENE_FIND_SCORED
+
+      SUBROUTINE EIRENE_CLEAR_TALLIES_OPENMP
+C  clear the tallies before a stratum (called by every thread): each
+C  thread its own copy where it has scored, all threads together the
+C  global tallies (distributed as in EIRENE_REDUCE_TALLIES_OPENMP)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+      INTEGER :: J
+      REAL(DP), POINTER :: PT(:,:)
+      LOGICAL, POINTER :: L(:)
+
+      IF (EIRENE_NTHREADS > 1) THEN
+        IF (EIRENE_ITHREAD > 0) THEN
+          PT => tallyRef(EIRENE_ITHREAD)%V
+          L => tallyRef(EIRENE_ITHREAD)%scoredV
+          DO J=1,SIZE(PT,2)
+            IF (L(J)) PT(:,J) = 0._DP
+          END DO
+          L = .FALSE.
+          PT => tallyRef(EIRENE_ITHREAD)%S
+          L => tallyRef(EIRENE_ITHREAD)%scoredS
+          DO J=1,SIZE(PT,2)
+            IF (L(J)) PT(:,J) = 0._DP
+          END DO
+          L = .FALSE.
+        END IF
+!$OMP DO SCHEDULE(STATIC,32)
+        DO J=1,SIZE(ESTIMV,2)
+          ESTIMV(:,J) = 0._DP
+        END DO
+!$OMP END DO NOWAIT
+!$OMP DO SCHEDULE(STATIC,32)
+        DO J=1,SIZE(ESTIMS,2)
+          ESTIMS(:,J) = 0._DP
+        END DO
+!$OMP END DO
+        RETURN
+      END IF
+#endif
+      threadEstimV = 0._DP
+      threadEstimS = 0._DP
+      RETURN
+      END SUBROUTINE EIRENE_CLEAR_TALLIES_OPENMP
+
+      SUBROUTINE EIRENE_SCALE_ESTIMS_OPENMP(FAC)
+C  ESTIMS times FAC; tasks, which the other threads may run
+      REAL(DP), INTENT(IN) :: FAC
+      INTEGER :: J
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+#endif
+      DO J=1,SIZE(ESTIMS,2)
+        ESTIMS(:,J) = ESTIMS(:,J)*FAC
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      RETURN
+      END SUBROUTINE EIRENE_SCALE_ESTIMS_OPENMP
 
 
 !!! Ordered first touch (see touchLock): the first history of each

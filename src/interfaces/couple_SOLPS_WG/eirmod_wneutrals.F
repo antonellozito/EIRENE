@@ -470,6 +470,9 @@ C     READ IN THE NUMBER OF TRIANGLES
       !write(iunout,*) 'natmi, nmoli, nioni ',natmi,nmoli,nioni
       !write(iunout,*) 'ndxp, ndyp ',ndxp,ndyp
       !crfs     IF (WTOTP(0,ISTRA).EQ.0.) GOTO 60
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) PRIVATE(in)
+#endif
       do jatm=1,natmi
         do in=1,ncip
             if (lpdena) dab2(in,jatm,1)=dab2(in,jatm,1)+
@@ -516,8 +519,14 @@ C     READ IN THE NUMBER OF TRIANGLES
      &                            edena(jatm,in)
         end do
       end do
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) PRIVATE(in)
+#endif
       do jmol=1,nmoli
-        edissml(:,jmol,istra) = 0.0_dp
+        edissml(:,jmol,istra_in) = 0.0_dp
         do in=1,ncip
             if (lpdenm) dmb2(in,jmol,1)=dmb2(in,jmol,1)+
      &                         pdenm(jmol,in)*1.0e6_dp
@@ -565,10 +574,16 @@ C     READ IN THE NUMBER OF TRIANGLES
             !c*** Potential energy source related to hydrogen molecules
             !c*** for determining the radiation (W per cell)
             if (ncharm(jmol).eq.2 .and. lpmml)
-     >       edissml(in,jmol,istra)=edissml(in,jmol,istra)+
+     >       edissml(in,jmol,istra_in)=edissml(in,jmol,istra_in)+
      &                      pmml(jmol,in)*vol(in)*diss_pot_H2
         end do
       end do
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(1) PRIVATE(in)
+#endif
       do jion=1,nioni
         do in=1,ncip
             if (lpdeni) dib2(in,jion,1)=dib2(in,jion,1)+
@@ -577,6 +592,9 @@ C     READ IN THE NUMBER OF TRIANGLES
      &                         edeni(jion,in)
         end do
       end do
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 
 !c
 !c*** Rescale the surface data from A to 1/sec and average the energy

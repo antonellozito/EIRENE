@@ -971,7 +971,19 @@ C
         B2QIE=B2Q
         B2VDP=B2VP
         IENTRY=1
+C  the tasks of EIRENE_IF3COP are run by all threads
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DEFAULT(SHARED)
+        CALL EIRENE_CESTIM_VIEW(.TRUE.)
+!$OMP MASTER
+#endif
         CALL EIRENE_IF3COP(IENTRY,LSTP,IFIRST,1,NSTRAI,0)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END MASTER
+!$OMP BARRIER
+        CALL EIRENE_CESTIM_VIEW(.FALSE.)
+!$OMP END PARALLEL
+#endif
 
         NLSRON_SAVE = NLSRON
 
