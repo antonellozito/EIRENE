@@ -10,12 +10,16 @@ c  19.12.05: stvw, stvws = 0 included
 
       IMPLICIT NONE
 
-      INTEGER :: ISPC
+      INTEGER :: ISPC, J
 
 C
 C**** CLEAR WORK AREA FOR SUM OVER STRATA ****************************
 C
-      SMESTV = 0._DP
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+      DO J=1,NRTAL
+        SMESTV(:,J) = 0._DP
+      END DO
+!$OMP END PARALLEL DO
       SMESTS = 0._DP
       STV    = 0._DP
       STVS   = 0._DP

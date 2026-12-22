@@ -23,7 +23,7 @@ cdr          unnecessary array dimensions removed: PXX, PXX2. tbd: RXEL?
      P          EIRENE_INIT_CESTIM, EIRENE_BROADCAST_CESTIM,
      P          EIRENE_ALLOC_CESTIM_THREAD,
      P          EIRENE_DEALLOC_CESTIM_THREAD,
-     P          EIRENE_CESTIM_VIEW
+     P          EIRENE_CESTIM_VIEW, EIRENE_MARK_SURFACE
 
 
       TYPE(EIRENE_SPECTRUM), PUBLIC, ALLOCATABLE, TARGET, SAVE ::
@@ -443,6 +443,11 @@ C  scheme.
      R        threadEstimV(:,:) => NULL(), threadEstimS(:,:) => NULL(),
      R        threadCemeteryV(:,:) => NULL(),
      R        threadCemeteryS(:,:) => NULL()
+C  threadScoredV, threadScoredS: cells and surfaces in which this thread
+C  has scored since its copy was cleared, set by the scoring routines;
+C  associated only for the threads with own copies (EIRMOD_OPENMP)
+      LOGICAL, PUBLIC, POINTER, SAVE :: threadScoredV(:) => NULL(),
+     L        threadScoredS(:) => NULL()
 C  ownsEstim: set only by non-master threads once they own their copy
 C  (never set on the master, so it cannot leak into other threads).
       LOGICAL, SAVE :: ownsEstim = .FALSE.
@@ -455,6 +460,7 @@ C  are kept in keptEstimV/keptEstimS meanwhile.
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
 !$OMP  THREADPRIVATE(threadEstimV,threadEstimS,threadCemeteryV)
 !$OMP  THREADPRIVATE(threadCemeteryS,ownsEstim)
+!$OMP  THREADPRIVATE(threadScoredV,threadScoredS)
 !$OMP  THREADPRIVATE(globalEstimView,keptEstimV,keptEstimS)
 !$OMP  THREADPRIVATE(PDENA,PDENM,PDENI,PDENPH,EDENA,EDENM,EDENI,EDENPH,
 !$OMP& PAEL,PAAT,PAML,PAIO,PAPHT,PAPL,PMEL,PMAT,PMML,PMIO,PMPHT,PMPL,
@@ -1691,9 +1697,22 @@ C  useGlobal = .FALSE.: back to the thread's own copies.
       END SUBROUTINE EIRENE_CESTIM_VIEW
 
 
+      SUBROUTINE EIRENE_MARK_SURFACE(MSURF,MSURFG)
+C  mark surface MSURF and its segment MSURFG as scored (private tallies
+C  of OpenMP threads); called wherever a surface tally is scored
+      INTEGER, INTENT(IN) :: MSURF, MSURFG
+
+      IF (.NOT.ASSOCIATED(threadScoredS)) RETURN
+      IF (MSURF > 0) threadScoredS(MSURF) = .TRUE.
+      IF (MSURFG > 0) threadScoredS(MSURFG) = .TRUE.
+      RETURN
+      END SUBROUTINE EIRENE_MARK_SURFACE
+
+
       SUBROUTINE EIRENE_INIT_CESTIM(ICAL)
 
       INTEGER, INTENT(IN) :: ICAL
+      INTEGER :: J
 C
       IF (ICAL == 0) THEN
 
@@ -2200,7 +2219,17 @@ C
 
       ELSE IF (ICAL == 2) THEN
 
-        ESTIMV = 0._DP
+C  by all threads, distributed as in EIRENE_REDUCE_TALLIES_OPENMP:
+C  spreads the array over the memory of all threads
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+#endif
+        DO J=1,NRTAL
+          ESTIMV(:,J) = 0._DP
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL DO
+#endif
         ESTIMS = 0._DP
 
         CEMETERYV = 0._DP

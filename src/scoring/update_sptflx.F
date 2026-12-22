@@ -50,6 +50,7 @@ c          sputtered (emitted) particle species: iphot,iatm,imol,iion,ipls (comm
       REAL(DP), INTENT(IN) :: WGH
 
       IF (MSURF .LE. 0) RETURN
+      CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
 
 C  ALWAYS UPDATE TOTAL FLUXES, NOT RESOLVED WRT. EMITTED PARTICLE TYPE OR SPECIES.
 c

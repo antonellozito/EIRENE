@@ -208,7 +208,7 @@ C
      . SEES0(:), SEIS0(:), SNIS0(:,:), SMOS0(:,:),
      . RESSNI(:,:), RESSMO(:,:),
      . RESSEE(:), RESSEI(:),
-     . FLXEIR(:)
+     . FLXEIR(:), seisSpecies(:)
       REAL(DP), ALLOCATABLE, SAVE ::
      . CHPM(:,:), CHEEM(:), CHEIM(:), CHMOM(:,:)
 
@@ -227,8 +227,9 @@ c  for short cycle correction terms, in vol. rec. strata.
      .            EPLODA(:,:), EPEODA(:)
 
       real(dp), allocatable :: save_estimv(:,:), save_estims(:,:)
-      REAL(DP), ALLOCATABLE, SAVE :: eapl0(:),empl0(:),eipl0(:)
       REAL(DP), SAVE :: V, VL, BRAD, BPOL, BTOR
+C  .FALSE. while PPPL_COP, MPPL_COP and EPPL_COP are zero everywhere
+      LOGICAL, SAVE :: copvIsSet = .TRUE.
 
       INTEGER, SAVE :: NPBS, NPES
       INTEGER, ALLOCATABLE, SAVE :: NPTS_SAVE(:)
@@ -308,6 +309,7 @@ cdr  for short cycle only. Obsolete
 
 cdr  for direct (primary) contributions from vol.rec sources
 cdr  Always needed for vol rec strata. Not only for short cycle
+        copvIsSet = .TRUE.
         ALLOCATE (PPPL_COP(NPLS,NRAD))
         ALLOCATE (MPPL_COP(3*NPLS,NRAD))
         ALLOCATE (EPPL_COP(NPLS,NRAD))
@@ -324,11 +326,6 @@ cdr
                          !  calls WRPLAM_SHRT, RPLAM_SHRT
       ntrfrm = 0
 
-      if (.not.allocated(eapl0)) then
-        allocate (eapl0(nrad))
-        allocate (empl0(nrad))
-        allocate (eipl0(nrad))
-      end if
 C
       IF (.NOT.LSHORT.AND.ITIMV.LE.1) THEN
         IF (LFIXED) THEN
@@ -2468,6 +2465,7 @@ csw 14jul2011
 
       IF (.NOT.ALLOCATED(CHPS)) THEN
         ALLOCATE (CHPS(NFL))
+        ALLOCATE (seisSpecies(NFL))
         ALLOCATE (SNIS(0:NFL))
         ALLOCATE (CHMOS(NFL))
         ALLOCATE (SMOS(3*NFL))
@@ -2501,6 +2499,7 @@ cdr  next 4: for short cycle. Obsolete
 cdr  primary volumetric source contributions, from volumetric sources
 cdr  Here: not sampled, but exact
 cdr  Always needed for vol. rec. strata. Not only for short cycle
+        copvIsSet = .TRUE.
         ALLOCATE (PPPL_COP(NPLS,NRAD))
         ALLOCATE (MPPL_COP(3*NPLS,NRAD))
         ALLOCATE (EPPL_COP(NPLS,NRAD))
@@ -2511,11 +2510,6 @@ cdr  next 4: for short cycle. Obsolete
         ALLOCATE (EPLODA(NPLS,NRAD))
         ALLOCATE (EPEODA(NRAD))
       END IF
-      if (.not.allocated(eapl0)) then
-         allocate (eapl0(nrad))
-         allocate (empl0(nrad))
-         allocate (eipl0(nrad))
-      end if
 C
       IF (NEW_ITER == 0) THEN
         RESSNI = 0.D0
@@ -2636,42 +2630,18 @@ C  FIRSTLY INITIALIZE SOURCE TERM ARRAYS
 CDR: already done above !
 
 C
-        SEE(:,ISTRAI)=0.
-        SNE_PAEL(:,ISTRAI)=0. !djm Jan2017
-        SNE_PMEL(:,ISTRAI)=0.
-        SNE_PIEL(:,ISTRAI)=0.
-        SEE_EAEL(:,ISTRAI)=0. !djm Jan2017
-        SEE_EMEL(:,ISTRAI)=0.
-        SEE_EIEL(:,ISTRAI)=0.
-        SEE_EPEL(:,ISTRAI)=0.
-        SEI(:,:,ISTRAI)=0.
-        SEI_EAPL(:,:,ISTRAI)=0. !djm Jan2017
-        SEI_EMPL(:,:,ISTRAI)=0.
-        SEI_EIPL(:,:,ISTRAI)=0.
-        SEI_EPPL(:,:,ISTRAI)=0.
-
-        SNI(:,:,ISTRAI)=0.
-        SNI_PAPL(:,:,ISTRAI)=0. !djm Jan2017
-        SNI_PMPL(:,:,ISTRAI)=0.
-        SNI_PIPL(:,:,ISTRAI)=0.
-        SNI_PPPL(:,:,ISTRAI)=0.
-        SMO(:,:,ISTRAI)=0.
-        SMO_MAPL(:,:,ISTRAI)=0. !djm Jan2017
-        SMO_MMPL(:,:,ISTRAI)=0.
-        SMO_MIPL(:,:,ISTRAI)=0.
-        SMO_MPPL(:,:,ISTRAI)=0.
-C
-        SNA_PAAT(:,:,ISTRAI)=0.
-        SNA_PMAT(:,:,ISTRAI)=0.
-        SNA_PIAT(:,:,ISTRAI)=0.
-
-        SNA_PAML(:,:,ISTRAI)=0.
-        SNA_PMML(:,:,ISTRAI)=0.
-        SNA_PIML(:,:,ISTRAI)=0.
-
-        SNA_PAIO(:,:,ISTRAI)=0.
-        SNA_PMIO(:,:,ISTRAI)=0.
-        SNA_PIIO(:,:,ISTRAI)=0.
+        DO IFL=0,NFL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_CLEAR(IFL,ISTRAI)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
 C
         CHPM  = 0._DP
         CHMOM = 0._DP
@@ -2683,19 +2653,23 @@ C
         IST_RATE = ITS(ISTRAI)
         RTIS => RTS(IST_RATE)%RTA
 
+C  tallies of the last full run of this stratum, one task per tally
+        DO I=1,15
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(I,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_RESTORE(I,ISTRAI)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
+
 cdr begin
 cdr this next code snippet is likely something unfinished for primary vol.rec.
 cdr momentum sinks for bulk ions?
-        COPV=0.D0
-        IF (LCOPV) THEN
-          CPMUL => COPVS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            ICPV=CPMUL%IART
-            IN=CPMUL%ICM
-            COPV(ICPV,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 cdr end
 
 cdr  mapl, mmpl, mipl are now vectorial tallies.
@@ -2706,98 +2680,19 @@ cdr  If it is used accidentally, then we are in big trouble anyway.
 cdr  I think we urgently need to separate the (entirely obsolete)
 cdr  short cycle snippets from the active code.
 
-        MAPL_VEC=0.D0
-        IF (LMAPL_VEC) THEN
-          CPMUL => MAPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            MAPL_VEC(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
-        MMPL_VEC=0.D0
-        IF (LMMPL_VEC) THEN
-          CPMUL => MMPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            MMPL_VEC(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
-        MIPL_VEC=0.D0
-        IF (LMIPL_VEC) THEN
-          CPMUL => MIPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            MIPL_VEC(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
-        MPHPL_VEC=0.D0
-        IF (LMPHPL_VEC) THEN
-          CPMUL => MPHPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            MPHPL_VEC(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 C
 C  SHORT LOOP CORRECTION FOR ELECTRON IMPACT IONISATION OF ATOMS
 C                        AND BULK ION CHARGE EXCHANGE WITH ATOMS:
 C                        PARTICLE AND ENERGY SOURCES
 C
 C  PARTICLE SOURCE: SPLIT FOR MULTIPLE IPLS SPECIES
-        PAPL=0.D0
-        IF (LPAPL) THEN
-          CPMUL => PAPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            PAPL(IPLS,IN)=CPMUL%VALUEM
-            IF (NLSPCSCL_ATM) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-              PAPL2(1:NPLS,0:NATM) => PAPL(:,IN)
-              PAPL2(IPLS,1:NATMI) = CPMUL%VALUAM(1:NATMI)
-#else
-              DO JATM = 1, NATMI
-                PAPL(IPLS+JATM*NPLS,IN) = CPMUL%VALUAM(JATM)
-              END DO
-#endif
-            END IF
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
 C  ELECTRON ENERGY: SINGLE (ELECTRON) SPECIES ARRAY
-        EAEL=0.D0
-        IF (LEAEL) THEN
-          CPSIM => EAELS(ISTRAI)%PSIM
-          DO WHILE (ASSOCIATED(CPSIM))
-            IN=CPSIM%ICS
-            EAEL(IN)=CPSIM%VALUES
-            CPSIM => CPSIM%NXTSIM
-          END DO
-        END IF
 
 C  ION ENERGY: SPLIT FOR MULTIPLE IPLS SPECIES
-        EAPL=0.D0
-        IF (LEAPL) THEN
-          CPMUL => EAPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=         CPMUL%IART
-            IN=           CPMUL%ICM
-            EAPL(IPLS,IN)=CPMUL%VALUEM
-            CPMUL =>      CPMUL%NXTMUL
-          END DO
-        END IF
 
         IF (IFIRST.EQ.0) GOTO 7310
 
@@ -2854,49 +2749,10 @@ C  SHORT LOOP CORRECTION FOR ELECTRON IMPACT DISSOCIATION OF TEST IONS
 C
 
 cdr for particle source, from test ions
-        PIPL=0.D0
-        IF (LPIPL) THEN
-          CPMUL => PIPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            PIPL(IPLS,IN)=CPMUL%VALUEM
-            IF (NLSPCSCL_ION) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-              PIPL2(1:NPLS,0:NION) => PIPL(:,IN)
-              PIPL2(IPLS,1:NIONI)=CPMUL%VALUIM(1:NIONI)
-#else
-              DO JION = 1, NIONI
-                PIPL(IPLS+JION*NPLS,IN) = CPMUL%VALUIM(JION)
-              END DO
-#endif
-            END IF
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
 cdr for electron energy source, from test ions
-        EIEL=0.D0
-        IF (LEIEL) THEN
-          CPSIM => EIELS(ISTRAI)%PSIM
-          DO WHILE (ASSOCIATED(CPSIM))
-            IN=CPSIM%ICS
-            EIEL(IN)=CPSIM%VALUES
-            CPSIM => CPSIM%NXTSIM
-          END DO
-        END IF
 
 cdr for ion energy source, from test ions
-        EIPL=0.D0
-        IF (LEIPL) THEN
-          CPMUL => EIPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            EIPL(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          END DO
-        END IF
 
         IF (IFIRST.EQ.0) GOTO 7330
 
@@ -2943,47 +2799,8 @@ C
 C  SHORT LOOP CORRECTION FOR ELECTRON IMPACT COLLISIONS
 C             OF MOLECULES
 C
-        PMPL=0.D0
-        IF (LPMPL) THEN
-          CPMUL => PMPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            PMPL(IPLS,IN)=CPMUL%VALUEM
-            IF (NLSPCSCL_MOL) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-              PMPL2(1:NPLS,0:NMOL) => PMPL(:,IN)
-              PMPL2(IPLS,1:NMOLI)=CPMUL%VALUMM(1:NMOLI)
-#else
-              DO JMOL = 1, NMOLI
-                PMPL(IPLS+JMOL*NPLS,IN) = CPMUL%VALUMM(JMOL)
-              END DO
-#endif
-            END IF
-            CPMUL => CPMUL%NXTMUL
-          ENDDO
-        END IF
 
-        EMEL=0.D0
-        IF (LEMEL) THEN
-          CPSIM => EMELS(ISTRAI)%PSIM
-          DO WHILE (ASSOCIATED(CPSIM))
-            IN=CPSIM%ICS
-            EMEL(IN)=CPSIM%VALUES
-            CPSIM => CPSIM%NXTSIM
-          END DO
-        END IF
 
-        EMPL=0.D0
-        IF (LEMPL) THEN
-          CPMUL => EMPLS(ISTRAI)%PMUL
-          DO WHILE (ASSOCIATED(CPMUL))
-            IPLS=CPMUL%IART
-            IN=CPMUL%ICM
-            EMPL(IPLS,IN)=CPMUL%VALUEM
-            CPMUL => CPMUL%NXTMUL
-          END DO
-        END IF
 
         IF (IFIRST.EQ.0) GOTO 7350
 
@@ -3027,40 +2844,9 @@ C  SHORT LOOP CORRECTION FOR VOLUME RECOMBINATION PROCESSES (UNFINISHED)
 C
 cdr begin
 cdr  probably obsolete: no short cycle for vol. rec strata ever existed?
-        PPLODA=0.D0
-        CPMUL => PPPL_COPS(ISTRAI)%PMUL
-        DO WHILE (ASSOCIATED(CPMUL))
-          IPLS=CPMUL%IART
-          IN=CPMUL%ICM
-          PPLODA(IPLS,IN)=CPMUL%VALUEM
-          CPMUL => CPMUL%NXTMUL
-        ENDDO
 
-        MPLODA=0.D0
-        CPMUL => MPPL_COPS(ISTRAI)%PMUL
-        DO WHILE (ASSOCIATED(CPMUL))
-          IPLS=CPMUL%IART
-          IN=CPMUL%ICM
-          MPLODA(IPLS,IN)=CPMUL%VALUEM
-          CPMUL => CPMUL%NXTMUL
-        ENDDO
 
-        EPLODA=0.D0
-        CPMUL => EPPL_COPS(ISTRAI)%PMUL
-        DO WHILE (ASSOCIATED(CPMUL))
-          IPLS=CPMUL%IART
-          IN=CPMUL%ICM
-          EPLODA(IPLS,IN)=CPMUL%VALUEM
-          CPMUL => CPMUL%NXTMUL
-        END DO
 
-        EPEODA=0.D0
-        CPSIM => EPELS(ISTRAI)%PSIM
-        DO WHILE (ASSOCIATED(CPSIM))
-          IN=CPSIM%ICS
-          EPEODA(IN)=CPSIM%VALUES
-          CPSIM => CPSIM%NXTSIM
-        END DO
 cdr end
 C
 C
@@ -3071,12 +2857,16 @@ C
 C
 C  ADD CONTRIBUTIONS TO SOURCE RATES, FROM PRIMARY VOLUME RECOMBINATION SOURCE
 C
-        PPPL_COP = 0.D0
-        MPPL_COP = 0.D0
-        EPPL_COP = 0.D0
+        IF (copvIsSet) THEN
+          PPPL_COP = 0.D0
+          MPPL_COP = 0.D0
+          EPPL_COP = 0.D0
+          copvIsSet = .FALSE.
+        END IF
         EPEL_COP = 0.D0
 
         IF (NLVOL(ISTRAI).AND.NLPLS(ISTRAI)) THEN
+          copvIsSet = .TRUE.
 C
           RECTOT = 0._DP
 cdr  only one bulk ion species per volume source stratum supported
@@ -3294,166 +3084,15 @@ cdr  fill bulk particle source rate sni(...ifl) from all contributing
 cdr  test particle sources papl,pmpl,pipl,pppl (...,ipls)
 cdr  test particle may have scored on a finer mesh (lcoarse=.false)
 
+C  one task per B2.5 species: each writes only the arrays of its species
         DO IFL=1,NFLA
-
-          CHPS(IFL)=0.
-          SNIS(IFL)=0.
-          CHMOS(IFL)=0.
-          DO ICO=0,2
-            KKK=ICO*NFL+IFL
-            SMOS(KKK)=0.
-          END DO
-
-          DO JPLS=1,NPLSI
-            IF (IFLB(JPLS).NE.IFL) CYCLE
-            IPLSV=MPLSV(JPLS)
-c  jpls contributes to plasma code species ifl
-            DO IN=1,NCIP
-              SNICL=0._DP
-              IF (LPAPL)
-     .         SNICL=SNICL+PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              IF (LPMPL)
-     .         SNICL=SNICL+PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              IF (LPIPL)
-     .         SNICL=SNICL+PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              SNICL=SNICL+PPPL_COP(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              SNI(IN,IFL,ISTRAI)=SNI(IN,IFL,ISTRAI)+SNICL
-cdjm Jan2017
-              IF (LPAPL) SNI_PAPL(IN,IFL,ISTRAI)=
-     .                   SNI_PAPL(IN,IFL,ISTRAI)+
-     .                                PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              IF (LPMPL) SNI_PMPL(IN,IFL,ISTRAI)=
-     .                   SNI_PMPL(IN,IFL,ISTRAI)+
-     .                                PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              IF (LPIPL) SNI_PIPL(IN,IFL,ISTRAI)=
-     .                   SNI_PIPL(IN,IFL,ISTRAI)+
-     .                                PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-              SNI_PPPL(IN,IFL,ISTRAI)=SNI_PPPL(IN,IFL,ISTRAI)+
-     .                                PPPL_COP(JPLS,IN)*VOLTAL(IN)*
-     .                                FLX_EIR
-
-cdr:  totals, these now include pppl contribution (from pppl_cop)
-              SNIS(IFL)=SNIS(IFL)+ SNICL
-              CHPS(IFL)=CHPS(IFL)+CHPM(JPLS,IN)*VOLTAL(IN)
-            ENDDO  ! IN LOOP
-
-            IF (.NOT.LSHORT) THEN
-
-cdr:  try to find stat. variance for particle balance sources
-cdr   ntalm is a copv tally.
-              istat_cop = 0
-              do i = 1, nsigvi
-                if ((iih(i) == ntalm).and.(igh(i) == NPLSI+JPLS)) then
-                  istat_cop = i
-                  exit
-                end if
-              end do
-
-              if (istat_cop > 0) then
-                DO IN=1,NCIP
-                  SNIRES=0._DP
-                  IF (LPAPL)
-     .             SNIRES=SNIRES+PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-                  IF (LPMPL)
-     .             SNIRES=SNIRES+PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-                  IF (LPIPL)
-     .             SNIRES=SNIRES+PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
-                  RESSNI(ISTRAI,IFL)=RESSNI(ISTRAI,IFL)+
-     .                               ABS(SIGMA(ISTAT_COP,IN)*
-     .                               SNIRES/100.D0)
-                END DO
-              end if
-
-            END IF
-
-cdr   particle sources done.
-
-cdr   next: dwell on momentum sources. still inside IFL and JPLS loop
-cdr   JPLS contributes to plasma code species IFL
-
-            DO INC=1,NCIP
-              IT = INVNCLTAL(INC)
-              IF (IT == 0) CYCLE
-              SMOCL_VEC(0:2)=0._DP
-              DO ICO=0,2
-cdr  EIRENE species indexing, for vectorial tallies
-                KK=ICO*NPLS
-cdr  B2.5 species indexing
-                KKK=ICO*NFL+IFL
-
-                IF (LMAPL_VEC)
-     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
-     .            MAPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
-                IF (LMMPL_VEC)
-     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
-     .            MMPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
-                IF (LMIPL_VEC)
-     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
-     .            MIPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
-cdr  sampled tally MPPL does not exist.
-cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
-                SMOCL_VEC(ico)=SMOCL_VEC(ico)+
-     .           MPPL_COP(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
-cdr  now use B2.5 species indexing: 1:3*NFLA
-                SMO(INC,kkk,ISTRAI)=SMO(INC,kkk,ISTRAI)+
-     .           SMOCL_VEC(ico)
-cdr:  totals, these now include mppl contribution (from mppl_cop)
-                SMOS(kkk)=SMOS(kkk)+SMOCL_VEC(ico)
-              ENDDO        ! ICO loop over three vector components
-                           ! of momentum sources
-              CHMOS(IFL)=CHMOS(IFL)+CHMOM(JPLS,INC)*VOLTAL(INC)
-cdjm Jan2017
-cdr  careful: IFL is B2.5 species index, JPLS is EIRENE species index
-              IF (LMAPL_VEC) SMO_MAPL(INC,IFL,ISTRAI)=
-     .               SMO_MAPL(INC,IFL,ISTRAI)+MAPL_VEC(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*FLX_EIR
-              IF (LMMPL_VEC) SMO_MMPL(INC,IFL,ISTRAI)=
-     .               SMO_MMPL(INC,IFL,ISTRAI)+MMPL_VEC(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*FLX_EIR
-              IF (LMIPL_VEC) SMO_MIPL(INC,IFL,ISTRAI)=
-     .               SMO_MIPL(INC,IFL,ISTRAI)+MIPL_VEC(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*FLX_EIR
-cdr  sampled tally MPPL does not exist.
-cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
-              SMO_MPPL(INC,IFL,ISTRAI)=
-     .               SMO_MPPL(INC,IFL,ISTRAI)+MPPL_COP(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*FLX_EIR
-cdr:  totals, these now include MPPL contribution (from mppl_cop)
-            ENDDO  ! INC LOOP
-
-            IF (.NOT.LSHORT) THEN
-
-cdr:  try to find stat. variance for momentum balance sources
-cdr   ntalm is a copv tally.
-              istat_cop = 0
-              do i = 1, nsigvi
-                if ((iih(i) == ntalm).and.(igh(i) == 2*NPLSI+JPLS)) then
-                  istat_cop = i
-                  exit
-                end if
-              end do
-
-              if (istat_cop > 0) then
-                DO IN=1,NCIP
-                  IT = INVNCLTAL(IN)
-                  IF (IT == 0) CYCLE
-                  SMORES=0._DP
-                  IF (LMAPL_VEC) SMORES=SMORES+MAPL_VEC(JPLS,IN)*
-     .                  VOLTAL(INC)*1.D-5*FLX_EIR
-                  IF (LMMPL_VEC) SMORES=SMORES+MMPL_VEC(JPLS,IN)*
-     .                  VOLTAL(INC)*1.D-5*FLX_EIR
-                  IF (LMIPL_VEC) SMORES=SMORES+MIPL_VEC(JPLS,IN)*
-     .                  VOLTAL(INC)*1.D-5*FLX_EIR
-
-cdr  no need to add mppl_cop contribution here, because this is exact (MC noise free)
-                  RESSMO(ISTRAI,IFL)=RESSMO(ISTRAI,IFL)+
-     .                               ABS(SIGMA(ISTAT_COP,IN)*
-     .                               SMORES/100.D0*1.D5)
-                END DO
-              end if
-
-            END IF
-          END DO ! JPLS LOOP
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_PART_MOM(IFL,ISTRAI,FLX_EIR)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
         END DO ! IFL LOOP
 C
         DO JATM=1,NATM
@@ -3543,46 +3182,26 @@ C
         SEIS=0.
         CHEIS=0.
 
-        if (leapl) eapl0(1:ntrii) = sum(eapl(1:nplsi,1:ntrii),1)
-        if (lempl) empl0(1:ntrii) = sum(empl(1:nplsi,1:ntrii),1)
-        if (leipl) eipl0(1:ntrii) = sum(eipl(1:nplsi,1:ntrii),1)
-
+C  one task per B2.5 species: each writes only the arrays of its species
+        DO IFL=1,NFLA
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
+#endif
+          CALL EIRENE_IF3COP_ENERGY(IFL,ISTRAI)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+        END DO ! IFL LOOP
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
+        SEIS=SUM(seisSpecies(1:NFLA))
         DO IFL=1,NFLA
           DO JPLS=1,NPLSI
             IF (IFLB(JPLS).NE.IFL) CYCLE
             DO IN=1,NCIP
-              IF (LEAPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
-     .                  EAPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-              IF (LEMPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
-     .                  EMPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-              IF (LEIPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
-     .                  EIPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-cdr  account for vol.rec bulk ion energy loss
-              SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
-     .                  EPPL_COP(JPLS,IN)*VOLTAL(IN)*ELCHA
-cdjm Jan2017
-              IF (LEAPL) SEI_EAPL(IN,IFL,ISTRAI)=
-     .            SEI_EAPL(IN,IFL,ISTRAI)+
-     .            EAPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-              IF (LEMPL) SEI_EMPL(IN,IFL,ISTRAI)=
-     .            SEI_EMPL(IN,IFL,ISTRAI)+
-     .            EMPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-              IF (LEIPL) SEI_EIPL(IN,IFL,ISTRAI)=
-     .            SEI_EIPL(IN,IFL,ISTRAI)+
-     .            EIPL(JPLS,IN)*VOLTAL(IN)*ELCHA
-
-              SEI_EPPL(IN,IFL,ISTRAI)=SEI_EPPL(IN,IFL,ISTRAI)+
-     .            EPPL_COP(JPLS,IN)*VOLTAL(IN)*ELCHA
-
-cdr:  totals, these now include EPPL contribution (from eppl_cop)
               CHEIS=CHEIS+CHEIM(INC)*VOLTAL(INC)
-              IF (LEAPL) SEIS=SEIS+EAPL(JPLS,IN)*VOLTAL(IN)
-              IF (LEMPL) SEIS=SEIS+EMPL(JPLS,IN)*VOLTAL(IN)
-              IF (LEIPL) SEIS=SEIS+EIPL(JPLS,IN)*VOLTAL(IN)
-cdr  account for vol.rec bulk ion energy loss
-              SEIS=SEIS+EPPL_COP(JPLS,IN)*VOLTAL(IN)
             ENDDO ! IN LOOP
-
           ENDDO  ! JPLS LOOP
         ENDDO  ! IFL LOOP
 
@@ -3893,46 +3512,16 @@ cdjm Jan2017
             SEE_EIEL(IC,ISTRAI)=SEE_EIEL(IC,ISTRAI)*FLXI
             SEE_EPEL(IC,ISTRAI)=SEE_EPEL(IC,ISTRAI)*FLXI
           END DO
+C  one task per B2.5 species: each writes only the arrays of its species
           DO IFL=1,NFLA
-            DO IC=1,NCIP
-              SEI(IC,IFL,ISTRAI)=SEI(IC,IFL,ISTRAI)*FLXI
-cdjm Jan2017
-              SEI_EAPL(IC,IFL,ISTRAI)=SEI_EAPL(IC,IFL,ISTRAI)*FLXI
-              SEI_EMPL(IC,IFL,ISTRAI)=SEI_EMPL(IC,IFL,ISTRAI)*FLXI
-              SEI_EIPL(IC,IFL,ISTRAI)=SEI_EIPL(IC,IFL,ISTRAI)*FLXI
-              SEI_EPPL(IC,IFL,ISTRAI)=SEI_EPPL(IC,IFL,ISTRAI)*FLXI
-            END DO  ! IC
-          END DO  ! IFL
-          DO IFL=1,NFLA
-            DO IC=1,NCIP
-              SNI(IC,IFL,ISTRAI)=SNI(IC,IFL,ISTRAI)*FLXI
-cdjm Jan2017
-              SNI_PAPL(IC,IFL,ISTRAI)=
-     .               SNI_PAPL(IC,IFL,ISTRAI)*FLXI
-              SNI_PMPL(IC,IFL,ISTRAI)=
-     .               SNI_PMPL(IC,IFL,ISTRAI)*FLXI
-              SNI_PIPL(IC,IFL,ISTRAI)=
-     .               SNI_PIPL(IC,IFL,ISTRAI)*FLXI
-              SNI_PPPL(IC,IFL,ISTRAI)=
-     .               SNI_PPPL(IC,IFL,ISTRAI)*FLXI
-
-              KKK=IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
-              KKK=NFL+IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
-              KKK=2*NFL+IFL
-              SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
-cdjm Jan2017
-              SMO_MAPL(IC,IFL,ISTRAI)=
-     .               SMO_MAPL(IC,IFL,ISTRAI)*FLXI
-              SMO_MMPL(IC,IFL,ISTRAI)=
-     .               SMO_MMPL(IC,IFL,ISTRAI)*FLXI
-              SMO_MIPL(IC,IFL,ISTRAI)=
-     .               SMO_MIPL(IC,IFL,ISTRAI)*FLXI
-              SMO_MPPL(IC,IFL,ISTRAI)=
-     .               SMO_MPPL(IC,IFL,ISTRAI)*FLXI
-            END DO  ! IC
-          END DO  ! IFL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(IFL,ISTRAI)
+#endif
+            CALL EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FLXI)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+          END DO ! IFL LOOP
           DO JATM=1,NATM
             DO IC=1,NCIP
               SNA_PAAT(IC,JATM,ISTRAI)=
@@ -3963,6 +3552,9 @@ cdjm Jan2017
      .             SNA_PIIO(IC,JION,ISTRAI)*FLXI
             END DO
           END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
 C
         ENDIF
 csw 26jan2011 extra B25, correct particle sources for recycling strata if necessary
@@ -3992,6 +3584,391 @@ C
 C
       END ASSOCIATE
       END SUBROUTINE EIRENE_IF3COP
+
+
+      SUBROUTINE EIRENE_IF3COP_CLEAR(IFL,ISTRAI)
+C  source arrays of B2.5 species IFL from stratum ISTRAI = 0
+C  IFL=0: source arrays without index of B2.5 species
+C  (called by EIRENE_IF3COP, one OpenMP task per species)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: IFL, ISTRAI
+      INTEGER :: KK
+C
+      IF (IFL == 0) THEN
+        SEE(:,ISTRAI)=0.
+        SNE_PAEL(:,ISTRAI)=0. !djm Jan2017
+        SNE_PMEL(:,ISTRAI)=0.
+        SNE_PIEL(:,ISTRAI)=0.
+        SEE_EAEL(:,ISTRAI)=0. !djm Jan2017
+        SEE_EMEL(:,ISTRAI)=0.
+        SEE_EIEL(:,ISTRAI)=0.
+        SEE_EPEL(:,ISTRAI)=0.
+        SNA_PAAT(:,:,ISTRAI)=0.
+        SNA_PMAT(:,:,ISTRAI)=0.
+        SNA_PIAT(:,:,ISTRAI)=0.
+        SNA_PAML(:,:,ISTRAI)=0.
+        SNA_PMML(:,:,ISTRAI)=0.
+        SNA_PIML(:,:,ISTRAI)=0.
+        SNA_PAIO(:,:,ISTRAI)=0.
+        SNA_PMIO(:,:,ISTRAI)=0.
+        SNA_PIIO(:,:,ISTRAI)=0.
+      ELSE
+        SEI(:,IFL,ISTRAI)=0.
+        SEI_EAPL(:,IFL,ISTRAI)=0.
+        SEI_EMPL(:,IFL,ISTRAI)=0.
+        SEI_EIPL(:,IFL,ISTRAI)=0.
+        SEI_EPPL(:,IFL,ISTRAI)=0.
+        SNI(:,IFL,ISTRAI)=0.
+        SNI_PAPL(:,IFL,ISTRAI)=0.
+        SNI_PMPL(:,IFL,ISTRAI)=0.
+        SNI_PIPL(:,IFL,ISTRAI)=0.
+        SNI_PPPL(:,IFL,ISTRAI)=0.
+        SMO_MAPL(:,IFL,ISTRAI)=0.
+        SMO_MMPL(:,IFL,ISTRAI)=0.
+        SMO_MIPL(:,IFL,ISTRAI)=0.
+        SMO_MPPL(:,IFL,ISTRAI)=0.
+        DO KK=0,2*NFL,NFL
+          SMO(:,KK+IFL,ISTRAI)=0.
+        END DO
+      END IF
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_CLEAR
+
+
+      SUBROUTINE EIRENE_IF3COP_RESTORE(ITAL,ISTRAI)
+C  short cycle: tallies of the last full run of stratum ISTRAI
+C  (called by EIRENE_IF3COP, one OpenMP task per ITAL)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: ITAL, ISTRAI
+      INTEGER :: partType
+C
+      SELECT CASE (ITAL)
+      CASE (1)
+        partType = MERGE(1,0,NLSPCSCL_ATM)
+        CALL EIRENE_RESTORE_MULARR(PAPL,LPAPL,PAPLS(ISTRAI),
+     .                             partType,NATMI,NPLS)
+      CASE (2)
+        partType = MERGE(2,0,NLSPCSCL_MOL)
+        CALL EIRENE_RESTORE_MULARR(PMPL,LPMPL,PMPLS(ISTRAI),
+     .                             partType,NMOLI,NPLS)
+      CASE (3)
+        partType = MERGE(3,0,NLSPCSCL_ION)
+        CALL EIRENE_RESTORE_MULARR(PIPL,LPIPL,PIPLS(ISTRAI),
+     .                             partType,NIONI,NPLS)
+      CASE (4)
+        CALL EIRENE_RESTORE_MULARR(MAPL_VEC,LMAPL_VEC,MAPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (5)
+        CALL EIRENE_RESTORE_MULARR(MMPL_VEC,LMMPL_VEC,MMPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (6)
+        CALL EIRENE_RESTORE_MULARR(MIPL_VEC,LMIPL_VEC,MIPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (7)
+        CALL EIRENE_RESTORE_MULARR(MPHPL_VEC,LMPHPL_VEC,MPHPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (8)
+        CALL EIRENE_RESTORE_MULARR(EAPL,LEAPL,EAPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (9)
+        CALL EIRENE_RESTORE_MULARR(EMPL,LEMPL,EMPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (10)
+        CALL EIRENE_RESTORE_MULARR(EIPL,LEIPL,EIPLS(ISTRAI),
+     .                             0,0,0)
+      CASE (11)
+        CALL EIRENE_RESTORE_MULARR(COPV,LCOPV,COPVS(ISTRAI),
+     .                             0,0,0)
+      CASE (12)
+        CALL EIRENE_RESTORE_MULARR(PPLODA,.TRUE.,PPPL_COPS(ISTRAI),
+     .                             0,0,0)
+      CASE (13)
+        CALL EIRENE_RESTORE_MULARR(MPLODA,.TRUE.,MPPL_COPS(ISTRAI),
+     .                             0,0,0)
+      CASE (14)
+        CALL EIRENE_RESTORE_MULARR(EPLODA,.TRUE.,EPPL_COPS(ISTRAI),
+     .                             0,0,0)
+      CASE (15)
+        CALL EIRENE_RESTORE_SIMARR(EAEL,LEAEL,EAELS(ISTRAI))
+        CALL EIRENE_RESTORE_SIMARR(EMEL,LEMEL,EMELS(ISTRAI))
+        CALL EIRENE_RESTORE_SIMARR(EIEL,LEIEL,EIELS(ISTRAI))
+        CALL EIRENE_RESTORE_SIMARR(EPEODA,.TRUE.,EPELS(ISTRAI))
+      END SELECT
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_RESTORE
+C
+C
+      SUBROUTINE EIRENE_IF3COP_PART_MOM(IFL,ISTRAI,FLX_EIR)
+C  particle and momentum sources of B2.5 species IFL from stratum ISTRAI
+C  (called by EIRENE_IF3COP, one OpenMP task per species)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: IFL, ISTRAI
+      REAL(DP), INTENT(IN) :: FLX_EIR
+      REAL(DP) :: SNICL, SMOCL_VEC(0:2), SNIRES, SMORES
+      INTEGER :: I, IN, INC, IT, JPLS, ISTAT_COP, KK, KKK, ICO
+C
+
+          CHPS(IFL)=0.
+          SNIS(IFL)=0.
+          CHMOS(IFL)=0.
+          DO ICO=0,2
+            KKK=ICO*NFL+IFL
+            SMOS(KKK)=0.
+          END DO
+
+          DO JPLS=1,NPLSI
+            IF (IFLB(JPLS).NE.IFL) CYCLE
+c  jpls contributes to plasma code species ifl
+            DO IN=1,NCIP
+              SNICL=0._DP
+              IF (LPAPL)
+     .         SNICL=SNICL+PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              IF (LPMPL)
+     .         SNICL=SNICL+PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              IF (LPIPL)
+     .         SNICL=SNICL+PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              SNICL=SNICL+PPPL_COP(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              SNI(IN,IFL,ISTRAI)=SNI(IN,IFL,ISTRAI)+SNICL
+cdjm Jan2017
+              IF (LPAPL) SNI_PAPL(IN,IFL,ISTRAI)=
+     .                   SNI_PAPL(IN,IFL,ISTRAI)+
+     .                                PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              IF (LPMPL) SNI_PMPL(IN,IFL,ISTRAI)=
+     .                   SNI_PMPL(IN,IFL,ISTRAI)+
+     .                                PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              IF (LPIPL) SNI_PIPL(IN,IFL,ISTRAI)=
+     .                   SNI_PIPL(IN,IFL,ISTRAI)+
+     .                                PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+              SNI_PPPL(IN,IFL,ISTRAI)=SNI_PPPL(IN,IFL,ISTRAI)+
+     .                                PPPL_COP(JPLS,IN)*VOLTAL(IN)*
+     .                                FLX_EIR
+
+cdr:  totals, these now include pppl contribution (from pppl_cop)
+              SNIS(IFL)=SNIS(IFL)+ SNICL
+              CHPS(IFL)=CHPS(IFL)+CHPM(JPLS,IN)*VOLTAL(IN)
+            ENDDO  ! IN LOOP
+
+            IF (.NOT.LSHORT) THEN
+
+cdr:  try to find stat. variance for particle balance sources
+cdr   ntalm is a copv tally.
+              istat_cop = 0
+              do i = 1, nsigvi
+                if ((iih(i) == ntalm).and.(igh(i) == NPLSI+JPLS)) then
+                  istat_cop = i
+                  exit
+                end if
+              end do
+
+              if (istat_cop > 0) then
+                DO IN=1,NCIP
+                  SNIRES=0._DP
+                  IF (LPAPL)
+     .             SNIRES=SNIRES+PAPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+                  IF (LPMPL)
+     .             SNIRES=SNIRES+PMPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+                  IF (LPIPL)
+     .             SNIRES=SNIRES+PIPL(JPLS,IN)*VOLTAL(IN)*FLX_EIR
+                  RESSNI(ISTRAI,IFL)=RESSNI(ISTRAI,IFL)+
+     .                               ABS(SIGMA(ISTAT_COP,IN)*
+     .                               SNIRES/100.D0)
+                END DO
+              end if
+
+            END IF
+
+cdr   particle sources done.
+
+cdr   next: dwell on momentum sources. still inside IFL and JPLS loop
+cdr   JPLS contributes to plasma code species IFL
+
+            DO INC=1,NCIP
+              IT = INVNCLTAL(INC)
+              IF (IT == 0) CYCLE
+              SMOCL_VEC(0:2)=0._DP
+              DO ICO=0,2
+cdr  EIRENE species indexing, for vectorial tallies
+                KK=ICO*NPLS
+cdr  B2.5 species indexing
+                KKK=ICO*NFL+IFL
+
+                IF (LMAPL_VEC)
+     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .            MAPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+                IF (LMMPL_VEC)
+     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .            MMPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+                IF (LMIPL_VEC)
+     .           SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .            MIPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  sampled tally MPPL does not exist.
+cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
+                SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .           MPPL_COP(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  now use B2.5 species indexing: 1:3*NFLA
+                SMO(INC,kkk,ISTRAI)=SMO(INC,kkk,ISTRAI)+
+     .           SMOCL_VEC(ico)
+cdr:  totals, these now include mppl contribution (from mppl_cop)
+                SMOS(kkk)=SMOS(kkk)+SMOCL_VEC(ico)
+              ENDDO        ! ICO loop over three vector components
+                           ! of momentum sources
+              CHMOS(IFL)=CHMOS(IFL)+CHMOM(JPLS,INC)*VOLTAL(INC)
+cdjm Jan2017
+cdr  careful: IFL is B2.5 species index, JPLS is EIRENE species index
+              IF (LMAPL_VEC) SMO_MAPL(INC,IFL,ISTRAI)=
+     .               SMO_MAPL(INC,IFL,ISTRAI)+MAPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+              IF (LMMPL_VEC) SMO_MMPL(INC,IFL,ISTRAI)=
+     .               SMO_MMPL(INC,IFL,ISTRAI)+MMPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+              IF (LMIPL_VEC) SMO_MIPL(INC,IFL,ISTRAI)=
+     .               SMO_MIPL(INC,IFL,ISTRAI)+MIPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  sampled tally MPPL does not exist.
+cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
+              SMO_MPPL(INC,IFL,ISTRAI)=
+     .               SMO_MPPL(INC,IFL,ISTRAI)+MPPL_COP(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+cdr:  totals, these now include MPPL contribution (from mppl_cop)
+            ENDDO  ! INC LOOP
+
+            IF (.NOT.LSHORT) THEN
+
+cdr:  try to find stat. variance for momentum balance sources
+cdr   ntalm is a copv tally.
+              istat_cop = 0
+              do i = 1, nsigvi
+                if ((iih(i) == ntalm).and.(igh(i) == 2*NPLSI+JPLS)) then
+                  istat_cop = i
+                  exit
+                end if
+              end do
+
+              if (istat_cop > 0) then
+                DO IN=1,NCIP
+                  IT = INVNCLTAL(IN)
+                  IF (IT == 0) CYCLE
+                  SMORES=0._DP
+                  IF (LMAPL_VEC) SMORES=SMORES+MAPL_VEC(JPLS,IN)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
+                  IF (LMMPL_VEC) SMORES=SMORES+MMPL_VEC(JPLS,IN)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
+                  IF (LMIPL_VEC) SMORES=SMORES+MIPL_VEC(JPLS,IN)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
+
+cdr  no need to add mppl_cop contribution here, because this is exact (MC noise free)
+                  RESSMO(ISTRAI,IFL)=RESSMO(ISTRAI,IFL)+
+     .                               ABS(SIGMA(ISTAT_COP,IN)*
+     .                               SMORES/100.D0*1.D5)
+                END DO
+              end if
+
+            END IF
+          END DO ! JPLS LOOP
+
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_PART_MOM
+C
+C
+      SUBROUTINE EIRENE_IF3COP_ENERGY(IFL,ISTRAI)
+C  ion energy sources of B2.5 species IFL from stratum ISTRAI
+C  (called by EIRENE_IF3COP, one OpenMP task per species)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: IFL, ISTRAI
+      INTEGER :: IN, JPLS
+C
+          seisSpecies(IFL)=0.
+          DO JPLS=1,NPLSI
+            IF (IFLB(JPLS).NE.IFL) CYCLE
+            DO IN=1,NCIP
+              IF (LEAPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
+     .                  EAPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+              IF (LEMPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
+     .                  EMPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+              IF (LEIPL) SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
+     .                  EIPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+cdr  account for vol.rec bulk ion energy loss
+              SEI(IN,IFL,ISTRAI)=SEI(IN,IFL,ISTRAI)+
+     .                  EPPL_COP(JPLS,IN)*VOLTAL(IN)*ELCHA
+cdjm Jan2017
+              IF (LEAPL) SEI_EAPL(IN,IFL,ISTRAI)=
+     .            SEI_EAPL(IN,IFL,ISTRAI)+
+     .            EAPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+              IF (LEMPL) SEI_EMPL(IN,IFL,ISTRAI)=
+     .            SEI_EMPL(IN,IFL,ISTRAI)+
+     .            EMPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+              IF (LEIPL) SEI_EIPL(IN,IFL,ISTRAI)=
+     .            SEI_EIPL(IN,IFL,ISTRAI)+
+     .            EIPL(JPLS,IN)*VOLTAL(IN)*ELCHA
+
+              SEI_EPPL(IN,IFL,ISTRAI)=SEI_EPPL(IN,IFL,ISTRAI)+
+     .            EPPL_COP(JPLS,IN)*VOLTAL(IN)*ELCHA
+
+cdr:  totals, these now include EPPL contribution (from eppl_cop)
+              IF (LEAPL) seisSpecies(IFL)=seisSpecies(IFL)+
+     .            EAPL(JPLS,IN)*VOLTAL(IN)
+              IF (LEMPL) seisSpecies(IFL)=seisSpecies(IFL)+
+     .            EMPL(JPLS,IN)*VOLTAL(IN)
+              IF (LEIPL) seisSpecies(IFL)=seisSpecies(IFL)+
+     .            EIPL(JPLS,IN)*VOLTAL(IN)
+cdr  account for vol.rec bulk ion energy loss
+              seisSpecies(IFL)=seisSpecies(IFL)+
+     .            EPPL_COP(JPLS,IN)*VOLTAL(IN)
+            ENDDO ! IN LOOP
+
+          ENDDO  ! JPLS LOOP
+
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_ENERGY
+
+
+      SUBROUTINE EIRENE_IF3COP_RESCALE(IFL,ISTRAI,FLXI)
+C  sources of B2.5 species IFL from stratum ISTRAI, times FLXI
+C  (called by EIRENE_IF3COP, one OpenMP task per species)
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: IFL, ISTRAI
+      REAL(DP), INTENT(IN) :: FLXI
+      INTEGER :: IC, KKK
+C
+        DO IC=1,NCIP
+          SEI(IC,IFL,ISTRAI)=SEI(IC,IFL,ISTRAI)*FLXI
+cdjm Jan2017
+          SEI_EAPL(IC,IFL,ISTRAI)=SEI_EAPL(IC,IFL,ISTRAI)*FLXI
+          SEI_EMPL(IC,IFL,ISTRAI)=SEI_EMPL(IC,IFL,ISTRAI)*FLXI
+          SEI_EIPL(IC,IFL,ISTRAI)=SEI_EIPL(IC,IFL,ISTRAI)*FLXI
+          SEI_EPPL(IC,IFL,ISTRAI)=SEI_EPPL(IC,IFL,ISTRAI)*FLXI
+        END DO  ! IC
+        DO IC=1,NCIP
+          SNI(IC,IFL,ISTRAI)=SNI(IC,IFL,ISTRAI)*FLXI
+cdjm Jan2017
+          SNI_PAPL(IC,IFL,ISTRAI)=
+     .           SNI_PAPL(IC,IFL,ISTRAI)*FLXI
+          SNI_PMPL(IC,IFL,ISTRAI)=
+     .           SNI_PMPL(IC,IFL,ISTRAI)*FLXI
+          SNI_PIPL(IC,IFL,ISTRAI)=
+     .           SNI_PIPL(IC,IFL,ISTRAI)*FLXI
+          SNI_PPPL(IC,IFL,ISTRAI)=
+     .           SNI_PPPL(IC,IFL,ISTRAI)*FLXI
+
+          KKK=IFL
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+          KKK=NFL+IFL
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+          KKK=2*NFL+IFL
+          SMO(IC,KKK,ISTRAI)=SMO(IC,KKK,ISTRAI)*FLXI
+cdjm Jan2017
+          SMO_MAPL(IC,IFL,ISTRAI)=
+     .           SMO_MAPL(IC,IFL,ISTRAI)*FLXI
+          SMO_MMPL(IC,IFL,ISTRAI)=
+     .           SMO_MMPL(IC,IFL,ISTRAI)*FLXI
+          SMO_MIPL(IC,IFL,ISTRAI)=
+     .           SMO_MIPL(IC,IFL,ISTRAI)*FLXI
+          SMO_MPPL(IC,IFL,ISTRAI)=
+     .           SMO_MPPL(IC,IFL,ISTRAI)*FLXI
+        END DO  ! IC
+
+      RETURN
+      END SUBROUTINE EIRENE_IF3COP_RESCALE
 C
       SUBROUTINE EIRENE_IF4COP
       USE EIRMOD_REFUSR, ONLY : EIRENE_WRITE_CONBE
@@ -5601,6 +5578,7 @@ c
         DEALLOCATE (RESSEI)
 
         DEALLOCATE (FLXEIR)
+        DEALLOCATE (seisSpecies)
       END IF
 
       IF (ALLOCATED(CHPM)) THEN
@@ -5620,11 +5598,6 @@ c
         DEALLOCATE (EPEODA)
       END IF
 
-      IF (ALLOCATED(EAPL0)) THEN
-        DEALLOCATE (EAPL0)
-        DEALLOCATE (EMPL0)
-        DEALLOCATE (EIPL0)
-      END IF
 
       IF (ALLOCATED(PUX)) THEN
         DEALLOCATE (PUX)

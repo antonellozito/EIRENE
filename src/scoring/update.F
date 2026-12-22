@@ -193,6 +193,14 @@ C  thread-private variables through the pointer table (EIRMOD_TPTAB)
      .  PXEL => tpTab%PXEL,
      .  ESIGEL => tpTab%ESIGEL)
 
+C  MARK THE CELLS OF THIS TRACK (PRIVATE TALLIES OF OPENMP THREADS)
+      IF (ASSOCIATED(threadScoredV)) THEN
+        DO I=1,NCOU
+          IRDO=NRCELL+NUPC(I)*NR1P2+NBLCKA
+          threadScoredV(NCLTAL(IRDO)) = .TRUE.
+        END DO
+      END IF
+
 C  TAKE CARE OF SCORING OF PHOTONS
 
       IF (ITYP.EQ.0) THEN

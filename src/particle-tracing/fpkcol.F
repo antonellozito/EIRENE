@@ -80,6 +80,11 @@ C  SAVE INCIDENT SPECIES: IOLD
       E0OLD=E0
       NCELLT=NCLTAL(NCELL)
       DUR=ZT/VEL   ! TIMESTEP UNTIL THIS FP COLLISION, [S]
+C  mark this cell (private tallies of OpenMP threads)
+      IF (ASSOCIATED(threadScoredV)) THEN
+        threadScoredV(NCELLT) = .TRUE.
+        threadScoredV(NCELL) = .TRUE.
+      END IF
 
 C
       IF (LCART) GOTO 991

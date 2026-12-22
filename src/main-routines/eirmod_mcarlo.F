@@ -1634,7 +1634,7 @@ C
 C  VOLUME TALLIES (cell by cell: contiguous; tasks, which the other
 C  threads may run)
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) GRAINSIZE(512)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IDV)
 #endif
               DO j=1,nrtal
                 DO idv=1,nidv
@@ -1645,7 +1645,15 @@ C  threads may run)
 !$OMP END TASKLOOP
 #endif
 C  SURFACE TALLIES
-              SMESTS = SMESTS + ESTIMS
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+#endif
+              DO J=1,NLMPGS
+                SMESTS(:,J) = SMESTS(:,J) + ESTIMS(:,J)
+              END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 C  SPECTRA
               DO ISPC=1,NADSPC
                 SMESTL(ISPC)%SPC = SMESTL(ISPC)%SPC +
@@ -1815,7 +1823,15 @@ C  PUT SUM OVER STRATA BACK ONTO CESTIM, CSDVI, ESTIML...
 C
       IF (NSMSTRA == 1) THEN
 C  VOLUME-AVERAGED TALLIES
-        ESTIMV(1:NIDV,1:NRTAL) = SMESTV(1:NIDV,1:NRTAL)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+#endif
+        DO J=1,NRTAL
+          ESTIMV(1:NIDV,J) = SMESTV(1:NIDV,J)
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL DO
+#endif
 C  SURFACE-AVERAGED TALLIES
         ESTIMS = SMESTS
 C  SPECTRA TALLIES
