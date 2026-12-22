@@ -79,8 +79,9 @@ shared among the threads of one parallel region.
     thread has scored are summed, and cleared before the next stratum: a
     routine that scores a tally during the particle tracking must mark its
     cell (threadScoredV) or surface (EIRENE\_MARK\_SURFACE, both in
-    eirmod\_cestim). The tallies of the user routines (ADDV to ALGV, ADDS,
-    ALGS) need no mark. The same marks give the lists of the cells and
+    eirmod\_cestim). The tallies of the user routines (ADDV, COLV,
+    SNAPV, ADDS, ALGS) need no mark; the tallies COPV and BGKV need it.
+    The same marks give the lists of the cells and
     surfaces in which the stratum has scored (scoredCells, scoredSurfs,
     set by EIRENE\_SET\_SCORED\_CELLS); the work after the particle loop
     only goes through them (through all cells for meshes with more than one
