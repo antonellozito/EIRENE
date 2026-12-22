@@ -17,6 +17,10 @@ C
       USE EIRMOD_CLOGAU
       use eirmod_comprt, only : iunout
       use eirmod_ctrcei, only : trcscl
+      USE EIRMOD_OPENMP, ONLY: EIRENE_ROW_SUMS_START, EIRENE_SUM_ROWS,
+     .                         EIRENE_AVERAGE_CELL,
+     .                         EIRENE_ROW_SUMS_END, EIRENE_INTTAL_ROW,
+     .                         EIRENE_INTVOL_ROW, rowBlock
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: ISTRA
@@ -25,16 +29,8 @@ C
      .           JATM, JMOL, JION, JPHOT,
      .           KK, ICO
       INTEGER :: IAD, EIRENE_INDIRECT_ADDRESS
-C  integral (rowInt) of every row of ESTIMV, the part of it from the
-C  standard mesh (rowIntMesh), and the rows asked for below (rowDone)
-      REAL(DP), ALLOCATABLE :: rowInt(:), rowIntMesh(:)
-      LOGICAL, ALLOCATABLE :: rowDone(:)
-      LOGICAL :: useRowInt
-      REAL(DP) :: volMesh
-      INTEGER, PARAMETER :: NBLOCK = 32
-      INTEGER :: I, J, K
-      EXTERNAL :: EIRENE_INTTAL, EIRENE_INTVOL,
-     .            EIRENE_INDIRECT_ADDRESS
+      INTEGER :: I, K
+      EXTERNAL :: EIRENE_INDIRECT_ADDRESS
 C
 C
 C   INTEGRATE VOLUME-AVERAGED PROFILES   450 --- 459
@@ -45,19 +41,15 @@ C  Integrals of all rows, in one go through the memory and only over the
 C  cells in which the stratum has scored (scoredCells, a mesh with one
 C  index); EIRENE_INTTAL_ROW takes them from there. The cell values are
 C  averaged as in EIRENE_INTTAL at the end (EIRENE_AVERAGE_CELL).
-      useRowInt = scoredCellsKnown
-      IF (useRowInt) THEN
-        ALLOCATE (rowInt(NVOLTL), rowIntMesh(NVOLTL), rowDone(NVOLTL))
-        rowDone = .FALSE.
-        volMesh = 1.D-60
-        DO J=1,NR1TAL-1
-          volMesh = volMesh+VOLTAL(J)
-        END DO
+C  The tasks call module procedures and use no local arrays of this
+C  routine: with internal procedures ifort makes tasks that crash.
+      IF (scoredCellsKnown) THEN
+        CALL EIRENE_ROW_SUMS_START
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
 #endif
-        DO I=1,NVOLTL,NBLOCK
-          CALL EIRENE_SUM_ROWS(I,MIN(I+NBLOCK-1,NVOLTL))
+        DO I=1,NVOLTL,rowBlock
+          CALL EIRENE_SUM_ROWS(I)
         END DO
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP END TASKLOOP
@@ -944,108 +936,18 @@ C  wait for the tasks above
 !$OMP TASKWAIT
 #endif
 
-      IF (useRowInt) THEN
+      IF (scoredCellsKnown) THEN
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
 #endif
         DO K=1,numScoredCells
-          CALL EIRENE_AVERAGE_CELL(scoredCells(K))
+          CALL EIRENE_AVERAGE_CELL(K)
         END DO
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP END TASKLOOP
 #endif
-        DEALLOCATE (rowInt, rowIntMesh, rowDone)
+        CALL EIRENE_ROW_SUMS_END
       END IF
 
       RETURN
-
-      CONTAINS
-
-
-      SUBROUTINE EIRENE_SUM_ROWS(I1,I2)
-C  integrals of the rows I1 to I2, cells in ascending order
-      INTEGER, INTENT(IN) :: I1, I2
-      REAL(DP) :: S(NBLOCK)
-      INTEGER :: I, J, K, N
-      N = I2-I1+1
-      S(1:N) = 0._DP
-      DO K=1,numScoredCells
-        J = scoredCells(K)
-        IF (J >= NR1TAL) EXIT
-        DO I=1,N
-          S(I) = S(I)+VOLTAL(J)*ESTIMV(I1-1+I,J)
-        END DO
-      END DO
-      rowIntMesh(I1:I2) = S(1:N)
-C  cell NR1TAL is not part of the mesh; additional cells
-      DO K=K,numScoredCells
-        J = scoredCells(K)
-        IF (J == NR1TAL) CYCLE
-        DO I=1,N
-          S(I) = S(I)+VOLTAL(J)*ESTIMV(I1-1+I,J)
-        END DO
-      END DO
-      rowInt(I1:I2) = S(1:N)
-      RETURN
-      END SUBROUTINE EIRENE_SUM_ROWS
-
-
-      SUBROUTINE EIRENE_AVERAGE_CELL(J)
-C  what EIRENE_INTTAL does to the cells of a mesh with one index, for
-C  all rows asked for: poloidal and toroidal average of cell J, average
-C  over the mesh in cell NR1TAL
-      INTEGER, INTENT(IN) :: J
-      REAL(DP) :: VOLJ
-      INTEGER :: I
-      IF (J > NR1TAL) RETURN
-      IF (J == NR1TAL) THEN
-        DO I=1,NVOLTL
-          IF (rowDone(I)) ESTIMV(I,J) = rowIntMesh(I)/volMesh
-        END DO
-        RETURN
-      END IF
-      VOLJ = 1.D-60+VOLTAL(J)
-      DO I=1,NVOLTL
-        IF (.NOT.rowDone(I)) CYCLE
-        IF (ESTIMV(I,J) == 0._DP) THEN
-          ESTIMV(I,J) = 0._DP
-          CYCLE
-        END IF
-        ESTIMV(I,J) = VOLTAL(J)*ESTIMV(I,J)/VOLJ
-        ESTIMV(I,J) = VOLTAL(J)*ESTIMV(I,J)/VOLJ
-      END DO
-      RETURN
-      END SUBROUTINE EIRENE_AVERAGE_CELL
-
-
-      SUBROUTINE EIRENE_INTTAL_ROW(IROW,YINT)
-C  EIRENE_INTTAL for row IROW of ESTIMV
-      INTEGER, INTENT(IN) :: IROW
-      REAL(DP), INTENT(OUT) :: YINT
-      REAL(DP) :: DUMMY(NRTAL)
-      IF (useRowInt) THEN
-        YINT = rowInt(IROW)
-        rowDone(IROW) = .TRUE.
-      ELSE
-        DUMMY(1:NSBOX_TAL) = ESTIMV(IROW,1:NSBOX_TAL)
-        CALL EIRENE_INTTAL (DUMMY,VOLTAL,1,1,NSBOX_TAL,YINT,
-     .                      NR1TAL,NP2TAL,NT3TAL,NBMLT)
-        ESTIMV(IROW,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
-      END IF
-      RETURN
-      END SUBROUTINE EIRENE_INTTAL_ROW
-
-
-      SUBROUTINE EIRENE_INTVOL_ROW(IROW,YINT)
-C  EIRENE_INTVOL for row IROW of ESTIMV
-      INTEGER, INTENT(IN) :: IROW
-      REAL(DP), INTENT(OUT) :: YINT
-      REAL(DP) :: DUMMY(NRTAL)
-      DUMMY(1:NSBOX_TAL) = ESTIMV(IROW,1:NSBOX_TAL)
-      CALL EIRENE_INTVOL (DUMMY,1,1,NSBOX_TAL,YINT,
-     .                    NR1TAL,NP2TAL,NT3TAL,NBMLT)
-      ESTIMV(IROW,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
-      RETURN
-      END SUBROUTINE EIRENE_INTVOL_ROW
-
       END SUBROUTINE EIRENE_INTEGRATE_TALLIES
