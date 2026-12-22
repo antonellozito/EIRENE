@@ -14,6 +14,22 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - azito - c7bb3cb4a6d13f8d8934ae354144490ff4d0deda
+
+### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
+
+** Changes **
+
+- INTEGRATE_TALLIES: OpenMP runs with ifort crashed after the first stratum (ifort makes invalid code for tasks that
+  call internal procedures with local arrays of the routine). The internal procedures are now procedures of
+  eirmod_openmp
+- EIRENE_SET_SCORED_CELLS: no array sections as arguments in the tasks (ifort shares them among the threads: wrong
+  lists of scored cells if several MPI processes with threads work on one stratum)
+
+** Tests **
+
+- Compiled with gfortran, serial and OpenMP; no change of the results intended
+
 ## A. Zito - azito - 1ffb3130cf315d22f670bc626bab541a9b5a590c
 
 ### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5

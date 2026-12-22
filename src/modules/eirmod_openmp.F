@@ -13,6 +13,7 @@
       USE EIRMOD_COMPRT
       USE EIRMOD_CSDVI
       USE EIRMOD_CGRID
+      USE EIRMOD_CGEOM, ONLY: VOLTAL
       USE EIRMOD_CUPD
       USE EIRMOD_PARMMOD
       USE EIRMOD_PRECISION
@@ -40,6 +41,9 @@
      .          EIRENE_REDUCE_TALLIES_OPENMP,
      .          EIRENE_CLEAR_TALLIES_OPENMP, EIRENE_SET_SCORED_CELLS,
      .          EIRENE_SCALE_ESTIMS_OPENMP,
+     .          EIRENE_ROW_SUMS_START, EIRENE_SUM_ROWS,
+     .          EIRENE_AVERAGE_CELL, EIRENE_ROW_SUMS_END,
+     .          EIRENE_INTTAL_ROW, EIRENE_INTVOL_ROW,
      .          EIRENE_OMP_TIMER_START, EIRENE_OMP_TIMER_COUNT,
      .          EIRENE_OMP_TIMER_STOP, EIRENE_OMP_TIMER_REPORT,
      .          EIRENE_OMP_TIMER_LAP,
@@ -68,6 +72,16 @@ C  each other.
 !$OMP THREADPRIVATE(EIRENE_ITHREAD,EIRENE_NTHREADS)
 !$OMP THREADPRIVATE(LGEXIT)
 #endif
+
+C  EIRENE_INTEGRATE_TALLIES: integral (rowInt) of every row of ESTIMV,
+C  the part of it from the standard mesh (rowIntMesh), the rows asked for
+C  (rowDone), volume of the mesh; rows summed together
+      REAL(DP), ALLOCATABLE, SAVE :: rowInt(:), rowIntMesh(:)
+      LOGICAL, ALLOCATABLE, SAVE :: rowDone(:)
+      REAL(DP), SAVE :: volMesh = 0._DP
+      INTEGER, PARAMETER, PUBLIC :: rowBlock = 32
+C  cells or surfaces searched together (EIRENE_SET_SCORED_CELLS)
+      INTEGER, PARAMETER :: findBlock = 64
 
 C  Private-tally scheme: shared table of every thread's tally storage,
 C  used to sum the thread copies after each stratum.
@@ -863,6 +877,26 @@ C  EIRENE_CLEAR_TALLIES_OPENMP
       RETURN
       END SUBROUTINE EIRENE_CLEAR_SURFACE
 
+      SUBROUTINE EIRENE_FIND_SCORED_CELLS(J1)
+C  sets scoredCell for the cells J1 to J1+findBlock-1. The array
+C  sections are formed here: in the body of a task ifort shares them
+C  among the threads
+      INTEGER, INTENT(IN) :: J1
+      INTEGER :: J2
+      J2 = MIN(J1+findBlock-1,NRTAL)
+      CALL EIRENE_FIND_SCORED(ESTIMV(:,J1:J2),scoredCell(J1:J2))
+      RETURN
+      END SUBROUTINE EIRENE_FIND_SCORED_CELLS
+
+      SUBROUTINE EIRENE_FIND_SCORED_SURFS(J1)
+C  the same for scoredSurf
+      INTEGER, INTENT(IN) :: J1
+      INTEGER :: J2
+      J2 = MIN(J1+findBlock-1,NLMPGS)
+      CALL EIRENE_FIND_SCORED(ESTIMS(:,J1:J2),scoredSurf(J1:J2))
+      RETURN
+      END SUBROUTINE EIRENE_FIND_SCORED_SURFS
+
       SUBROUTINE EIRENE_SET_SCORED_CELLS(useMarks,allCells)
 C  lists of the cells and surfaces in which the present stratum has
 C  scored, see EIRMOD_CESTIM. Called by the master, after the scores of all threads
@@ -871,7 +905,6 @@ C  useMarks: the marks of the threads are complete (not if the scores of
 C            other processes have been added)
 C  allCells: take all cells
       LOGICAL, INTENT(IN) :: useMarks, allCells
-      INTEGER, PARAMETER :: NBLOCK = 64
       INTEGER :: J
       LOGICAL :: takeAll
 
@@ -892,10 +925,8 @@ C  further cells of other meshes: all cells then
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
 #endif
-          DO J=1,NRTAL,NBLOCK
-            CALL EIRENE_FIND_SCORED(
-     .        ESTIMV(:,J:MIN(J+NBLOCK-1,NRTAL)),
-     .        scoredCell(J:MIN(J+NBLOCK-1,NRTAL)))
+          DO J=1,NRTAL,findBlock
+            CALL EIRENE_FIND_SCORED_CELLS(J)
           END DO
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP END TASKLOOP
@@ -903,10 +934,8 @@ C  further cells of other meshes: all cells then
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
 #endif
-          DO J=1,NLMPGS,NBLOCK
-            CALL EIRENE_FIND_SCORED(
-     .        ESTIMS(:,J:MIN(J+NBLOCK-1,NLMPGS)),
-     .        scoredSurf(J:MIN(J+NBLOCK-1,NLMPGS)))
+          DO J=1,NLMPGS,findBlock
+            CALL EIRENE_FIND_SCORED_SURFS(J)
           END DO
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP END TASKLOOP
@@ -932,6 +961,116 @@ C  further cells of other meshes: all cells then
       scoredCellsKnown = .NOT.takeAll
       RETURN
       END SUBROUTINE EIRENE_SET_SCORED_CELLS
+
+
+      SUBROUTINE EIRENE_ROW_SUMS_START
+C  prepares the integrals of the rows (EIRENE_INTEGRATE_TALLIES)
+      INTEGER :: J
+      ALLOCATE (rowInt(NVOLTL), rowIntMesh(NVOLTL), rowDone(NVOLTL))
+      rowDone = .FALSE.
+      volMesh = 1.D-60
+      DO J=1,NR1TAL-1
+        volMesh = volMesh+VOLTAL(J)
+      END DO
+      RETURN
+      END SUBROUTINE EIRENE_ROW_SUMS_START
+
+
+      SUBROUTINE EIRENE_ROW_SUMS_END
+      DEALLOCATE (rowInt, rowIntMesh, rowDone)
+      RETURN
+      END SUBROUTINE EIRENE_ROW_SUMS_END
+
+
+      SUBROUTINE EIRENE_SUM_ROWS(I1)
+C  integrals of the rows I1 to I1+rowBlock-1, cells in ascending order
+      INTEGER, INTENT(IN) :: I1
+      REAL(DP) :: S(rowBlock)
+      INTEGER :: I, I2, J, K, N
+      I2 = MIN(I1+rowBlock-1,NVOLTL)
+      N = I2-I1+1
+      S(1:N) = 0._DP
+      DO K=1,numScoredCells
+        J = scoredCells(K)
+        IF (J >= NR1TAL) EXIT
+        DO I=1,N
+          S(I) = S(I)+VOLTAL(J)*ESTIMV(I1-1+I,J)
+        END DO
+      END DO
+      rowIntMesh(I1:I2) = S(1:N)
+C  cell NR1TAL is not part of the mesh; additional cells
+      DO K=K,numScoredCells
+        J = scoredCells(K)
+        IF (J == NR1TAL) CYCLE
+        DO I=1,N
+          S(I) = S(I)+VOLTAL(J)*ESTIMV(I1-1+I,J)
+        END DO
+      END DO
+      rowInt(I1:I2) = S(1:N)
+      RETURN
+      END SUBROUTINE EIRENE_SUM_ROWS
+
+
+      SUBROUTINE EIRENE_AVERAGE_CELL(K)
+C  what EIRENE_INTTAL does to the cells of a mesh with one index, for
+C  all rows asked for: poloidal and toroidal average of the scored cell K,
+C  average over the mesh in cell NR1TAL
+      INTEGER, INTENT(IN) :: K
+      REAL(DP) :: VOLJ
+      INTEGER :: I, J
+      J = scoredCells(K)
+      IF (J > NR1TAL) RETURN
+      IF (J == NR1TAL) THEN
+        DO I=1,NVOLTL
+          IF (rowDone(I)) ESTIMV(I,J) = rowIntMesh(I)/volMesh
+        END DO
+        RETURN
+      END IF
+      VOLJ = 1.D-60+VOLTAL(J)
+      DO I=1,NVOLTL
+        IF (.NOT.rowDone(I)) CYCLE
+        IF (ESTIMV(I,J) == 0._DP) THEN
+          ESTIMV(I,J) = 0._DP
+          CYCLE
+        END IF
+        ESTIMV(I,J) = VOLTAL(J)*ESTIMV(I,J)/VOLJ
+        ESTIMV(I,J) = VOLTAL(J)*ESTIMV(I,J)/VOLJ
+      END DO
+      RETURN
+      END SUBROUTINE EIRENE_AVERAGE_CELL
+
+
+      SUBROUTINE EIRENE_INTTAL_ROW(IROW,YINT)
+C  EIRENE_INTTAL for row IROW of ESTIMV
+      INTEGER, INTENT(IN) :: IROW
+      REAL(DP), INTENT(OUT) :: YINT
+      REAL(DP) :: DUMMY(NRTAL)
+      EXTERNAL :: EIRENE_INTTAL
+      IF (scoredCellsKnown) THEN
+        YINT = rowInt(IROW)
+        rowDone(IROW) = .TRUE.
+      ELSE
+        DUMMY(1:NSBOX_TAL) = ESTIMV(IROW,1:NSBOX_TAL)
+        CALL EIRENE_INTTAL (DUMMY,VOLTAL,1,1,NSBOX_TAL,YINT,
+     .                      NR1TAL,NP2TAL,NT3TAL,NBMLT)
+        ESTIMV(IROW,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
+      END IF
+      RETURN
+      END SUBROUTINE EIRENE_INTTAL_ROW
+
+
+      SUBROUTINE EIRENE_INTVOL_ROW(IROW,YINT)
+C  EIRENE_INTVOL for row IROW of ESTIMV
+      INTEGER, INTENT(IN) :: IROW
+      REAL(DP), INTENT(OUT) :: YINT
+      REAL(DP) :: DUMMY(NRTAL)
+      EXTERNAL :: EIRENE_INTVOL
+      DUMMY(1:NSBOX_TAL) = ESTIMV(IROW,1:NSBOX_TAL)
+      CALL EIRENE_INTVOL (DUMMY,1,1,NSBOX_TAL,YINT,
+     .                    NR1TAL,NP2TAL,NT3TAL,NBMLT)
+      ESTIMV(IROW,1:NSBOX_TAL) = DUMMY(1:NSBOX_TAL)
+      RETURN
+      END SUBROUTINE EIRENE_INTVOL_ROW
 
       SUBROUTINE EIRENE_SCALE_ESTIMS_OPENMP(FAC)
 C  ESTIMS times FAC (only the scored surfaces: scoredSurfs); tasks,
