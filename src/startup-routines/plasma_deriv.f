@@ -437,6 +437,8 @@ C  SET ELECTRON DENSITY FROM QUASI-NEUTRALITY, FURTHER: TEINL, DEINL, LGVAC(..,0
       LGVAC=.TRUE.
       DEIN=0._DP
 
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)
+!$OMP& PRIVATE(JPLS,ZTEI,ZTNE,TEPLS,DEPLS)
       DO J=1,NSBOX
         DO JPLS=1,NPLSI
 cnh       28.10.2019
@@ -462,6 +464,7 @@ cdr  ipls       :  set below, after special "density models" are done.
         LGVAC(J,NPLS+1)=TEPLS.LE.TVAC.OR.DEPLS.LE.DVAC
         LGVAC(J,0)     =LGVAC(J,0).AND.LGVAC(J,NPLS+1)
       END DO
+!$OMP END PARALLEL DO
 
       tpb2 = EIRENE_second_own()
       IF (TRCTIM) write (iunout,*) ' CPU time for log values ',tpb2-tpb1
@@ -716,6 +719,8 @@ C                                   LGVAC, TIINL, DIINL, ZT1, ZRG
 
 C  SET DRIFT ENERGY (EV)
       IF (LEDRIFT .AND. NLDRFT) THEN
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)
+!$OMP& PRIVATE(IPLS,IPLSV) IF(INDPRO(4) /= 8)
         DO J=1,NSBOX
           DO IPLS=1,NPLSI
             IPLSV=MPLSV(IPLS)
@@ -732,6 +737,7 @@ C               WRITE(iunout,*)'WARNING PLASMA_DERIV: IPLS>1 NO DRIFT!'
             END IF
           END DO
         END DO
+!$OMP END PARALLEL DO
       ELSEIF (LEDRIFT .AND. .NOT. NLDRFT) THEN
         EDRIFT(1:NPLSI,1:NSBOX)=0.D0
       END IF
@@ -814,6 +820,8 @@ cdr  use the default setting
        write (iunout,*) 'B_PERP sign changed in ICO2 cells ',ico2
       END IF
 
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)
+!$OMP& PRIVATE(IPLS,IPLSTI,EMPLS,DIPLS)
       DO 5103 J=1,NSBOX
 C  SET 'VACUUM REGION FLAGS'
 C  LGVAC(...,0)  VACUUM, NO REACTION RATES AT ALL
@@ -829,6 +837,7 @@ C                        BUT PERHAPS FOR NEUTRAL BACKGROUND
           LGVAC(J,0)   =LGVAC(J,0).AND.LGVAC(J,IPLS)
  5106   CONTINUE
  5103 CONTINUE
+!$OMP END PARALLEL DO
 
       IF (LEVGEO.EQ.3) THEN
 cdr set vacuum flags in polygonal grid cut cells (if any)

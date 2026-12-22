@@ -43,7 +43,7 @@ c                or  also: cumulated (flight times/reaction time) [1] to source 
       REAL(DP) :: DEL, DELI, ELEFT, ERIGHT
       INTEGER :: IATM, I, J, IMOL, IION, IPHOT, IPLS, IADV, ICLV,
      .           ISNV, ICPV, IBGV, ISPC, ICL,
-     .           KK, ICO
+     .           KK, ICO, JC
 #if ( defined(G95) || defined(LEGACYCOMP) )
       INTEGER :: JATM, JMOL, JION, JPHOT
 #endif
@@ -57,12 +57,14 @@ C  Cells (surfaces) outside, species inside: contiguous in memory. The
 C  blocks of cells are tasks: this routine runs on the master thread
 C  after the reduction of a stratum, and the other threads take tasks
 C  while they wait at the end of the stratum.
+C  Only the cells in which the stratum has scored (scoredCells).
 C  128 tasks: see EIRENE_SCALE_TALLIES.
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IATM)
+!$OMP& PRIVATE(J,IATM)
 #endif
-      DO J=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
         DO IATM=1,NATMI
           IF (.NOT.LOGATM(IATM,ISTR)) CYCLE
             IF (LPDENA) PDENA(IATM,J)=PDENA(IATM,J)*ZVOLIN(J)
@@ -161,9 +163,10 @@ C  MOLECULAR PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IMOL)
+!$OMP& PRIVATE(J,IMOL)
 #endif
-      DO J=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
         DO IMOL=1,NMOLI
           IF (.NOT.LOGMOL(IMOL,ISTR)) CYCLE
             IF (LPDENM) PDENM(IMOL,J)=PDENM(IMOL,J)*ZVOLIN(J)
@@ -262,9 +265,10 @@ C  TEST ION PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IION)
+!$OMP& PRIVATE(J,IION)
 #endif
-      DO J=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
         DO IION=1,NIONI
           IF (.NOT.LOGION(IION,ISTR)) CYCLE
             IF (LPDENI) PDENI(IION,J)=PDENI(IION,J)*ZVOLIN(J)
@@ -363,9 +367,10 @@ C  PHOTON PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IPHOT)
+!$OMP& PRIVATE(J,IPHOT)
 #endif
-      DO J=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
         DO IPHOT=1,NPHOTI
           IF (.NOT.LOGPHOT(IPHOT,ISTR)) CYCLE
             IF (LPDENPH) PDENPH(IPHOT,J)=PDENPH(IPHOT,J)*ZVOLIN(J)
@@ -463,9 +468,10 @@ C  ONLY SOURCE RATES, NO DENSITIES
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IPLS,KK,ICO)
+!$OMP& PRIVATE(J,IPLS,KK,ICO)
 #endif
-      DO J=1,NSBOX_TAL
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
         DO IPLS=1,NPLSI
           IF (.NOT.LOGPLS(IPLS,ISTR)) CYCLE
             IF (LPAPL) THEN
@@ -597,9 +603,10 @@ C  DO NOT SCALE AT ALL
   230   CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IADV)
+!$OMP& PRIVATE(J,IADV)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IADV=1,NADVI
             SELECT CASE (IADVE(IADV))
             CASE (1)
@@ -642,9 +649,10 @@ C  DO NOT SCALE AT ALL
   235   CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(ICLV)
+!$OMP& PRIVATE(J,ICLV)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO ICLV=1,NCLVI
             SELECT CASE (ICLVE(ICLV))
             CASE (1)
@@ -690,9 +698,10 @@ C  DO NOT SCALE AT ALL
   245   CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(ISNV)
+!$OMP& PRIVATE(J,ISNV)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO ISNV=1,NSNVI
             SELECT CASE (ISNVE(ISNV))
             CASE (1)
@@ -737,9 +746,10 @@ C  DO NOT SCALE AT ALL
   255   CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(ICPV)
+!$OMP& PRIVATE(J,ICPV)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO ICPV=1,NCPVI
             SELECT CASE (ICPVE(ICPV))
             CASE (1)
@@ -782,9 +792,10 @@ C  DO NOT SCALE AT ALL
   265   CONTINUE
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
-!$OMP& PRIVATE(IBGV)
+!$OMP& PRIVATE(J,IBGV)
 #endif
-        DO J=1,NSBOX_TAL
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
           DO IBGV=1,NBGVI
             SELECT CASE (IBGVE(IBGV))
             CASE (1)
@@ -806,9 +817,10 @@ C
 C  OTHER TALLIES ESTIMATED FROM HISTORIES, NO FIRST (SPECIES) INDEX
 C
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
 #endif
-      DO 270 J=1,NSBOX_TAL
+      DO 270 JC=1,numScoredCells
+        J = scoredCells(JC)
         IF (LPAEL)  PAEL(J) =PAEL(J) *ZVOLIW(J)
         IF (LEAEL)  EAEL(J) =EAEL(J) *ZVOLIW(J)
         IF (LEAAT)  EAAT(J) =EAAT(J) *ZVOLIW(J)

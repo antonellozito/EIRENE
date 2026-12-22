@@ -1363,6 +1363,10 @@ C
 C  UPDATE AND CHECK LOGICALS FOR TALLIES
 C
             call system_clock (itimstart)
+C  cells with scores of this stratum: the loops over the cells below run
+C  only over these
+            CALL EIRENE_SET_SCORED_CELLS(.NOT.need_calstr(ISTRA),
+     .           NLSYMP(ISTRA).OR.NLSYMT(ISTRA))
             DO 120  JMOL=1,NMOLI
               LOGMOL(0,ISTRA)=LOGMOL(0,ISTRA).OR.LOGMOL(JMOL,ISTRA)
               LOGMOL(JMOL,0) =LOGMOL(JMOL,0) .OR.LOGMOL(JMOL,ISTRA)
@@ -1637,6 +1641,13 @@ C  threads may run)
 !$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IDV)
 #endif
               DO j=1,nrtal
+C  other cells: only the rows ADDV to ALGV
+                IF (.NOT.scoredCell(J)) THEN
+                  DO IDV=NADDV(NTALA)+1,NADDV(NTALR+1)
+                    SMESTV(IDV,J) = SMESTV(IDV,J) + ESTIMV(IDV,J)
+                  END DO
+                  CYCLE
+                END IF
                 DO idv=1,nidv
                   smestv(idv,j) = smestv(idv,j) + estimv(idv,j)
                 END DO
@@ -1646,9 +1657,16 @@ C  threads may run)
 #endif
 C  SURFACE TALLIES
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
-!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IDV)
 #endif
               DO J=1,NLMPGS
+C  other surfaces: only the rows ADDS and ALGS
+                IF (.NOT.scoredSurf(J)) THEN
+                  DO IDV=NADDW(82)+1,NADDW(84)
+                    SMESTS(IDV,J) = SMESTS(IDV,J) + ESTIMS(IDV,J)
+                  END DO
+                  CYCLE
+                END IF
                 SMESTS(:,J) = SMESTS(:,J) + ESTIMS(:,J)
               END DO
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
@@ -1735,6 +1753,7 @@ C
 C*** STRATA LOOP FINISHED *******************************************
 C
       call calstr_buffered_finish
+      CALL EIRENE_SET_SCORED_CELLS(.FALSE.,.TRUE.)
       NPTS=NPTS_SAVE
       NINITL = NINITL_SAVE
 C

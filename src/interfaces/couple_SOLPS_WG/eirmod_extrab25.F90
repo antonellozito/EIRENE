@@ -146,7 +146,7 @@
       if (edition.ne.'    ') filename = trim(filename)//'.'//edition
       write (iunout,*) 'Writing ',trim(filename)
       n2 = nCvp
-      OPEN (UNIT=44,FILE=trim(FILENAME),ACCESS='SEQUENTIAL',FORM='FORMATTED') ! added 19980603 dpc
+      call open_text(44,trim(FILENAME)) ! added 19980603 dpc
       rewind (44)
       WRITE(44,'(i6,2x,i8,2x,a40)') ncvp,jvft44,get_Eir_hash()
       if (jvft44.ge.20260128) then
@@ -312,44 +312,44 @@
         k=0
         call write_title(44,'wlabsrp(A)',(nnlimi+nnstsi)*nnatmi)
         write(44,'(6a13)') (eirtxt(j+k),j=1,nnatmi)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,i),j=1,nnatmi),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,nlim+i),j=1,nnatmi),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnatmi,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnatmi,nlim+1:nlim+nnstsi),.false.)
         k=k+nnatmi
         call write_title(44,'wlabsrp(M)',(nnlimi+nnstsi)*nnmoli)
         write(44,'(6a13)') (eirtxt(j+k),j=1,nnmoli)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,i),j=1,nnmoli),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,nlim+i),j=1,nnmoli),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnmoli,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnmoli,nlim+1:nlim+nnstsi),.false.)
         k=k+nnmoli
         call write_title(44,'wlabsrp(I)',(nnlimi+nnstsi)*nnioni)
         write(44,'(6a13)') (eirtxt(j+k),j=1,nnioni)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,i),j=1,nnioni),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,nlim+i),j=1,nnioni),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnioni,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nnioni,nlim+1:nlim+nnstsi),.false.)
         k=k+nnioni
         call write_title(44,'wlabsrp(P)',(nnlimi+nnstsi)*nfla)
         write(44,'(6a13)') (eirtxt(j+k),j=1,nfla)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,i),j=1,nfla),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlabsrp(j+k,nlim+i),j=1,nfla),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nfla,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlabsrp(k+1:k+nfla,nlim+1:nlim+nnstsi),.false.)
         if (jvft44.ge.20170328) then
           k=0
           call write_title(44,'wlpump(A)',(nnlimi+nnstsi)*nnatmi)
           write(44,'(6a13)') (eirtxt(j+k),j=1,nnatmi)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,i),j=1,nnatmi),i=1,nnlimi)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,nlim+i),j=1,nnatmi),i=1,nnstsi)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnatmi,1:nnlimi),.false.)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnatmi,nlim+1:nlim+nnstsi),.false.)
           k=k+nnatmi
           call write_title(44,'wlpump(M)',(nnlimi+nnstsi)*nnmoli)
           write(44,'(6a13)') (eirtxt(j+k),j=1,nnmoli)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,i),j=1,nnmoli),i=1,nnlimi)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,nlim+i),j=1,nnmoli),i=1,nnstsi)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnmoli,1:nnlimi),.false.)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnmoli,nlim+1:nlim+nnstsi),.false.)
           k=k+nnmoli
           call write_title(44,'wlpump(I)',(nnlimi+nnstsi)*nnioni)
           write(44,'(6a13)') (eirtxt(j+k),j=1,nnioni)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,i),j=1,nnioni),i=1,nnlimi)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,nlim+i),j=1,nnioni),i=1,nnstsi)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnioni,1:nnlimi),.false.)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nnioni,nlim+1:nlim+nnstsi),.false.)
           k=k+nnioni
           call write_title(44,'wlpump(P)',(nnlimi+nnstsi)*nfla)
           write(44,'(6a13)') (eirtxt(j+k),j=1,nfla)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,i),j=1,nfla),i=1,nnlimi)
-          write(44,'(1p,6e13.5)') ((wlpump(j+k,nlim+i),j=1,nfla),i=1,nnstsi)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nfla,1:nnlimi),.false.)
+          call write_field(44,'(1p,6e13.5)',6,wlpump(k+1:k+nfla,nlim+1:nlim+nnstsi),.false.)
         end if
       !c*** from 20071209 on:
         call write_title(44,'eneutrad',n2*natmi)
@@ -386,46 +386,46 @@
           call write_title(44,'sarea_res',ncl)
           WRITE(44,'(1p,6e15.7)') (sarea_res(i),i=1,NCL)
           call write_title(44,'wldna_res',ncl*natm)
-          WRITE(44,'(1p,6e15.7)') ((wldna_res(j,i),j=1,natm),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,wldna_res(1:natm,1:NCL),.false.)
           call write_title(44,'wldnm_res',ncl*nmol)
-          WRITE(44,'(1p,6e15.7)') ((wldnm_res(j,i),j=1,nmol),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,wldnm_res(1:nmol,1:NCL),.false.)
           call write_title(44,'ewlda_res',ncl*natm)
-          WRITE(44,'(1p,6e15.7)') ((ewlda_res(j,i),j=1,natm),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,ewlda_res(1:natm,1:NCL),.false.)
           call write_title(44,'ewldm_res',ncl*nmol)
-          WRITE(44,'(1p,6e15.7)') ((ewldm_res(j,i),j=1,nmol),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,ewldm_res(1:nmol,1:NCL),.false.)
           call write_title(44,'ewldea_res',ncl*natm)
-          WRITE(44,'(1p,6e15.7)') ((ewldea_res(j,i),j=1,natm),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,ewldea_res(1:natm,1:NCL),.false.)
           call write_title(44,'ewldem_res',ncl*nmol)
-          WRITE(44,'(1p,6e15.7)') ((ewldem_res(j,i),j=1,nmol),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,ewldem_res(1:nmol,1:NCL),.false.)
           call write_title(44,'ewldrp_res',ncl)
           WRITE(44,'(1p,6e15.7)') (ewldrp_res(i),i=1,NCL)
           call write_title(44,'ewldmr_res',ncl*nmol)
-          WRITE(44,'(1p,6e15.7)') ((ewldmr_res(j,i),j=1,nmol),i=1,NCL)
+          call write_field(44,'(1p,6e15.7)',6,ewldmr_res(1:nmol,1:NCL),.false.)
           if (jvft44.ge.20170228) then
             call write_title(44,'wldspt_res',ncl)
             WRITE(44,'(1p,6e15.7)') (wldspt_res(i),i=1,NCL)
           end if
           if (jvft44.ge.20170328) then
             call write_title(44,'wldspta_res',ncl*natm)
-            WRITE(44,'(1p,6e15.7)') ((wldspta_res(j,i),j=1,natm),i=1,NCL)
+            call write_field(44,'(1p,6e15.7)',6,wldspta_res(1:natm,1:NCL),.false.)
             call write_title(44,'wldsptm_res',ncl*nmol)
-            WRITE(44,'(1p,6e15.7)') ((wldsptm_res(j,i),j=1,nmol),i=1,NCL)
+            call write_field(44,'(1p,6e15.7)',6,wldsptm_res(1:nmol,1:NCL),.false.)
             k=0
             call write_title(44,'wlpump_res(A)',ncl*nnatmi)
             write(44,'(6a13)') (eirtxt(j+k),j=1,nnatmi)
-            write(44,'(1p,6e13.5)') ((wlpump_res(j+k,i),j=1,natm),i=1,NCL)
+            call write_field(44,'(1p,6e13.5)',6,wlpump_res(k+1:k+natm,1:NCL),.false.)
             k=k+nnatmi
             call write_title(44,'wlpump_res(M)',ncl*nnmoli)
             write(44,'(6a13)') (eirtxt(j+k),j=1,nnmoli)
-            write(44,'(1p,6e13.5)') ((wlpump_res(j+k,i),j=1,nnmoli),i=1,NCL)
+            call write_field(44,'(1p,6e13.5)',6,wlpump_res(k+1:k+nnmoli,1:NCL),.false.)
             k=k+nnmoli
             call write_title(44,'wlpump_res(I)',ncl*nnioni)
             write(44,'(6a13)') (eirtxt(j+k),j=1,nnioni)
-            write(44,'(1p,6e13.5)') ((wlpump_res(j+k,i),j=1,nnioni),i=1,NCL)
+            call write_field(44,'(1p,6e13.5)',6,wlpump_res(k+1:k+nnioni,1:NCL),.false.)
             k=k+nnioni
             call write_title(44,'wlpump_res(P)',ncl*nfla)
             write(44,'(6a13)') (eirtxt(j+k),j=1,nfla)
-            write(44,'(1p,6e13.5)') ((wlpump_res(j+k,i),j=1,nfla),i=1,NCL)
+            call write_field(44,'(1p,6e13.5)',6,wlpump_res(k+1:k+nfla,1:NCL),.false.)
           end if
           if (jvft44.ge.20201006) then
             call write_title(44,'ewldt_res',ncl)
@@ -493,7 +493,7 @@
       if (edition.ne.'    ') filename = trim(filename)//'.'//edition
       if (aver_frac.ne.0._DP) then                                             !som 02.04.19
         write (iunout,*) 'Writing ',trim(filename)
-        OPEN (UNIT=44,FILE=trim(filename),ACCESS='SEQUENTIAL',FORM='FORMATTED')
+        call open_text(44,trim(filename))
         rewind (44)
         WRITE(44,'(i6,2x,i8,2x,a40)') ncvp,jvft44,get_Eir_hash()
         write(44,'(e16.8)') aver_frac
@@ -547,20 +547,20 @@
         call remove_small_values((nlim+nnstsi)*(nnatmi+nnmoli+nnioni+nfla), &
             &  wlpump_aver, EPS60)
         call write_title(44,'wlpump_aver(A)',(nnlimi+nnstsi)*nnatmi)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,i),j=1,nnatmi),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,nlim+i),j=1,nnatmi),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnatmi,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnatmi,nlim+1:nlim+nnstsi),.false.)
         k=k+nnatmi
         call write_title(44,'wlpump_aver(M)',(nnlimi+nnstsi)*nnmoli)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,i),j=1,nnmoli),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,nlim+i),j=1,nnmoli),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnmoli,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnmoli,nlim+1:nlim+nnstsi),.false.)
         k=k+nnmoli
         call write_title(44,'wlpump_aver(I)',(nnlimi+nnstsi)*nnioni)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,i),j=1,nnioni),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,nlim+i),j=1,nnioni),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnioni,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nnioni,nlim+1:nlim+nnstsi),.false.)
         k=k+nnioni
         call write_title(44,'wlpump_aver(P)',(nnlimi+nnstsi)*nfla)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,i),j=1,nfla),i=1,nnlimi)
-        write(44,'(1p,6e13.5)') ((wlpump_aver(j+k,nlim+i),j=1,nfla),i=1,nnstsi)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nfla,1:nnlimi),.false.)
+        call write_field(44,'(1p,6e13.5)',6,wlpump_aver(k+1:k+nfla,nlim+1:nlim+nnstsi),.false.)
         rewind (44)
         close (44)
       endif
@@ -574,7 +574,7 @@
         filename = fort_lc//'46'
         if (edition.ne.'    ') filename = trim(filename)//'.'//edition
         write (iunout,*) 'Writing ',trim(filename)
-        OPEN (UNIT=46,FILE=trim(FILENAME),ACCESS='SEQUENTIAL',FORM='FORMATTED')
+        call open_text(46,trim(FILENAME))
         rewind (46)
 
         write(46,'(i6,2x,i8,2x,a40)') ncvtot, jvft46, get_Eir_hash()
@@ -591,21 +591,21 @@
 
         if (lpdena) then
           call write_title(46,'pdena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((PDENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,PDENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'pdena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (PDENA(1,j),j=1,ncvtot)
         end if
         if (lpdenm) then
           call write_title(46,'pdenm',ncvtot*nmoli)
-          write(46,'(1p,6e15.7)') ((PDENM(i,j),j=1,ncvtot),i=1,nmoli)
+          call write_field(46,'(1p,6e15.7)',6,PDENM(1:nmoli,1:ncvtot),.true.)
         else
           call write_title(46,'pdenm (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (PDENM(1,j),j=1,ncvtot)
         end if
         if (lpdeni) then
           call write_title(46,'pdeni',ncvtot*nioni)
-          write(46,'(1p,6e15.7)') ((PDENI(i,j),j=1,ncvtot),i=1,nioni)
+          call write_field(46,'(1p,6e15.7)',6,PDENI(1:nioni,1:ncvtot),.true.)
         else
           call write_title(46,'pdeni (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (PDENI(1,j),j=1,ncvtot)
@@ -613,21 +613,21 @@
 
         if (ledena) then
           call write_title(46,'edena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((EDENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,EDENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'edena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (EDENA(1,j),j=1,ncvtot)
         end if
         if (ledenm) then
           call write_title(46,'edenm',ncvtot*nmoli)
-          write(46,'(1p,6e15.7)') ((EDENM(i,j),j=1,ncvtot),i=1,nmoli)
+          call write_field(46,'(1p,6e15.7)',6,EDENM(1:nmoli,1:ncvtot),.true.)
         else
           call write_title(46,'edenm (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (EDENM(1,j),j=1,ncvtot)
         end if
         if (ledeni) then
           call write_title(46,'edeni',ncvtot*nioni)
-          write(46,'(1p,6e15.7)') ((EDENI(i,j),j=1,ncvtot),i=1,nioni)
+          call write_field(46,'(1p,6e15.7)',6,EDENI(1:nioni,1:ncvtot),.true.)
         else
           call write_title(46,'edeni (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (EDENI(1,j),j=1,ncvtot)
@@ -635,21 +635,21 @@
 
         if (lvxdena) then
           call write_title(46,'vxdena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((VXDENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,VXDENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'vxdena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VXDENA(1,j),j=1,ncvtot)
         end if
         if (lvxdenm) then
           call write_title(46,'vxdenm',ncvtot*nmoli)
-          write(46,'(1p,6e15.7)') ((VXDENM(i,j),j=1,ncvtot),i=1,nmoli)
+          call write_field(46,'(1p,6e15.7)',6,VXDENM(1:nmoli,1:ncvtot),.true.)
         else
           call write_title(46,'vxdenm (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VXDENM(1,j),j=1,ncvtot)
         end if
         if (lvxdeni) then
           call write_title(46,'vxdeni',ncvtot*nioni)
-          write(46,'(1p,6e15.7)') ((VXDENI(i,j),j=1,ncvtot),i=1,nioni)
+          call write_field(46,'(1p,6e15.7)',6,VXDENI(1:nioni,1:ncvtot),.true.)
         else
           call write_title(46,'vxdeni (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VXDENI(1,j),j=1,ncvtot)
@@ -657,21 +657,21 @@
 
         if (lvydena) then
           call write_title(46,'vydena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((VYDENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,VYDENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'vydena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VYDENA(1,j),j=1,ncvtot)
         end if
         if (lvydenm) then
           call write_title(46,'vydenm',ncvtot*nmoli)
-          write(46,'(1p,6e15.7)') ((VYDENM(i,j),j=1,ncvtot),i=1,nmoli)
+          call write_field(46,'(1p,6e15.7)',6,VYDENM(1:nmoli,1:ncvtot),.true.)
         else
           call write_title(46,'vydenm (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VYDENM(1,j),j=1,ncvtot)
         end if
         if (lvydeni) then
           call write_title(46,'vydeni',ncvtot*nioni)
-          write(46,'(1p,6e15.7)') ((VYDENI(i,j),j=1,ncvtot),i=1,nioni)
+          call write_field(46,'(1p,6e15.7)',6,VYDENI(1:nioni,1:ncvtot),.true.)
         else
           call write_title(46,'vydeni (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VYDENI(1,j),j=1,ncvtot)
@@ -679,21 +679,21 @@
 
         if (lvzdena) then
           call write_title(46,'vzdena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((VZDENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,VZDENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'vzdena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VZDENA(1,j),j=1,ncvtot)
         end if
         if (lvzdenm) then
           call write_title(46,'vzdenm',ncvtot*nmoli)
-          write(46,'(1p,6e15.7)') ((VZDENM(i,j),j=1,ncvtot),i=1,nmoli)
+          call write_field(46,'(1p,6e15.7)',6,VZDENM(1:nmoli,1:ncvtot),.true.)
         else
           call write_title(46,'vzdenm (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VZDENM(1,j),j=1,ncvtot)
         end if
         if (lvzdeni) then
           call write_title(46,'vzdeni',ncvtot*nioni)
-          write(46,'(1p,6e15.7)') ((VZDENI(i,j),j=1,ncvtot),i=1,nioni)
+          call write_field(46,'(1p,6e15.7)',6,VZDENI(1:nioni,1:ncvtot),.true.)
         else
           call write_title(46,'vzdeni (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VZDENI(1,j),j=1,ncvtot)
@@ -713,21 +713,21 @@
 !! atom condensation
         if (lpgena) then
           call write_title(46,'pgena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((PGENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,PGENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'pgena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (PGENA(1,j),j=1,ncvtot)
         end if
         if (lvgena) then
           call write_title(46,'vgena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((VGENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,VGENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'vgena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (VGENA(1,j),j=1,ncvtot)
         end if
         if (legena) then
           call write_title(46,'egena',ncvtot*natmi)
-          write(46,'(1p,6e15.7)') ((EGENA(i,j),j=1,ncvtot),i=1,natmi)
+          call write_field(46,'(1p,6e15.7)',6,EGENA(1:natmi,1:ncvtot),.true.)
         else
           call write_title(46,'egena (not computed)',ncvtot)
           write(46,'(1p,6e15.7)') (EGENA(1,j),j=1,ncvtot)
@@ -740,7 +740,7 @@
           filename = fort_lc//'46_aver'
           if (edition.ne.'    ') filename = trim(filename)//'.'//edition
           write (iunout,*) 'Writing ',trim(filename)
-          OPEN (UNIT=46,FILE=trim(filename),ACCESS='SEQUENTIAL',FORM='FORMATTED')
+          call open_text(46,trim(filename))
           rewind (46)
           write(46,'(2x,i8,2x,a40)') jvft46, get_Eir_hash()
           write(46,'(e16.8)') aver_frac46
@@ -748,7 +748,7 @@
           if (lpdena) then
             call write_title(46,'pdena_aver',ncvtot*natmi)
             call remove_small_values(ncvtot*natmi, pdena_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((PDENA_aver(i,j),j=1,ncvtot),i=1,natmi)
+            call write_field(46,'(1p,6e15.7)',6,PDENA_aver(1:natmi,1:ncvtot),.true.)
           else
             call write_title(46,'pdena (not computed)',ncvtot)
             call remove_small_values(ncvtot, pdena_aver, EPS60)
@@ -757,7 +757,7 @@
           if (lpdenm) then
             call write_title(46,'pdenm_aver',ncvtot*nmoli)
             call remove_small_values(ncvtot*nmoli, pdenm_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((PDENM_aver(i,j),j=1,ncvtot),i=1,nmoli)
+            call write_field(46,'(1p,6e15.7)',6,PDENM_aver(1:nmoli,1:ncvtot),.true.)
           else
             call write_title(46,'pdenm (not computed)',ncvtot)
             call remove_small_values(ncvtot, pdenm_aver, EPS60)
@@ -767,7 +767,7 @@
           if (ledena) then
             call write_title(46,'edena_aver',ncvtot*natmi)
             call remove_small_values(ncvtot*natmi, edena_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((EDENA_aver(i,j),j=1,ncvtot),i=1,natmi)
+            call write_field(46,'(1p,6e15.7)',6,EDENA_aver(1:natmi,1:ncvtot),.true.)
           else
             call write_title(46,'edena (not computed)',ncvtot)
             call remove_small_values(ncvtot, edena_aver, EPS60)
@@ -776,7 +776,7 @@
           if (ledenm) then
             call write_title(46,'edenm_aver',ncvtot*nmoli)
             call remove_small_values(ncvtot*nmoli, edenm_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((EDENM_aver(i,j),j=1,ncvtot),i=1,nmoli)
+            call write_field(46,'(1p,6e15.7)',6,EDENM_aver(1:nmoli,1:ncvtot),.true.)
           else
             call write_title(46,'edenm (not computed)',ncvtot)
             call remove_small_values(ncvtot, edenm_aver, EPS60)
@@ -786,7 +786,7 @@
           if (lvxdena) then
             call write_title(46,'vxdena_aver',ncvtot*natmi)
             call remove_small_values(ncvtot*natmi, vxdena_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VXDENA_aver(i,j),j=1,ncvtot),i=1,natmi)
+            call write_field(46,'(1p,6e15.7)',6,VXDENA_aver(1:natmi,1:ncvtot),.true.)
           else
             call write_title(46,'vxdena (not computed)',ncvtot)
             call remove_small_values(ncvtot, vxdena_aver, EPS60)
@@ -795,7 +795,7 @@
           if (lvxdenm) then
             call write_title(46,'vxdenm_aver',ncvtot*nmoli)
             call remove_small_values(ncvtot*nmoli, vxdenm_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VXDENM_aver(i,j),j=1,ncvtot),i=1,nmoli)
+            call write_field(46,'(1p,6e15.7)',6,VXDENM_aver(1:nmoli,1:ncvtot),.true.)
           else
             call write_title(46,'vxdenm (not computed)',ncvtot)
             call remove_small_values(ncvtot, vxdenm_aver, EPS60)
@@ -805,7 +805,7 @@
           if (lvydena) then
             call write_title(46,'vydena_aver',ncvtot*natmi)
             call remove_small_values(ncvtot*natmi, vydena_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VYDENA_aver(i,j),j=1,ncvtot),i=1,natmi)
+            call write_field(46,'(1p,6e15.7)',6,VYDENA_aver(1:natmi,1:ncvtot),.true.)
           else
             call write_title(46,'vydena (not computed)',ncvtot)
             call remove_small_values(ncvtot, vydena_aver, EPS60)
@@ -814,7 +814,7 @@
           if (lvydenm) then
             call write_title(46,'vydenm_aver',ncvtot*nmoli)
             call remove_small_values(ncvtot*nmoli, vydenm_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VYDENM_aver(i,j),j=1,ncvtot),i=1,nmoli)
+            call write_field(46,'(1p,6e15.7)',6,VYDENM_aver(1:nmoli,1:ncvtot),.true.)
           else
             call write_title(46,'vydenm (not computed)',ncvtot)
             call remove_small_values(ncvtot, vydenm_aver, EPS60)
@@ -824,7 +824,7 @@
           if (lvzdena) then
             call write_title(46,'vzdena_aver',ncvtot*natmi)
             call remove_small_values(ncvtot*natmi, vzdena_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VZDENA_aver(i,j),j=1,ncvtot),i=1,natmi)
+            call write_field(46,'(1p,6e15.7)',6,VZDENA_aver(1:natmi,1:ncvtot),.true.)
           else
             call write_title(46,'vzdena (not computed)',ncvtot)
             call remove_small_values(ncvtot, vzdena_aver, EPS60)
@@ -833,7 +833,7 @@
           if (lvzdenm) then
             call write_title(46,'vzdenm_aver',ncvtot*nmoli)
             call remove_small_values(ncvtot*nmoli, vzdenm_aver, EPS60)
-            write(46,'(1p,6e15.7)') ((VZDENM_aver(i,j),j=1,ncvtot),i=1,nmoli)
+            call write_field(46,'(1p,6e15.7)',6,VZDENM_aver(1:nmoli,1:ncvtot),.true.)
           else
             call write_title(46,'vzdenm (not computed)',ncvtot)
             call remove_small_values(ncvtot, vzdenm_aver, EPS60)
@@ -922,14 +922,15 @@
       use eirmod_clgin
       implicit none
       integer, intent(in) :: kard,ldmf
-      integer is,iif
+      integer iif
       real(DP), intent(in) :: dummy(nlimps,*)
+      external :: eirene_write_reals
 
       do iif=1,ldmf
-        if(nlimi.gt.0) write(kard,'(1p,5(1x,1e15.8))') &
-                       (dummy(is,iif),is=1,nlimi)
-        if(nstsi.gt.0) write(kard,'(1p,5(1x,1e15.8))') &
-                       (dummy(is+nlim,iif),is=1,nstsi)
+        if(nlimi.gt.0) call eirene_write_reals(kard, &
+                       '(1p,5(1x,1e15.8))',5,dummy(1,iif),nlimi)
+        if(nstsi.gt.0) call eirene_write_reals(kard, &
+                       '(1p,5(1x,1e15.8))',5,dummy(nlim+1,iif),nstsi)
       enddo
       return
       end subroutine neutrs
@@ -2203,6 +2204,54 @@
       end subroutine read_title
 
 
+      !c*** writes a field as one list, first index fastest (or the second,
+      !c*** if swapped)
+      subroutine write_field(kard,form,nline,field,swapped)
+      integer, intent(in) :: kard, nline
+      character*(*), intent(in) :: form
+      real(DP), intent(in) :: field(:,:)
+      logical, intent(in) :: swapped
+      real(DP), allocatable :: values(:)
+      integer :: i, j, n
+      external :: eirene_write_reals
+      if (size(field).eq.0) then ! empty line
+        write(kard,form)
+        return
+      end if
+      allocate (values(size(field)))
+      n = 0
+      if (swapped) then
+        do i = 1, size(field,1)
+          do j = 1, size(field,2)
+            n = n+1
+            values(n) = field(i,j)
+          end do
+        end do
+      else
+        do i = 1, size(field,2)
+          do j = 1, size(field,1)
+            n = n+1
+            values(n) = field(j,i)
+          end do
+        end do
+      end if
+      call eirene_write_reals(kard,form,nline,values,n)
+      end subroutine write_field
+
+      !c*** opens a text file; ifort writes each line to the disk on its
+      !c*** own if not told to collect them
+      subroutine open_text(kard,name)
+      integer, intent(in) :: kard
+      character*(*), intent(in) :: name
+#ifdef __INTEL_COMPILER
+      open (unit=kard,file=name,access='sequential',form='formatted', &
+     &      buffered='yes',blocksize=1048576)
+#else
+      open (unit=kard,file=name,access='sequential',form='formatted')
+#endif
+      end subroutine open_text
+
+
       subroutine write_title(kard,titel,nsize)
       integer kard, nsize
       character*(*) titel
@@ -2220,10 +2269,13 @@
       !c*** the surfaces of wlpump, species fastest
       subroutine write_wlstra(kard)
       integer, intent(in) :: kard
-      integer :: k, n, nsp, nel, off, i, j
+      integer :: k, n, nsp, nel, off
+      real(DP), allocatable :: values(:)
+      external :: eirene_write_reals
       character*3 :: stnum
       character*40 :: title
       call wlstra_ready(nstra)
+      allocate (values(size(wlstra,1)))
       do k = 0, nstrai
         write (stnum,'(i3)') k
         do n = 1, nwlstra
@@ -2242,12 +2294,23 @@
           end if
           if (n.le.nwlstra_res) then
             call write_title(kard,title,nsp*nel)
-            write(kard,'(1p,6e15.7)') wlstra(off+1:off+nsp*nel,k)
+            if (nsp*nel.gt.0) then
+              call eirene_write_reals(kard,'(1p,6e15.7)',6, &
+     &          wlstra(off+1,k),nsp*nel)
+            else ! empty line
+              write(kard,'(1p,6e15.7)')
+            end if
           else
             call write_title(kard,title,nsp*(nnlimi+nnstsi))
-            write(kard,'(1p,6e15.7)') &
-     &        ((wlstra(off+j+(i-1)*nsp,k),j=1,nsp),i=1,nnlimi), &
-     &        ((wlstra(off+j+(nlim+i-1)*nsp,k),j=1,nsp),i=1,nnstsi)
+            values(1:nsp*nnlimi) = wlstra(off+1:off+nsp*nnlimi,k)
+            values(nsp*nnlimi+1:nsp*(nnlimi+nnstsi)) = &
+     &        wlstra(off+nsp*nlim+1:off+nsp*(nlim+nnstsi),k)
+            if (nsp*(nnlimi+nnstsi).gt.0) then
+              call eirene_write_reals(kard,'(1p,6e15.7)',6,values, &
+     &          nsp*(nnlimi+nnstsi))
+            else ! empty line
+              write(kard,'(1p,6e15.7)')
+            end if
           end if
         end do
       end do

@@ -448,6 +448,23 @@ C  has scored since its copy was cleared, set by the scoring routines;
 C  associated only for the threads with own copies (EIRMOD_OPENMP)
       LOGICAL, PUBLIC, POINTER, SAVE :: threadScoredV(:) => NULL(),
      L        threadScoredS(:) => NULL()
+C  Cells in which the present stratum has scored, in ascending order
+C  (EIRENE_SET_SCORED_CELLS): scoredCells(1:numScoredCells), up to
+C  NSBOX_TAL, scoredCells(1:numScoredTotal), up to NRTAL. In all other
+C  cells ESTIMV is zero, except for the rows ADDV to ALGV (written for
+C  all cells by EIRENE_EMISSIVITY and EIRENE_ALGTAL).
+C  scoredCell(J): is cell J in the list?
+C  scoredSurfs(1:numScoredSurfs), scoredSurf: the same for the surfaces
+C  and their segments (ESTIMS; rows ADDS and ALGS for all surfaces)
+C  scoredCellsKnown: the lists are those of the scores now on ESTIMV and
+C  ESTIMS; otherwise they contain all cells and surfaces
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE :: scoredCells(:)
+      LOGICAL, PUBLIC, ALLOCATABLE, SAVE :: scoredCell(:)
+      INTEGER, PUBLIC, SAVE :: numScoredCells = 0, numScoredTotal = 0
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE :: scoredSurfs(:)
+      LOGICAL, PUBLIC, ALLOCATABLE, SAVE :: scoredSurf(:)
+      INTEGER, PUBLIC, SAVE :: numScoredSurfs = 0
+      LOGICAL, PUBLIC, SAVE :: scoredCellsKnown = .FALSE.
 C  ownsEstim: set only by non-master threads once they own their copy
 C  (never set on the master, so it cannot leak into other threads).
       LOGICAL, SAVE :: ownsEstim = .FALSE.
@@ -491,6 +508,7 @@ C  are kept in keptEstimV/keptEstimS meanwhile.
       SUBROUTINE EIRENE_ALLOC_CESTIM(ICAL)
 
       INTEGER, INTENT(IN) :: ICAL
+      INTEGER :: J
 
       IF (ICAL == 1) THEN
 
@@ -526,6 +544,18 @@ C  are kept in keptEstimV/keptEstimS meanwhile.
         NESTIM=NESTM1+NESTM2
 
         ALLOCATE (ESTIMV(NVOLTL,NRTAL))
+        ALLOCATE (scoredCells(NRTAL))
+        ALLOCATE (scoredCell(NRTAL))
+        ALLOCATE (scoredSurfs(NLMPGS))
+        ALLOCATE (scoredSurf(NLMPGS))
+        scoredCell = .TRUE.
+        scoredSurf = .TRUE.
+        scoredCells = (/ (J,J=1,NRTAL) /)
+        scoredSurfs = (/ (J,J=1,NLMPGS) /)
+        numScoredCells = NRTAL
+        numScoredTotal = NRTAL
+        numScoredSurfs = NLMPGS
+        scoredCellsKnown = .FALSE.
         ALLOCATE (ESTIMS(NSRFTL,NLMPGS))
 
         ALLOCATE (CEMETERYV(0:0,NRTAL))
@@ -1572,6 +1602,10 @@ cdr     SPUMP => threadEstimS(NADDW(84)+1:NADDW(85),:)   ! clearer, safer ? see 
 C
       IF (ALLOCATED(ESTIMV)) THEN
          DEALLOCATE (ESTIMV)
+         DEALLOCATE (scoredCells)
+         DEALLOCATE (scoredCell)
+         DEALLOCATE (scoredSurfs)
+         DEALLOCATE (scoredSurf)
          DEALLOCATE (ESTIMS)
          IF (NADSPC > 0) THEN
 c  spectra tallies: standard deviation

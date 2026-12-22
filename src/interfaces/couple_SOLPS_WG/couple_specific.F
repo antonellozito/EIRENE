@@ -1533,21 +1533,80 @@ C=======================================================================
       INTEGER, INTENT(IN) :: KARD, NDIMX, NDIMF, LDMX,
      .                       LDMF, LDNS, IS
       REAL(DP), INTENT(IN) :: DUMMY(LDMX,LDMF,LDNS)
-      INTEGER :: ND1, LIM, IX, III, IFL
+      INTEGER :: IFL
+      EXTERNAL :: EIRENE_WRITE_REALS
 C
-      ND1 = NDIMX
-      LIM = (ND1/5)*5 - 4
       DO  500  IFL = 1,NDIMF
-        DO  100  IX = 1,LIM,5
-          WRITE(KARD,910) (DUMMY(IX-1+III,IFL,IS),III = 1,5)
-  100   CONTINUE
-        IF( (LIM+4).LT.ND1 )
-     .    WRITE(KARD,910) (DUMMY(IX,IFL,IS),IX = LIM+5,ND1)
+        CALL EIRENE_WRITE_REALS(KARD,'(5(ES16.7E3))',5,
+     .                          DUMMY(1,IFL,IS),NDIMX)
   500 CONTINUE
       RETURN
-  910 FORMAT(5(ES16.7E3))
 *//END NEUTR//
       END SUBROUTINE EIRENE_NEUTR
+C
+C
+      SUBROUTINE EIRENE_WRITE_REALS(KARD,FORM,NLINE,VALUES,N)
+C  writes VALUES(1:N) on unit KARD with format FORM, NLINE values per
+C  line. Most lines of the files for B2.5 hold only zeros: they are
+C  converted to text once and written in blocks (same text as one by
+C  one)
+      USE EIRMOD_PRECISION
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: KARD, NLINE, N
+      CHARACTER(*), INTENT(IN) :: FORM
+      REAL(DP), INTENT(IN) :: VALUES(*)
+      INTEGER, PARAMETER :: maxLines = 100, maxLength = 100
+      INTEGER, PARAMETER :: bits = SELECTED_INT_KIND(18)
+      CHARACTER(maxLength) :: zeroLine
+      CHARACTER(maxLines*(maxLength+1)) :: zeroText
+      INTEGER :: I, I1, I2, K, L
+      LOGICAL :: lineIsZero
+C
+      WRITE (zeroLine,FORM) (0._DP,I=1,NLINE)
+      L = LEN_TRIM(zeroLine) + 1
+      DO I=1,maxLines
+        zeroText((I-1)*L+1:I*L) = zeroLine(1:L-1)//NEW_LINE('A')
+      END DO
+C
+      I1 = 1
+      DO WHILE (I1 <= N)
+C  lines I1 to I2: all of zeros, or none (an incomplete last line counts
+C  as not zero)
+        lineIsZero = ZEROS(I1)
+        I2 = MIN(I1+NLINE-1,N)
+        DO WHILE (I2 < N)
+          IF (ZEROS(I2+1) .NEQV. lineIsZero) EXIT
+          I2 = MIN(I2+NLINE,N)
+        END DO
+        IF (lineIsZero) THEN
+          DO K=(I2-I1+1)/NLINE,1,-maxLines
+            WRITE (KARD,'(A)') zeroText(1:MIN(K,maxLines)*L-1)
+          END DO
+        ELSE
+          WRITE (KARD,FORM) (VALUES(I),I=I1,I2)
+        END IF
+        I1 = I2 + 1
+      END DO
+      RETURN
+C
+      CONTAINS
+C
+      LOGICAL FUNCTION ZEROS(IFIRST)
+C  is the line from value IFIRST complete and all zero? (bits: a
+C  negative zero is written with its sign)
+      INTEGER, INTENT(IN) :: IFIRST
+      INTEGER :: J
+      ZEROS = IFIRST+NLINE-1 <= N
+      IF (.NOT.ZEROS) RETURN
+      DO J=IFIRST,IFIRST+NLINE-1
+        IF (TRANSFER(VALUES(J),0_bits) /= 0_bits) THEN
+          ZEROS = .FALSE.
+          RETURN
+        END IF
+      END DO
+      END FUNCTION ZEROS
+C
+      END SUBROUTINE EIRENE_WRITE_REALS
 
 
 

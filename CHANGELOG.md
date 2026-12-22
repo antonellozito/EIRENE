@@ -14,6 +14,35 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - azito - 1ffb3130cf315d22f670bc626bab541a9b5a590c
+
+### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
+
+** Changes **
+
+- OpenMP: the work after the particle loop of a stratum only goes through the cells and surfaces in which the stratum
+  has scored, no longer through all the (mostly empty) tallies: new lists scoredCells, scoredSurfs (eirmod_cestim),
+  set by EIRENE_SET_SCORED_CELLS (eirmod_openmp); used by SCAL_VOLAV_TALLIES, INTEGRATE_TALLIES, SCALE_TALLIES, the
+  sums over strata, the clearing before the next stratum, SAVE_TALLIES, IF3COP and WNEUTRALS. All cells as before for
+  meshes with more than one index, EXT_OPENMP and EIRENE_SHARED_TALLIES. Serial and MPI builds use the lists too
+- INTEGRATE_TALLIES: all tallies in one pass through the cells
+- EMISSIVITY: cells without the emitting species are skipped (not with TRCAMD or a collisional-radiative model)
+- SOLPS_WG interface, short cycle: only the cells in which the stratum had scored in its last full run; rescaling and
+  the sources of the neutrals are shared among the threads
+- SOLPS_WG interface, fort.44 and fort.46: lines of zeros are written from ready text and in blocks
+  (EIRENE_WRITE_REALS), files with the same content; with the Intel compiler written through a buffer
+- PLASMA_DERIV: more cell loops shared among the threads
+- Manual: chapter 5, OpenMP
+
+** Tests **
+
+- Serial build, SOLPS-ITER case with D, N and W sputtering (65 strata), two EIRENE calls: results, fort.44, fort.46,
+  b2fstate and the printed output (without the times) identical to the base version
+- OpenMP (4 threads) and MPI with OpenMP (2 x 4): bit-identical in all 65 strata, same fort.44, fort.46 and printed
+  output of EIRENE (tested with all histories on one thread)
+- Same case, gfortran on macOS, 8 threads, one EIRENE call: between the strata 6.6 -> 2.8 s, after the last stratum
+  1.3 -> 0.9 s; serial build 132 -> 119 s in total
+
 ## A. Zito - azito - 580699aa5a6bdc465eba3ce77e6a0420c64bf88a
 
 ### Based on azito e617ea46 (EIRENE 1.2.0) and W. Van Uytven - test/vanuytw/SOLPS_develop - b2137dd5
