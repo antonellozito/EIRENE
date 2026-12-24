@@ -152,6 +152,11 @@ C  PREPARE VARIANCE OF CENSUS DATA
       ICOUNT=0
       SGMREL=0.0
 C
+      ADDPH=0.
+      ADDA =0.
+      ADDM =0.
+      ADDI =0.
+C
 cdr  empty census?
       IF (IPRNL.EQ.0) GOTO 300
 
@@ -167,11 +172,6 @@ cdr  needed for initializing the std. deviation estimates. First score to census
       ISTRAO=IPART(8,1)
 
       ADDSC=0.
-
-      ADDPH=0.
-      ADDA =0.
-      ADDM =0.
-      ADDI =0.
 C
 C  SET "ATOMIC" FLUXES ONTO CENSUS ARRAY
 C  IF NLSCL, APPLY PART. BALANCE CORRECTION SCALING, FOR THE TOTAL CENSUS FLUX

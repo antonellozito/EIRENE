@@ -79,6 +79,9 @@ c  Output: ixspz, nmetoff, logphot, logatm, logmol, logion
 
       real(dp) :: tim_spent
       real(dp), save :: tim_start=0._dp, tim_end=0._dp
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP THREADPRIVATE(tim_start, tim_end)
+#endif
 
       ASSOCIATE (istra_old => partinfoOld%istra_old,
      .  ityp_old => partinfoOld%ityp_old,
@@ -103,18 +106,30 @@ cdr  by test particle species and type.
         select case(ityp_old)
         case(0)
 !  photons
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar0(iphot_old,istra_old) =
      .    time_ar0(iphot_old,istra_old) + tim_spent
         case(1)
 !  atoms
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar1(iatm_old,istra_old) =
      .    time_ar1(iatm_old,istra_old) + tim_spent
         case(2)
 !  molecules
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar2(imol_old,istra_old) =
      .    time_ar2(imol_old,istra_old) + tim_spent
         case(3)
 !  test ions
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar3(iion_old,istra_old) =
      .    time_ar3(iion_old,istra_old) + tim_spent
         case(4)
@@ -124,6 +139,9 @@ cdr  by test particle species and type.
         case default
 cdr  initialization:
 cdr  first call is with ityp_old=-1
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL (EIRENE_TIME_AR)
+#endif
           if (.not.allocated(time_ar0)) then
             allocate (time_ar0(0:nphot,0:nstra))
             allocate (time_ar1(0:natm,0:nstra))
@@ -134,6 +152,9 @@ cdr  first call is with ityp_old=-1
             time_ar2 = 0._dp
             time_ar3 = 0._dp
           end if
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL (EIRENE_TIME_AR)
+#endif
         end select
       end if
 
@@ -879,7 +900,14 @@ c  the early return above leaves all pointers as they are
         deallocate(time_ar2)
         deallocate(time_ar3)
       endif
+C  every thread has its own copy of the last particle data
+#if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
+!$OMP PARALLEL
+#endif
       partinfoOld = ei_partinfo_old_t()
+#if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
+!$OMP END PARALLEL
+#endif
 
       return
       end subroutine eirene_reinit_partinfo

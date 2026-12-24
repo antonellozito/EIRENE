@@ -117,7 +117,7 @@ C
       CALL EIRENE_LEER(2)
       WRITE (iunout,*) 'STRAT. NO, NPTS OLD, NPTS REC, RATIO '
       DO 400 ISTRA=1,NSTRAI
-        WRITE (iunout,'(1X,I2,8X,I6,4X,I6,5X,1P,E12.4)')
+        WRITE (iunout,'(1X,I4,4X,I10,1X,I10,4X,1P,E12.4)')
      .                ISTRA,NPTS(ISTRA),NRECOM(ISTRA),RATIO(ISTRA)
   400 CONTINUE
       CALL EIRENE_LEER(2)

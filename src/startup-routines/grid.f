@@ -643,7 +643,7 @@ C
           WRITE (iunout,*) ' I,(XTRIAN(J),YTRIAN(J),J=1,3)'
           CALL EIRENE_LEER(1)
           DO 163 I=1,NTRII
-            WRITE (iunout,'(1X,I4,1X,1P,6E12.4)')
+            WRITE (iunout,'(1X,I6,1X,1P,6E12.4)')
      .                               I,(XTRIAN(NECKE(J,I)),
      .                                  YTRIAN(NECKE(J,I)),J=1,3)
   163     CONTINUE
@@ -828,7 +828,7 @@ C
           WRITE (iunout,*) ' NUMBER OF COORDINATES = ',NCOOR
           WRITE (iunout,*) ' I,(XETRA(J),YTETRA(J),ZTETRA(J),J=1,3)'
           DO I=1,NCOOR
-            WRITE (iunout,'(1X,I4,1X,6ES12.4)')
+            WRITE (iunout,'(1X,I6,1X,6ES12.4)')
      .             I,XTETRA(I),YTETRA(I),ZTETRA(I)
           END DO
           CALL EIRENE_LEER(2)
