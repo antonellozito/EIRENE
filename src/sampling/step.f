@@ -19,6 +19,8 @@ C
       USE EIRMOD_COMUSR
       USE EIRMOD_COMPRT, ONLY: IUNOUT
       USE EIRMOD_CCONA
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, ncNone, NCT_STEPMOD,
+     .                                EIRENE_NCOUT_ROW
       USE EIRMOD_CTRCEI
       USE EIRMOD_CSTEP
       USE EIRMOD_COMXS, ONLY: NPBGKP
@@ -217,6 +219,8 @@ C
           IF (DELR.LT.0.D0) THEN
             IF (NLINV) GOTO 993
 C  INVERT COMPLETE STEP FUNCTION ISTEP (ONLY ONCE)
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPMOD,
+     .        [ncNone,REAL(ISTEP,DP)],'reversed')
             IF (TRCSOU) WRITE (iunout,*)
      .        'STEP FUNCTION NO. ISTEP= ',ISTEP,' REVERSED'
             NLINV=.TRUE.
@@ -283,6 +287,8 @@ C
      .  'OVERWRITTEN. ISTEP= ',ISTEP
       ENDIF
       ISTUF(ISTEP)=1
+      IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPMOD,
+     .  [ncNone,REAL(ISTEP,DP)],'initialised')
       IF (TRCSOU) THEN
         WRITE (iunout,*) 'STEP FUNCTION NO. ISTEP= ',
      .                                      ISTEP,' INITIALISED'

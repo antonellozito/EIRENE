@@ -42,6 +42,19 @@ the locations with -DLibJSON and -DJSON\_MODULES:
   -DJSON_MODULES=<directory-of-jsonlib> ../src
 \end{lstlisting}
 
+\label{sec:netcdf}
+The results requested in input block 11 can also be written into netCDF files
+(\cref{sec2.11c}). This needs the netCDF libraries for C and Fortran, with netCDF-4.
+Within SOLPS-ITER they are used automatically, unless its preprocessor flags
+contain NO\_CDF. Otherwise add -DNETCDF=ON to the cmake line; if cmake does not
+find the libraries, give the folder of netcdf.inc and the libraries with
+\begin{lstlisting}[language=bash,columns=fullflexible]
+  > FC=gfortran cmake -DNETCDF=ON -DNETCDF_INCLUDE=<directory-of-netcdf.inc> \
+  -DLibNETCDF="-L<directory-of-netcdf> -lnetcdff -lnetcdf" ../src
+\end{lstlisting}
+A program that is linked with such a library libEIRENE.a needs these netCDF
+libraries, too.
+
 In order to enable OPENMP also add -DOPENMP=ON to the cmake line. In order to use MPI replace gfortran with an MPI compile command such as mpif90. If using the OpenMPI library, it is best to add -DOPEN\_MPI=1 to the build options. You can also replace gfortran with the intel compiler ifort. You can also add -DCMAKE\_BUILD\_TYPE=DEBUG for a debug build.
 
 This will generate a default EIRENE library libEIRENE.a in eirene/libRelease with the Dummy interface and default user-routines, where -j enables multi threaded compilation. EIRENE can also be compiled with different user interfaces. To compile for the structured SOLPS-ITER code

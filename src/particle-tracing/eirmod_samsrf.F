@@ -17,6 +17,10 @@ c  eirene_samsf2:  deallocate temporary arrays
       USE EIRMOD_CUPD
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_STEPMOD, NCT_STEPSUB,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_STEPFUN
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_CTETRA
@@ -233,6 +237,8 @@ C  HAS THIS STEP FUNCTION NO. ISTEP STILL TO BE INITIALIZED?
 C
         IF (ISTUF(ISTEP).EQ.0) THEN
 C  YES
+          IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROWI(NCT_STEPMOD,
+     .                       [ISTRAI,ISTEP],'set by default model')
           IF (TRCSOU) THEN
             CALL EIRENE_LEER(1)
             WRITE (IUNOUT,*) 'FOR STRATUM ISTRA: ',ISTRAI
@@ -592,6 +598,8 @@ C
         ELSEIF (ISTUF(ISTEP).NE.0) THEN
 C  NO, ISTEP IS ALREADY DONE.
 C  TBD: CHECK FOR SAME NLPLS,NLMOL,, ETC... AS IN EARLIER ISTEP SETTING
+          IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROWI(NCT_STEPMOD,
+     .                       [ISTRAI,ISTEP],'was already set')
           IF (TRCSOU) THEN
             CALL EIRENE_LEER(1)
             WRITE (IUNOUT,*) 'FOR STRATUM ISTRA: ',ISTRAI
@@ -613,7 +621,7 @@ C  BUT ALSO FOR LATER STRATA.
 c
 c  PREPARE SOME STEP FUNCTION DIAGNOSTIC OUTPUT (SAME FOR DEFAULT OR EXTERNAL STEP FUNCTIONS)
 C
-        IF (TRCSOU.AND.ISTEP.GT.0 .AND.
+        IF ((TRCSOU.OR.ncAsk%TRCSOU) .AND. ISTEP.GT.0 .AND.
 cdr  printout only once for each step function ISTEP
 cdr  Hidden link: istep and istrai are now not independent.
 cdr  tbd:  make sure that for a given ISTEP
@@ -672,6 +680,9 @@ CDR
           ISPZD(1:NANZ)=PACK((/(ISP,ISP=NSPSTI(ISTEP),NSPSTE(ISTEP))/),
      .                  FLX(NSPSTI(ISTEP):NSPSTE(ISTEP)).GT.0.D0)
 C
+          IF (ncAsk%TRCSOU)
+     .      CALL EIRENE_NCOUT_STEPFUN(ISTEP,NSMX,FLX,EKFLX,ESHFLX)
+          IF (TRCSOU) THEN
           WRITE (iunout,*) 'FUNCTION STEP NO. ',ISTEP,': '
           WRITE (IUNOUT,*) 'FLUXES IN AMP/CM '
           IF (NANZ.LE.5) THEN
@@ -710,6 +721,7 @@ C
      .                          ISTEP,ISPZD(ISP),ESHFLX(ISPZD(ISP)))
     5     CONTINUE
           CALL EIRENE_LEER(2)
+          END IF
         ENDIF
 
 C  NEXT: CONTINUE INITIALIZATION FOR STRATUM ISTRAI.
@@ -881,6 +893,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(1,ISRFS,ISTRAI))
             XE(1,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(1,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,1,ISTEP,ISPZ],DP),
+     .         ALEFT(1,ISRFS,ISTRAI),BRGHT(1,ISRFS,ISTRAI),
+     .         XI(1,ISRFS,ISTRAI),XE(1,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,
@@ -902,6 +918,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(2,ISRFS,ISTRAI))
             XE(2,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(2,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,2,ISTEP,ISPZ],DP),
+     .         ALEFT(2,ISRFS,ISTRAI),BRGHT(2,ISRFS,ISTRAI),
+     .         XI(2,ISRFS,ISTRAI),XE(2,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,
@@ -921,6 +941,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(3,ISRFS,ISTRAI))
             XE(3,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(3,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,3,ISTEP,ISPZ],DP),
+     .         ALEFT(3,ISRFS,ISTRAI),BRGHT(3,ISRFS,ISTRAI),
+     .         XI(3,ISRFS,ISTRAI),XE(3,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,

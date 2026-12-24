@@ -22,6 +22,8 @@ cdr         for compiler complains from MASYR1 printout routine.
       USE EIRMOD_COMXS
       USE EIRMOD_CZT1
       USE EIRMOD_CSPEZ
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, ncQuiet,
+     .                                EIRENE_NCOUT_PARTTIME
       USE EIRMOD_CTRCEI
       USE EIRMOD_COMSOU
       USE EIRMOD_CLOGAU
@@ -797,6 +799,9 @@ c  the early return above leaves all pointers as they are
       external :: eirene_leer, eirene_headng,
      .            eirene_masage, eirene_masr1, eirene_masyr1
 
+      if (ncAsk%TRCHKTIM) call eirene_ncout_parttime
+     .                      (time_ar0,time_ar1,time_ar2,time_ar3)
+      if (ncQuiet) return
       call eirene_leer(2)
 
       call eirene_headng ('STATISTICS OF CPU TIME SPENT'//

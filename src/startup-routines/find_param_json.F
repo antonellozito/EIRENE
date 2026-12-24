@@ -69,6 +69,8 @@ C
      .                          NSRPR, NVLPR, NHD6, NPLSTI, NPLSV,
      .                          NREAC_LINES, IFOFF, NBMAX, NGITT,
      .                          NKNOTS, NTRIS
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_SET,
+     .                                EIRENE_NCOUT_EARLY
       USE EIRMOD_CTRCEI, ONLY: TRCAMD, TRCINT,
      .                         EIRENE_ALLOC_CTRCEI
       USE EIRMOD_CINIT, ONLY: DBFNAME, DBHANDLE, NDBNAMES,
@@ -1238,6 +1240,11 @@ C  ERGODIC OPTION NEEDS PRINTOUT AT LEAST FROM TIME HORIZON
 
       call json%get(p,'TRCAMD',trcamd,found)
       call json%get(p,'TRCINT',trcint,found)
+      call json%get(p,'NETCDF_OUTPUT',i,found)
+      if (found) call eirene_ncout_set('NETCDF_OUTPUT',i)
+      call json%get(p,'NETCDF_APPEND',i,found)
+      if (found) call eirene_ncout_set('NETCDF_APPEND',i)
+      call eirene_ncout_early
 
 C  ERGODIC OPTION NEEDS PRINTOUT OF VOLUME, AND ONE, TWO OR THREE FURTHER TALLIES AT LEAST
       IF (NLERG) NVLPR=MAX(4,NVLPR)

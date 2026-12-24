@@ -50,6 +50,7 @@ cdr  Write the newly defined tallies ADDV onto stream fort.10, fort.11, stratum 
       use eirmod_ctext
       use eirmod_coutau
       use eirmod_cspei
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk
       use eirmod_ctrcei
       USE EIRMOD_CESTIM
       USE EIRMOD_CSDVI
@@ -92,6 +93,7 @@ C  one task per line: each writes only the rows for which it is the last.
 C  Not with printout, and not if the rates come from an internal CR code
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
       lineTasks = .NOT.(TRCSIG.OR.TRCAMD)
+      IF (ncAsk%TRCSIG) lineTasks = .FALSE.
       do i = lstart, lend
         do j = 1, emis_lines(i)%num_compo
           irc = emis_lines(i)%compo(j)%irc
@@ -179,6 +181,7 @@ C  (called by EIRENE_EMISSIVITY, one OpenMP task per line)
       use eirmod_ctext
       use eirmod_coutau
       use eirmod_cspei
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_LINE, EIRENE_NCOUT_ROW
       use eirmod_ctrcei
       USE EIRMOD_CESTIM
       USE EIRMOD_CSDVI
@@ -410,6 +413,11 @@ cdr      to turn it into an intensive score: [...] per cm**3
         powalf = powalf * trans_en
         powalfs = powalfs + powalf
 
+        IF (ncAsk%TRCSIG .AND. ICALL.EQ.0)
+     .    CALL EIRENE_NCOUT_ROW(NCT_LINE,[REAL([ISTR,I,J,IADV],DP),
+     .      emis_lines(i)%einstein,emis_lines(i)%trans_en,
+     .      POWALF/TRANS_EN*ELCHA,POWALF],
+     .      emis_lines(i)%compo(j)%compo_name)
         if (TRCSIG .AND. ICALL.EQ.0)
      .      WRITE (iunout,'(A50,2ES16.7)') ' COUPL. TO ' //
      .                     TRIM(EMIS_LINES(I)%COMPO(J)%COMPO_NAME)
@@ -440,6 +448,10 @@ cdr  now sum over components: on tally ADDV(IADS)
 
       rowSum(1:nsbox_tal) = rowSum(1:nsbox_tal)
      .                             / voltal(1:nsbox_tal)
+      IF (ncAsk%TRCSIG .AND. ICALL.EQ.0)
+     .  CALL EIRENE_NCOUT_ROW(NCT_LINE,[REAL([ISTR,I,0,IADS],DP),
+     .    emis_lines(i)%einstein,emis_lines(i)%trans_en,
+     .    POWALFS/TRANS_EN*ELCHA,POWALFS],emis_lines(i)%line_name)
       IF (TRCSIG .AND. ICALL.EQ.0)
      .   WRITE (iunout,'(A50,2ES16.7)')
      .                  ' TOTAL FLUX (AMP) AND POWER (WATT) '

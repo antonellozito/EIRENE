@@ -16,6 +16,38 @@
 
 ## A. Zito - azito - 4aa781537bf5f111eef42b9b0ffbb617b2a92892
 
+### Based on azito 4aa78153 (EIRENE 1.2.0) and the corrections of the output of input block 11 (next entry)
+
+** Changes **
+
+- Results requested in input block 11 in netCDF files. Two optional lines at the end of input block 11, in any order
+  (JSON input: two keys in the section OUTPUT):
+    - NETCDF_OUTPUT: 0 (or no line) text output as before, 1 netCDF files instead of the text, 2 both
+    - NETCDF_APPEND: 0 (or no line) the files hold the last time step, 1 in time-dependent mode each time step is added
+      to the files of the run
+- Files, in the directory of the run, each one only if something for it is requested: eirene_summary.nc,
+  eirene_balances.nc, eirene_volume.nc, eirene_surfaces.nc, eirene_spectra.nc, eirene_trajectories.nc,
+  eirene_setup.nc, eirene_diagnostics.nc. The switches of block 11 (volume and surface tallies, TRC...) decide on the
+  content as they do for the text. Contents, structure and an example for reading: section "Results in netCDF files" of
+  the manual (chapter 2.11)
+- New module eirmod_netcdf_output.F90 with all of the netCDF code; the other routines only call it. With
+  NETCDF_OUTPUT 0 nothing is stored or written. A file that cannot be written gives a warning, the run goes on
+- MPI and OpenMP: one set of files, written by process 0. Trajectories and the data per history of all processes and
+  threads are collected
+- Build: within SOLPS-ITER the netCDF library of SETUP is used (NCDIR, LD_NETCDF), unless SOLPS_CPP contains NO_CDF.
+  Other builds use netCDF only with the new CMake option -DNETCDF=ON (-DNETCDF_INCLUDE, -DLibNETCDF if it is not found).
+  Without netCDF (NO_CDF) a request for the files gives a warning and the text output
+- An unknown line in input block 11 that begins with NETCDF gives a warning
+
+** Tests **
+
+- Coupled time-dependent case on a structured grid and stationary case with sputtering on a wide grid, with all output
+  of block 11 switched on, serial, MPI (3 processes) and OpenMP (3 threads): each number of the text found in the files.
+  NETCDF_OUTPUT 0: text (but for CPU times), fort.44, fort.46 and b2fstate as before; 1 and 2: the same results
+- Eirene alone with the plasma of the same cases, build without netCDF, input in JSON format
+
+## A. Zito - azito - 4aa781537bf5f111eef42b9b0ffbb617b2a92892
+
 ### Based on azito eb51ae92 (EIRENE 1.2.0)
 
 ** Changes **

@@ -46,6 +46,9 @@ C
       USE EIRMOD_CCONA
       USE EIRMOD_COUTAU
       USE EIRMOD_COMPRT, ONLY: IUNOUT
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SCALE4,
+     .                                EIRENE_NCOUT_INTEGRALS,
+     .                                EIRENE_NCOUT_MATRIX
       USE EIRMOD_CTRCEI, ONLY: TRCSCL
 
       IMPLICIT NONE
@@ -137,6 +140,10 @@ cdr  (direct) primary sources, and secondaries from primary bulk particles
       B(2)=-(PPMLI(0,ISTRA)+WTOTM(0,ISTRA))
       B(3)=-(PPIOI(0,ISTRA)+WTOTI(0,ISTRA))
       B(4)=1._DP
+      IF (ncAsk%TRCSCL) THEN
+        CALL EIRENE_NCOUT_INTEGRALS(ISTRA)
+        CALL EIRENE_NCOUT_MATRIX(NCT_SCALE4,ISTRA,1,P,B)
+      END IF
       IF (TRCSCL) THEN
         write (iunout,'(A,ES14.7)') 'PPATI   ',PPATI(0,ISTRA)
         write (iunout,'(A,ES14.7)') 'WTOTA   ',WTOTA(0,ISTRA)
@@ -556,6 +563,8 @@ C
       CALL EIRENE_MASR4 ('FATM,FMOL,FION,FPHOT            ',
      .             FC(1),FC(2),FC(3),FC(4))
       CALL EIRENE_LEER(2)
+      IF (ncAsk%TRCSCL)
+     .  CALL EIRENE_NCOUT_MATRIX(NCT_SCALE4,ISTRA,2,P,B)
 
       IF (TRCSCL) THEN
         CALL EIRENE_MASAGE('GETSCL4                             ')
@@ -599,6 +608,8 @@ C
      , , ONLY : NLSPCSCL, NLSPCSCL_ON
       USE EIRMOD_CESTIM
      , , ONLY : LB_ATM, LB_MOL, LB_ION, LB_PHOT
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SCALES,
+     .                                EIRENE_NCOUT_MATRIX
       USE EIRMOD_CTRCEI
      , , ONLY : TRCSCL
       IMPLICIT NONE
@@ -973,6 +984,8 @@ C
           END IF
         END DO
 C
+        IF (ncAsk%TRCSCL)
+     .    CALL EIRENE_NCOUT_MATRIX(NCT_SCALES,ISTRA,1,PP,B)
         IF (TRCSCL) THEN
           CALL EIRENE_MASRR1('MATRIX    :',PP,NNP*NNP,NNP)
           CALL EIRENE_MASRR1('RHS VECTOR:',B,NNP,NNP)

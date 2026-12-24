@@ -13,6 +13,9 @@
       use eirmod_COMSIG
       use eirmod_COMSOU
       use eirmod_CPOLYG
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_INPUT14, NCT_FLXSUM,
+     .                                NCT_FLXOLD, EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_PAIRS
       use eirmod_CTRCEI
      , , only: TRCINT
       use eirmod_COMPRT
@@ -1951,6 +1954,13 @@ C*******************************************************************************
       INTEGER :: ISS,NT
 
 C CHECK TABLES
+      IF (ncAsk%TRCINT) THEN
+        CALL EIRENE_NCOUT_ROWI(NCT_INPUT14,[0,NCL],'NCL')
+        DO ISS=1,NSTS
+          IF (eirdiag_nds_ind(ISS).GT.0) CALL EIRENE_NCOUT_ROWI
+     .      (NCT_INPUT14,[ISS,eirdiag_nds_ind(ISS)],'eirdiag_nds_ind')
+        END DO
+      END IF
       IF(TRCINT) THEN
         WRITE(IUNOUT,*) "NCL ", NCL
         DO ISS=1,NSTS
@@ -2253,6 +2263,53 @@ C*******************************************************************************
         WRITE(IUNOUT,*) "TOTAL ", NCL, "CHECKED ", NCL2
       END IF
 
+      IF (ncAsk%TRCINT) THEN
+        DO IS=1,NSTS
+          IND=eirdiag_nds_ind(IS)
+          IF (IND.LT.0) CYCLE
+          IF (eirdiag_nds_ind(IS)+1.EQ.eirdiag_nds_ind(IS+1)) CYCLE
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'SAREA',IS,0,
+     .      SAREA_SUM(IS:IS),SAREA_RES(IND:IND))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLDNA',IS,1,
+     .      WLDNA_RES(1:NATM,IND),WLDNA_SUM(1:NATM,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDA',IS,1,
+     .      EWLDA_RES(1:NATM,IND),EWLDA_SUM(1:NATM,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDEA',IS,1,
+     .      EWLDEA_RES(1:NATM,IND),EWLDEA_SUM(1:NATM,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLDSPTA',IS,1,
+     .      WLDSPTA_RES(1:NATM,IND),WLDSPTA_SUM(1:NATM,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLDNM',IS,1,
+     .      WLDNM_RES(1:NMOL,IND),WLDNM_SUM(1:NMOL,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDM',IS,1,
+     .      EWLDM_RES(1:NMOL,IND),EWLDM_SUM(1:NMOL,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDEM',IS,1,
+     .      EWLDEM_RES(1:NMOL,IND),EWLDEM_SUM(1:NMOL,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDMR',IS,1,
+     .      EWLDMR_RES(1:NMOL,IND),EWLDMR_SUM(1:NMOL,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLDSPTM',IS,1,
+     .      WLDSPTM_RES(1:NMOL,IND),WLDSPTM_SUM(1:NMOL,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLPUMP',IS,1,
+     .      WLPUMP_RES(1:NSPZ,IND),WLPUMP_SUM(1:NSPZ,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDRP',IS,0,
+     .      EWLDRP_RES(IND:IND),EWLDRP_SUM(IS:IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'WLDSPT',IS,0,
+     .      WLDSPT_RES(IND:IND),WLDSPT_SUM(IS:IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXSUM,'EWLDT',IS,0,
+     .      EWLDT_RES(IND:IND),EWLDT_SUM(IS:IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXOLD,'WLDNA',IS,1,
+     .      WLDNA_SUM(1:NATM,IS),WLDNA(NLIM+IS,1:NATM,0)*ELCHA)
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXOLD,'WLDNM',IS,1,
+     .      WLDNM_SUM(1:NMOL,IS),WLDNM(NLIM+IS,1:NMOL,0)*ELCHA)
+          FSUM=SUM(EWLDA_SUM(:,IS))+SUM(EWLDM_SUM(:,IS))-
+     .         SUM(EWLDEA_SUM(:,IS))-SUM(EWLDEM_SUM(:,IS))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXOLD,'WLDNEK',IS,0,
+     .      [FSUM],WLDNEK(NLIM+IS:NLIM+IS,0))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXOLD,'WLDPEB',IS,0,
+     .      EWLDRP_SUM(IS:IS),WLDPEB(NLIM+IS:NLIM+IS,0))
+          CALL EIRENE_NCOUT_PAIRS(NCT_FLXOLD,'WLDNEP',IS,0,
+     .      [SUM(EWLDMR_SUM(:,IS))],WLDNEP(NLIM+IS:NLIM+IS,0))
+        END DO
+      END IF
       IF(TRCINT) THEN
         WRITE(IUNOUT,*)
         WRITE(IUNOUT,*) "WNEUTRAL_FLUX CONTROL SUMS"

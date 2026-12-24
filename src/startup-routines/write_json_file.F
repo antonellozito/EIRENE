@@ -15,6 +15,7 @@
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: netcdfOutput, netcdfAppend
       USE EIRMOD_CTRCEI
       USE EIRMOD_CCOUPL
       USE EIRMOD_CGEOM
@@ -1841,6 +1842,10 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
 !      call json%add(me,'TRCDBGC',trcdbgc)
       call json%add(me,'TRCHKTIM',trchktim)
       call json%add(me,'TRCSCL',trcscl)
+      if (netcdfOutput /= 0)
+     .  call json%add(me,'NETCDF_OUTPUT',netcdfOutput)
+      if (netcdfAppend /= 0)
+     .  call json%add(me,'NETCDF_APPEND',netcdfAppend)
 
       call json%add(me,'TRCSRC',trcsrc)
 

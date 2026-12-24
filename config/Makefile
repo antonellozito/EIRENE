@@ -206,6 +206,19 @@ include ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
 MAKES+= ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
 endif
 
+# netCDF output files (NETCDF_OUTPUT in input block 11)
+ifdef LD_NETCDF
+ifdef NCDIR
+INCLUDE += -I${NCDIR}/include
+endif
+ifdef NCFDIR
+INCLUDE += -I${NCFDIR}/include
+endif
+LDLIBS += ${LD_NETCDF}
+else
+EIRENE_DEFINES += -DNO_CDF
+endif
+
 # Automatic arrays of the hot particle-tracking routines on the stack, as in
 # src/CMakeLists.txt (the reason is given there)
 ifeq ($(COMPILER),gfortran)

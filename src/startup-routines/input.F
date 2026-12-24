@@ -106,6 +106,9 @@ C
       USE EIRMOD_COMSIG
       USE EIRMOD_CREF
       USE EIRMOD_CGRID
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_PHASE,
+     .                                EIRENE_NCOUT_SHOW,
+     .                                EIRENE_NCOUT_HIDE
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_COMPRT
@@ -315,6 +318,7 @@ C
 C  READ TEXT DESCRIBING THE RUN, 100--199
 C
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('before reading',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time before reading ',tpb2-tpb1
       tpb1 = tpb2
 
@@ -371,6 +375,7 @@ cdr This problem-specific part is done further below. First:
 cdr Set some derived input data from blocks 1 to 13.
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('after reading',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time after reading ',tpb2-tpb1
       tpb1 = tpb2
 C
@@ -427,6 +432,7 @@ C  READ DATA IN INTERFACING SUBROUTINE INFCOP  1400 -- 1499
 C
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('before block 14',tpb2-tpb1)
       IF (TRCTIM)
      > write (iunout,*) ' CPU time before block 14 ',tpb2-tpb1
       tpb1 = tpb2
@@ -511,6 +517,7 @@ C  COPY USER SPECIFIC DATA TO FILE user_data.input
       END IF
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('after if0cop',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time after if0cop ',tpb2-tpb1
       tpb1 = tpb2
 C
@@ -542,12 +549,14 @@ C
 
 C
 C  WRITE JSON FILE
+      CALL EIRENE_NCOUT_SHOW
       IF (LRDJSON) THEN
         CALL EIRENE_WRITE_JSON_AMData('eirene_AMData.json')
         CALL EIRENE_WRITE_JSON_FILE('eirene_input_json.out')
       ELSE
         CALL EIRENE_WRITE_JSON_FILE('eirene.input.json')
       END IF
+      CALL EIRENE_NCOUT_HIDE
 
 !  REMOVE LIST OF REFLECTION MODELS
 !  MOVED HERE AS TO BE AVAILABLE FOR WRITING ON JSON-FILE
@@ -557,6 +566,7 @@ C  WRITE JSON FILE
       CALL EIRENE_PAGE
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('before grid',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time before grid ',tpb2-tpb1
       tpb1 = tpb2
 
@@ -793,6 +803,7 @@ C
 CVK END
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('before plasma definition',tpb2-tpb1)
       IF (TRCTIM)
      . write (iunout,*) ' CPU time before plasma definition ',tpb2-tpb1
       tpb1 = tpb2
@@ -822,6 +833,7 @@ C  OR    : FROM COMMON BRAEIR (NLPLAS)
       ENDIF
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('if1cop',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time for if1cop ',tpb2-tpb1
       tpb1 = tpb2
 C
@@ -915,6 +927,7 @@ C
         CALL EIRENE_PLAUSR
 
         TPB2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('plausr',tpb2-tpb1)
         IF (TRCTIM) write (iunout,*) ' CPU time for plausr ',tpb2-tpb1
         tpb1 = tpb2
 
@@ -941,6 +954,7 @@ C
         CALL EIRENE_PLASMA_DERIV(0)
 
         TPB2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('plasma_deriv',tpb2-tpb1)
         IF (TRCTIM)
      >   write (iunout,*) ' CPU time for plasma_deriv ',tpb2-tpb1
         tpb1 = tpb2
@@ -956,6 +970,7 @@ cdr from previous iteration, set in calls to modbgk.f, modphot.f  etc.
      .      call eirene_replace_stored
 
         TPB2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('setamd',tpb2-tpb1)
         IF (TRCTIM) write (iunout,*) ' CPU time for setamd ',tpb2-tpb1
         tpb1 = tpb2
 C
@@ -964,6 +979,7 @@ C
         IF (NFILEL.EQ.1) CALL EIRENE_WRPLAM(TRCFLE,'INPUT 1')
 
         TPB2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('wrplam',tpb2-tpb1)
         IF (TRCTIM) write (iunout,*) ' CPU time for wrplam ',tpb2-tpb1
         tpb1 = tpb2
 
@@ -1003,6 +1019,7 @@ C
       ENDIF
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('after plasma definition',tpb2-tpb1)
       IF (TRCTIM)
      > write (iunout,*) ' CPU time after plasma definition ',tpb2-tpb1
       tpb1 = tpb2
@@ -1220,6 +1237,7 @@ cdr  only keep traj(jtrj) for line of sight spectra.
      .   ALLOCATE(BACK_SPEC(NBACK_SPEC))
 
       TPB2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('at end of input',tpb2-tpb1)
       if (TRCTIM)
      > write (iunout,*) ' CPU time at end of input ',tpb2-tpb1
       tpb1 = tpb2

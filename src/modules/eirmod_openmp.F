@@ -1154,6 +1154,8 @@ C  which the other threads may run
 
 !!! REPORT: master only, after the loop and the tally reduction.
       SUBROUTINE EIRENE_OMP_TIMER_REPORT(ISTRA,perThread)
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_THREAD,
+     .                                EIRENE_NCOUT_ROW
       INTEGER, INTENT(IN) :: ISTRA
       LOGICAL, INTENT(IN) :: perThread
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
@@ -1174,6 +1176,13 @@ C  which the other threads may run
         WRITE (iunout,'(A,I4,A,64(1X,I8))')
      .    ' OMPTIME stratum',ISTRA,' particles/thread   ',
      .    (loopCount(1,IT),IT=0,EIRENE_NTHREADS-1)
+      END IF
+      IF (ncAsk%TRCTIM) THEN
+        DO IT = 0, EIRENE_NTHREADS-1
+          CALL EIRENE_NCOUT_ROW(NCT_THREAD,
+     .      [REAL([ISTRA,IT],DP),loopTime(2,IT),
+     .       REAL(loopCount(1,IT),DP),reduceTime])
+        END DO
       END IF
 #endif
       RETURN
