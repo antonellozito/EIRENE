@@ -2268,9 +2268,10 @@ C*******************************************************************************
       integer, intent(out) :: ntout
       integer, intent(inout) :: fc_long(nd), fc_short(nd), fc_mult(nd),
      .                          IVX(nd,3)
-      INTEGER, ALLOCATABLE :: KNOTS(:), IPRTS(:)
+      INTEGER, ALLOCATABLE :: KNOTS(:), IPRTS(:), IENDS(:)
       integer :: i, it, is, ifc, nprts, minp, jp,
-     .           ip, is1, ic
+     .           ip, is1, ic, nends
+      real(dp) :: dist, distmx
       logical :: visited(3,ntri)
 
       ntout = 0
@@ -2297,7 +2298,8 @@ C*******************************************************************************
       ntout = count(fc_short /= 0)
 
       ALLOCATE (KNOTS(NKNOT))
-      ALLOCATE (IPRTS(NTOUT))
+      ALLOCATE (IENDS(2*NTIN))
+      ALLOCATE (IPRTS(NTIN))
 
       ivx = 0
       if (ntout < ntin) then
@@ -2328,7 +2330,27 @@ C*******************************************************************************
           end do
           minp = minval(knots,1,knots > 0)
           ic = ic + 1
-          ivx(ic,1:2) = pack([(i,i=1,nknot)],knots == minp)
+          nends = count(knots == minp)
+          iends = 0
+          iends(1:nends) = pack([(i,i=1,nknot)],knots == minp)
+          ivx(ic,1:2) = iends(1:2)
+!  another surface in the middle of the face (e.g. a gas puff) leaves
+!  two pieces of it with two ends each: the ends of the face are the
+!  two farthest from each other
+          if (nends > 2) then
+            distmx = 0._dp
+            do ip = 1, nends-1
+              do jp = ip+1, nends
+                dist = (xtrian(iends(ip))-xtrian(iends(jp)))**2 +
+     .                 (ytrian(iends(ip))-ytrian(iends(jp)))**2
+                if (dist > distmx) then
+                  distmx = dist
+                  ivx(ic,1) = iends(ip)
+                  ivx(ic,2) = iends(jp)
+                end if
+              end do
+            end do
+          end if
           ivx(ic,3) = fc_short(i)
         end do
 
@@ -2345,6 +2367,7 @@ C*******************************************************************************
       end if
 
       DEALLOCATE (KNOTS)
+      DEALLOCATE (IENDS)
       DEALLOCATE (IPRTS)
 
       end subroutine find_surface_parts
