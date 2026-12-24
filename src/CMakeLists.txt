@@ -186,6 +186,75 @@ endif()
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
+# netCDF library, for the output files selected with NETCDF_OUTPUT in input
+# block 11. Within SOLPS-ITER it is the one given in SETUP (NCDIR, LD_NETCDF);
+# there, NO_CDF in SOLPS_CPP means that there is none. Otherwise it is only
+# used on request, because each program linked with the Eirene library then
+# needs it.
+option(NETCDF "Build with the netCDF output files" OFF)
+if(DEFINED ENV{SOLPS_CPP})
+  if("$ENV{SOLPS_CPP}" MATCHES "NO_CDF")
+    set(USE_NETCDF OFF)
+  else()
+    set(USE_NETCDF ON)
+  endif()
+else()
+  set(USE_NETCDF ${NETCDF})
+endif()
+
+if(USE_NETCDF)
+  if(NOT NETCDF_INCLUDE OR NOT LibNETCDF)
+    find_program(NF_CONFIG nf-config)
+  endif()
+  if(NOT NETCDF_INCLUDE)
+    if(NF_CONFIG)
+      execute_process(COMMAND ${NF_CONFIG} --includedir
+                      OUTPUT_VARIABLE NF_CONFIG_INCLUDE
+                      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+    unset(NETCDF_INC_DIR CACHE)
+    find_path(NETCDF_INC_DIR netcdf.inc
+              HINTS $ENV{NCDIR}/include $ENV{NCFDIR}/include
+                    $ENV{NETCDF_FORTRAN_HOME}/include $ENV{NETCDF_HOME}/include
+                    ${NF_CONFIG_INCLUDE})
+  else()
+    set(NETCDF_INC_DIR ${NETCDF_INCLUDE})
+  endif()
+  if(NOT LibNETCDF)
+    if(NOT "$ENV{LD_NETCDF}" STREQUAL "")
+      # the options may contain a command in backquotes
+      execute_process(COMMAND sh -c "echo $ENV{LD_NETCDF}"
+                      OUTPUT_VARIABLE NETCDF_LINK
+                      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    elseif(NF_CONFIG)
+      execute_process(COMMAND ${NF_CONFIG} --flibs
+                      OUTPUT_VARIABLE NETCDF_LINK
+                      OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    endif()
+  else()
+    set(NETCDF_LINK ${LibNETCDF})
+  endif()
+  separate_arguments(NETCDF_LINK UNIX_COMMAND "${NETCDF_LINK}")
+endif()
+
+if(USE_NETCDF AND EXISTS "${NETCDF_INC_DIR}/netcdf.inc")
+  message(STATUS " netCDF include path " ${NETCDF_INC_DIR})
+  message(STATUS " netCDF libraries " "${NETCDF_LINK}")
+  include_directories(${NETCDF_INC_DIR})
+else()
+  if(USE_NETCDF)
+    message(STATUS "netCDF file netcdf.inc not found.")
+    message(STATUS "Use -DNETCDF_INCLUDE=\"<directory>\" and -DLibNETCDF=\"<link options>\" to set it if available.")
+  elseif(NOT DEFINED ENV{SOLPS_CPP})
+    message(STATUS "Use -DNETCDF=ON to build with the netCDF output files.")
+  endif()
+  message(STATUS "Code will be compiled with NO_CDF option.")
+  add_definitions(-DNO_CDF)
+  set(NETCDF_LINK "")
+endif()
+
+# - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
 # Control of interface and user-routines to compile.
 if( NOT EIRENE_INTERFACE OR NOT EIRENE_USER-ROUTINES)
   message(STATUS " --  Setting interface and user-routines to compile:")
@@ -753,6 +822,10 @@ if( NOT B25_EIRENE )
   if (LibJSON)
     target_link_libraries(eirene ${LibJSON})
   endif()
+# Link it to the netCDF library.
+  if (NETCDF_LINK)
+    target_link_libraries(eirene ${NETCDF_LINK})
+  endif()
 # Link it to the MPI library.
   if (MPI)
     target_link_libraries(eirene ${MPI_Fortran_LIBRARIES})
@@ -790,6 +863,9 @@ if( NOT B25_EIRENE )
     target_link_libraries(eirenex EIRENE gr_dummy)
     if (LibJSON)
       target_link_libraries(eirenex ${LibJSON})
+    endif()
+    if (NETCDF_LINK)
+      target_link_libraries(eirenex ${NETCDF_LINK})
     endif()
     if (MPI)
       target_link_libraries(eirenex ${MPI_Fortran_LIBRARIES})

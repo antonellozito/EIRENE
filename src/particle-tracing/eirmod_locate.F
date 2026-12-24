@@ -14,6 +14,10 @@ c  eirene_locat2:  deallocate temporary arrays
       USE EIRMOD_CGRID
       USE EIRMOD_CSPEZ
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SOURCE, NCT_RANGE,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_TRACK
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_CTETRA
@@ -327,6 +331,14 @@ C
       IF (NLVOL(ISTRA).AND.NLPLS(ISTRA).AND.NEMOD1.EQ.1) THEN
         WRITE (iunout,*) 'WARNING: NEMOD1=1: NEW MEANING:'
         WRITE (iunout,*) '                   MONOENERGETIC SOURCE'
+      ENDIF
+      IF (ncAsk%TRCSOU) THEN
+        CALL EIRENE_NCOUT_ROW(NCT_SOURCE,
+     .    [REAL([ISTRA,NEMOD1,NEMOD2,NEMOD3],DP),SNORM])
+        DO I=1,NSRFSI(ISTRA)
+          CALL EIRENE_NCOUT_ROWI(NCT_RANGE,
+     .      [ISTRA,I,IICSOR(I),ITISOR(I),IFPSOR(I),IUPSOR(I)])
+        END DO
       ENDIF
       IF (TRCSOU) THEN
         WRITE (iunout,*) 'NEMOD1,NEMOD2,NEMOD3 ',NEMOD1,NEMOD2,NEMOD3
@@ -1847,6 +1859,8 @@ C
 
 C.....................................................................
 C
+              IF (NLTRC.AND.ncAsk%TRCHST)
+     .          CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,24,YIELD1)
               IF (NLTRC.AND.TRCHST) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -1958,6 +1972,8 @@ C  SCORE ALL RELEVANT TALLIES
 C
 C.....................................................................
 C
+              IF (NLTRC.AND.ncAsk%TRCHST)
+     .          CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,25,YIELD2)
               IF (NLTRC.AND.TRCHST) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -2073,6 +2089,8 @@ C
      .                   ISRF(ISPZ,MSURF),ISRT(ISPZ,MSURF))
             ISPZ=ISPEZ(ITYP,IPHOT,IATM,IMOL,IION,IPLS)
 C
+            IF (NLTRC.AND.ncAsk%TRCHST)
+     .        CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,MERGE(22,23,LGPART))
             IF (NLTRC.AND.TRCHST) THEN
 cym
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
@@ -2388,6 +2406,8 @@ c           IF (NLTRC) CALL EIRENE_CHCTRC(X0,Y0,Z0,0,1)
 
 c  parts for plotting emission spectrum removed from here --> development branch
 
+            IF (NLTRC.AND.ncAsk%TRCHST)
+     .        CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,26)
             IF (NLTRC.AND.TRCHST) THEN
               WRITE (iunout,*) 'AFTER RECOMBINATION:'
               CALL EIRENE_MASJ6

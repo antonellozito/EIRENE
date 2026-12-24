@@ -20,6 +20,8 @@ C
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_SET,
+     .                                EIRENE_NCOUT_TAKE
       USE EIRMOD_CTRCEI
       USE EIRMOD_CCOUPL
       USE EIRMOD_CGEOM
@@ -4241,6 +4243,10 @@ cdr  .                  TRCDBGS,TRCDBGG,TRCDBGMPI,TRCDBGC,
 CPB  ACTIVATE SPECIES-RESOLVED CPU CONSUMPTION OPTION
       call json%get(p,'TRCHKTIM',trchktim,found)
       call json%get(p,'TRCSCL',trcscl,found)
+      call json%get(p,'NETCDF_OUTPUT',i,found)
+      if (found) call eirene_ncout_set('NETCDF_OUTPUT',i)
+      call json%get(p,'NETCDF_APPEND',i,found)
+      if (found) call eirene_ncout_set('NETCDF_APPEND',i)
 
       call json%get(p,'TRCSRC',lhelp,found)
       trcsrc(0:nstra) = lhelp(1:nstra+1)
@@ -4633,6 +4639,8 @@ C
         IF (NLTRA) RAPSDEL=RAPSDEL*DEGRAD
 
       end if
+
+      call eirene_ncout_take
 
       return
 C

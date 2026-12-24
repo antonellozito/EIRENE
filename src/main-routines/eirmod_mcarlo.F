@@ -75,6 +75,11 @@ cym will disappear when parallel zone will encompass the whole code
       USE EIRMOD_BALANCED_STRATEGY
       USE EIRMOD_IMPROVED_STRATEGY
       USE EIRMOD_PRESSURELOOP
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SEED, NCT_FIRST,
+     .                                NCT_HISTORY, EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_PHASE,
+     .                                EIRENE_NCOUT_LAST
 
       IMPLICIT NONE
       PRIVATE
@@ -273,6 +278,7 @@ C  TO RANDOM SAMPLING ROUTINES
       IRNDVH=IRNDVC/2
 
       TIMen=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('init of mcarlo',timen-tim1)
       IF (TRCTIM)
      > write (iunout,*) 'CPU time for init of mcarlo ', timen-tim1
       tim1 = timen
@@ -282,42 +288,50 @@ C
       CALL EIRENE_LEER(1)
       CALL EIRENE_STATS0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('stats0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for stats0 ', tim2-tim1
       tim1 = tim2
       CALL EIRENE_STATS0_SPC
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('stats0_spc',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for stats0_spc ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. REFLEC AND SPUTER
       CALL EIRENE_REFLC0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('reflc0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for reflc0 ', tim2-tim1
       tim1 = tim2
       IF (NPHOT > 0) THEN
         CALL EIRENE_REFLC0_PHOTON
         CALL EIRENE_LINE_CUTOFF
         TIM2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('reflc0_photon',tim2-tim1)
         IF (TRCTIM)
      >   write (iunout,*) 'CPU time for reflc0_photon ', tim2-tim1
         tim1 = tim2
       END IF
       CALL EIRENE_SPUTR0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('sputr0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for sputr0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. SAMVOL
       CALL EIRENE_SAMVL0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('samvl0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for samvl0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. SAMSRF
       CALL EIRENE_SAMSF0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('samsf0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for samsf0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. UPDLIN
       CALL EIRENE_PREPARE_UPDLIN
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('prepare_updlin',tim2-tim1)
       IF (TRCTIM)
      >  write (iunout,*) 'CPU time for prepare_updlin ', tim2-tim1
       tim1 = tim2
@@ -802,6 +816,8 @@ C  INTERNAL DEFAULT FIRST SEED IS TAKEN FOR FIRST STRATUM. FROM THEN ON: NO FURT
 
           ENDIF
 
+          IF (ncAsk%TRCRNF) CALL EIRENE_NCOUT_ROWI(NCT_SEED,
+     .                           [ISTRA,NINITL(ISTRA),ISEED_ISTRA])
           IF (TRCRNF) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -994,6 +1010,7 @@ cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
                 CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
               ENDIF
               IF (TRCLST) CALL EIRENE_OUTLST
+              IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cym exit from the loop not allowed with OpenMP
 cym currently time limit not enforced
@@ -1020,6 +1037,7 @@ cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
               WRITE (iunout,*) 'M.C. HISTORIES THAT SCORED AT CENSUS'
               CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
               IF (TRCLST) CALL EIRENE_OUTLST
+              IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cym see comment above
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -1075,6 +1093,13 @@ c  start the sequence again: the printout must not change the history
                 idumran=ranset_eirene(iseed_iptsi)
                 write (iunout,*) 'iseed,iseed_stratum,rn',
      .                            iseed_iptsi,iseed_istra,RN1
+              ENDIF
+              IF (ncAsk%TRCRNF) THEN
+                RN1=RANF_EIRENE()
+c  start the sequence again: the output must not change the history
+                idumran=ranset_eirene(iseed_iptsi)
+                CALL EIRENE_NCOUT_ROW(NCT_FIRST,[REAL([ISTRA,IPTSI,
+     .                               iseed_iptsi,iseed_istra],DP),RN1])
               ENDIF
 
 c  derive one more seed, for reflec.f. cdr: unfinished....
@@ -1236,6 +1261,11 @@ C
               if (secdel.gt.0.1)
      .          write (iunout,*) 'LONG HISTORY ',npanu,secdel
             ENDIF
+            IF (ncAsk%TRCTIM) THEN
+              IF (.NOT.TRCTIM) SECND2=EIRENE_SECOND_OWN( )
+              CALL EIRENE_NCOUT_ROW(NCT_HISTORY,[REAL(ISTRA,DP),
+     .                              REAL(NPANU,DP),SECND2-SECND1])
+            ENDIF
   100     CONTINUE    !  nparts_loc(istra)
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
@@ -1263,6 +1293,7 @@ C
               CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
             ENDIF
             IF (TRCLST) CALL EIRENE_OUTLST
+            IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP END MASTER
 #endif

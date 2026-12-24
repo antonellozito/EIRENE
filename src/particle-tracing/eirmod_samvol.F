@@ -8,6 +8,9 @@
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_VOLSRC,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_RECOMB
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_COMPRT
@@ -245,7 +248,7 @@ C  SUM OVER SPECIES AND RECOMBINATION TYPE INDICES
     4 CONTINUE
 C
 C
-      IF (TRCSOU.AND.IFPLS.GT.0) THEN
+      IF ((TRCSOU.OR.ncAsk%TRCSOU).AND.IFPLS.GT.0) THEN
 cdr  for diagnostics only: further global primary volume source rates
         EIO=0.
         EEL=0.
@@ -399,6 +402,9 @@ cnh         28.10.2019
           END DO
         END DO
 C
+        IF (ncAsk%TRCSOU)
+     .    CALL EIRENE_NCOUT_RECOMB(LPLSSR,TOT_BREMS)
+        IF (TRCSOU) THEN
         CALL EIRENE_LEER(1)
         WRITE (iunout,*) 'DIAGNOSTICS FROM SUBR. SAMVL0: '
         CALL EIRENE_LEER(1)
@@ -479,6 +485,7 @@ C
           CALL EIRENE_MASAJR('IPLS,TOT.BREMSSTRAHLUNG ',
      .                 TEXTS(ISPZ),JPLS,TOT_BREMS(JPLS))
         END DO
+        END IF
 
       ENDIF    !trcsou
 C
@@ -636,6 +643,8 @@ c
               WRITE (iunout,*) 'SUB-STRATUM WEIGHT REDEFINED'
               CALL EIRENE_MASJ2R
      .          ('IVOLSI,ISTRA,SORWGT     ',IVOLSI,ISTRA,SUMN)
+              IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_VOLSRC,
+     .          [REAL([ISTRA,IVOLSI,IRC,IPLS,ICC],DP),SUMN])
               IF (TRCSOU) THEN
                 CALL EIRENE_MASJ3 ('IRRC,IPLS,ICMX          ',
      .                              IRC ,IPLS,ICC)

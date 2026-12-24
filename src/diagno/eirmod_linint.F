@@ -86,6 +86,7 @@ C
       USE EIRMOD_CGRID
       USE EIRMOD_CGEOM
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, EIRENE_NCOUT_CHORD
       USE EIRMOD_CTRCEI
       USE EIRMOD_CTETRA
       USE EIRMOD_COMPRT
@@ -206,7 +207,7 @@ C          sight lines for EIRENE, output as in sigha.f
 
       SAVE
 
-      NLTRC=TRCSIG.AND.IFIRST.EQ.0.AND.TRCHST
+      NLTRC=(TRCSIG.OR.ncAsk%TRCSIG).AND.IFIRST.EQ.0.AND.TRCHST
       NPANU=0
       SCOS=1.
       IPOLG=1
@@ -462,6 +463,8 @@ C
         end select
       ENDIF
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,1)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.
@@ -680,6 +683,8 @@ C
       IF (ILIIN(MSURF).LE.0) GOTO 14
 C     PERIODICITY (inspired by escape.f):
       IF (ILIIN(MSURF).GE.4) THEN
+        IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .    CALL EIRENE_NCOUT_CHORD(ICHORI,4)
         IF (NLTRC) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -753,6 +758,8 @@ C
       TIME=0.
       IF (NLTRA) PHI=PHIS
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,2)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.
@@ -1069,6 +1076,8 @@ C
       IF (ILIIN(MSURF).LE.0) GOTO 104
 C     PERIODICITY (inspired by escape.f):
       IF (ILIIN(MSURF).GE.4) THEN
+        IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .    CALL EIRENE_NCOUT_CHORD(ICHORI,4)
         IF (NLTRC) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -1081,6 +1090,8 @@ C     PERIODICITY (inspired by escape.f):
         GOTO 104
       ENDIF
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,3)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.

@@ -204,6 +204,19 @@ include ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
 MAKES+= ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
 endif
 
+# netCDF output files (NETCDF_OUTPUT in input block 11)
+ifdef LD_NETCDF
+ifdef NCDIR
+INCLUDE += -I${NCDIR}/include
+endif
+ifdef NCFDIR
+INCLUDE += -I${NCFDIR}/include
+endif
+LDLIBS += ${LD_NETCDF}
+else
+EIRENE_DEFINES += -DNO_CDF
+endif
+
 MODULES := ${patsubst ${SRCDIR}/*/eirmod_%.f,%,${shell echo ${SRCDIR}/*/eirmod_*.f}}
 MODLOCASE:=$(shell echo $(MODULES)| tr A-Z a-z)
 ALLOBJS = ${OBJNOG:%.o=${OBJDIR}/%.o}

@@ -111,6 +111,7 @@ c   LGVAC(...,0)     : background vacuum flag
       USE EIRMOD_COMPRT, ONLY: IUNOUT
       USE EIRMOD_CCONA
       USE EIRMOD_CLOGAU
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_PHASE
       USE EIRMOD_CTRCEI
       USE EIRMOD_CINIT
       USE EIRMOD_CPOLYG
@@ -464,6 +465,7 @@ cdr  ipls       :  set below, after special "density models" are done.
       END DO
 
       tpb2 = EIRENE_second_own()
+      CALL EIRENE_NCOUT_PHASE('log values',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time for log values ',tpb2-tpb1
       tpb1 = tpb2
 c.....................................................................
@@ -556,6 +558,7 @@ cdr  if so, why in corona part?
 c...............................................................corona: done
 
           tpb2 = EIRENE_second_own()
+          CALL EIRENE_NCOUT_PHASE('corona',tpb2-tpb1,ipls)
           IF (TRCTIM)
      .     write (iunout,*) ' CPU time for corona ',ipls,tpb2-tpb1
           tpb1 = tpb2
@@ -688,6 +691,7 @@ c .................................................................colrad done
         END SELECT ! density model
 
         tpb2 = EIRENE_second_own()
+        CALL EIRENE_NCOUT_PHASE('colrad',tpb2-tpb1,ipls)
         IF (TRCTIM)
      .   write (iunout,*) ' CPU time for colrad ',ipls,tpb2-tpb1
         tpb1 = tpb2
@@ -705,6 +709,7 @@ c .................................................................colrad done
       NBACK_SPEC = IBS
 
       tpb2 = EIRENE_second_own()
+      CALL EIRENE_NCOUT_PHASE('density models',tpb2-tpb1)
       IF (TRCTIM)
      . write (iunout,*) ' CPU time for density models ',tpb2-tpb1
       tpb1 = tpb2

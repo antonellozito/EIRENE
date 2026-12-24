@@ -31,6 +31,8 @@ c  EIRENE_PLMESH: plots these contours, using GR plot software.
       USE EIRMOD_CGRPTL
       USE EIRMOD_CTRIG
       USE EIRMOD_CGRID
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_CONTOUR,
+     .                                EIRENE_NCOUT_ROW
       USE EIRMOD_CTRCEI
       IMPLICIT NONE
 
@@ -371,6 +373,14 @@ C STUECKE DER AKTUELLEN KONTOUR WERDEN SORTIERT
           WRITE(iunout,*) 'CLOSED CONTOUR ',ICONT
         ENDIF
 
+        IF (ncAsk%TRCSUR) THEN
+          DO I=1,IPOIN
+            CALL EIRENE_NCOUT_ROW(NCT_CONTOUR,
+     .        [REAL([ICONT,I,IDIAG(I),IRIP(I,1),IRIP(I,2)],DP),
+     .         PARTCONT(I,1,1),PARTCONT(I,1,2),
+     .         PARTCONT(I,2,1),PARTCONT(I,2,2)])
+          END DO
+        END IF
         IF (TRCSUR) THEN
           do i=1,ipoin
             write(iunout,'(1X,I4,3(1X,I4),4(1X,G14.7))') i,idiag(i),
