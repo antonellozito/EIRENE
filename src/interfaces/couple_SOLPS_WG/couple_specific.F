@@ -1426,21 +1426,17 @@ C=======================================================================
       USE EIRMOD_PRECISION
       USE EIRMOD_PARMMOD
       USE EIRMOD_BRAEIR
-      USE EIRMOD_COMUSR, only : nplsi, nmassp, ncharp, nchrgp
       USE EIRMOD_WNEUTRALS
 
       IMPLICIT NONE
 
       integer, intent(out) :: ncvp, ncip, nfcp
       integer, intent(in) :: iun, iunout, nflai
-      integer :: i, j, ipls, ipl, ntr_ion, inmass, inchar, inchrg, ier
-      real(dp) :: pmass, pchar, pchrg, dumpsi, dumf
+      integer :: i, j, ipls, ntr_ion, ier
+      real(dp) :: dumpsi, dumf
       CHARACTER(256) :: sstr, line
       external :: eirene_locstr, eirene_exit_own
 
-      inmass = 0
-      inchar = 0
-      inchrg = 0
       ncvp = 0
 
 c misc plasma data:
@@ -1481,22 +1477,8 @@ c loop over species:
           read(iun,'(a)') line
         enddo
 
-        read(line,*) pmass,pchar,pchrg
-        inmass = nint(pmass)
-        inchar = nint(pchar)
-        inchrg = nint(pchrg)
-
-        ipl = 0
-        do i=1,nplsi
-
-          if (nmassp(i) /= inmass) cycle
-          if (ncharp(i) /= inchar) cycle
-          if (nchrgp(i) /= inchrg) cycle
-
-          ipl = i
-          if (ipl.ne.0) exit
-        end do
-
+!  line: mass, nuclear charge and (mean) charge of the fluid, which is
+!  the B2.5 fluid of this number (IFLB), whatever its charge is
         read(iun,*) ntr_ion
        
         if (ntr_ion /= ncip) then
@@ -1507,8 +1489,8 @@ c loop over species:
         endif
 
         do i = 1, ncip
-          read (iun,*) j, tib(i), dnib(i,ipl), 
-     .                 vxb(i,ipl), vyb(i,ipl), vzb(i,ipl)
+          read (iun,*) j, tib(i), dnib(i,ipls),
+     .                 vxb(i,ipls), vyb(i,ipls), vzb(i,ipls)
         end do
       end do
 

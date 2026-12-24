@@ -4,15 +4,12 @@
       use eirmod_precision
       use eirmod_parmmod
       use eirmod_braeir
-      use eirmod_comusr, only : nmassp, ncharp, nchrgp
 
       implicit none
 
       integer, intent(in) :: iun, iunout, ntrg, nflai
 !pb      integer, intent(out) :: nfc
-      integer :: i, j, ipl, ntr_ion, inmass, inchar, inchrg,
-     .           ntrgi, ier, ifl, ndat, itrg
-      real(dp) :: pmass, pchar, pchrg
+      integer :: i, j, ntr_ion, ntrgi, ier, ifl, ndat, itrg
       CHARACTER(256) :: sstr, line
       external :: eirene_locstr, eirene_exit_own
 
@@ -80,22 +77,8 @@ c read data for ion IFL and target ITRG
           endif
           call eirene_skip_comments(iun,line)
 
-          read(line,*) pmass,pchar,pchrg
-          inmass = nint(pmass)
-          inchar = nint(pchar)
-          inchrg = nint(pchrg)
-
-          ipl = 0
-          do i=1,nflai
-
-            if (nmassp(i) /= inmass) cycle
-            if (ncharp(i) /= inchar) cycle
-            if (nchrgp(i) /= inchrg) cycle
-
-            ipl = i
-            if (ipl.ne.0) exit
-          end do
-
+!  line: mass, nuclear charge and (mean) charge of the fluid, which is
+!  the B2.5 fluid of this number (IFLB), whatever its charge is
           read(iun,*) ntr_ion
 
           if (ntr_ion /= ndat) then
@@ -107,12 +90,12 @@ c read data for ion IFL and target ITRG
 
           do i = 1, ndat
             read (31,*)
-     .        j,trgt(itrg)%flux(i,ipl),trgt(itrg)%tit(i),
-     .          trgt(itrg)%dnit(i,ipl),trgt(itrg)%vxt(i,ipl),
-     .          trgt(itrg)%vyt(i,ipl),trgt(itrg)%vzt(i,ipl),
-     .          trgt(itrg)%fi(i,ipl),trgt(itrg)%fel(i,ipl),
-     .          trgt(itrg)%vpart(i,ipl),trgt(itrg)%mach(i,ipl),
-     .          trgt(itrg)%usr(i,ipl),trgt(itrg)%zit(i,ipl)
+     .        j,trgt(itrg)%flux(i,ifl),trgt(itrg)%tit(i),
+     .          trgt(itrg)%dnit(i,ifl),trgt(itrg)%vxt(i,ifl),
+     .          trgt(itrg)%vyt(i,ifl),trgt(itrg)%vzt(i,ifl),
+     .          trgt(itrg)%fi(i,ifl),trgt(itrg)%fel(i,ifl),
+     .          trgt(itrg)%vpart(i,ifl),trgt(itrg)%mach(i,ifl),
+     .          trgt(itrg)%usr(i,ifl),trgt(itrg)%zit(i,ifl)
           end do
 
         end do
