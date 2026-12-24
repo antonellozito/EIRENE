@@ -526,15 +526,18 @@ C  SPUTTERED FLUXES,  EMITTED FROM SURFACE
 C  TALLY NTLSA=82 (SEE PARMMOD.F)
 C   ADDIT. TALLIES, SUBR. UPSUSR.F
 C   TXTTLW IS OVERWRITTEN BY INPUT BLOCK 10D
-      TXTTLW(1,82)='ADDITIONAL SURFACE TALLY, SUBR. UPSUSR.F         '
+      WHERE (TXTTLW(:,82) == ' ')
+     .  TXTTLW(:,82)='ADDITIONAL SURFACE TALLY, SUBR. UPSUSR.F         '
 C  TALLY NTLSR=83 (SEE PARMMOD.F)
 C   ADDIT. TALLIES, ALGEBRAIC EXPRESSION IN EXISTING TALLIES
 C   TXTTLW IS OVERWRITTEN BY INPUT BLOCK 10E
-      TXTTLW(1,83)='ALGEBRAIC EXPRESSION IN SURFACE-AVERAGED TALLIES '
+      WHERE (TXTTLW(:,83) == ' ')
+     .  TXTTLW(:,83)='ALGEBRAIC EXPRESSION IN SURFACE-AVERAGED TALLIES '
 C  PUMPED FLUXES
       TXTTLW(1,84)='PUMPED FLUX BY SPECIES                           '
 C
       DO J=1,NTALS
+        IF (J == NTLSA .OR. J == NTLSR) CYCLE
         TXTTLW(2:N2MX,J)=TXTTLW(1,J)
       END DO
 C  particle fluxes
@@ -627,10 +630,13 @@ c  sputter tallies
       TXTUNW(1,79)='AMP                     '
       TXTUNW(1,80)='AMP                     '
       TXTUNW(1,81)='AMP                     '
-      TXTUNW(1,82)='TO BE READ              '    ! ADD. SURF. TALLY
-      TXTUNW(1,83)='TO BE READ              '    ! ALG. SURF. TALLY
+      WHERE (TXTUNW(:,82) == ' ')               ! ADD. SURF. TALLY
+     .  TXTUNW(:,82)='TO BE READ              '
+      WHERE (TXTUNW(:,83) == ' ')               ! ALG. SURF. TALLY
+     .  TXTUNW(:,83)='TO BE READ              '
       TXTUNW(1,84)='AMP                     '    ! PUMPED FLUX
       DO J=1,NTALS
+        IF (J == NTLSA .OR. J == NTLSR) CYCLE
         TXTUNW(2:N2MX,J)=TXTUNW(1,J)
       END DO
 
@@ -1572,7 +1578,7 @@ C
         IF (NLSPCSCL_ION) THEN
           DO JION=1, NIONI
             IAD = EIRENE_INDIRECT_ADDRESS(IION,JION,NION)
-            CALL EIRENE_TEXT_COMBINE(TEXTS(ISPZ),TEXTS(NSPAM+IMOL),
+            CALL EIRENE_TEXT_COMBINE(TEXTS(ISPZ),TEXTS(NSPAM+JION),
      .                               TXTSPC(IAD,24))
           END DO
         END IF
@@ -2361,10 +2367,11 @@ C
         END IF
       END DO
 C
-      TXTSPW(1,42)='                        '
-      TXTSPW(1,43)='                        '
-      TXTSPW(1,44)='                        '
-      TXTSPW(1,45)='                        '
+C
+C  PUMPED FLUXES: ALL SPECIES
+      DO ISPZ=1,NSPTOT
+        TXTSPW(ISPZ,NTALS)=TEXTS(ISPZ)
+      END DO
 C
       RETURN
       END SUBROUTINE EIRENE_STTXT1

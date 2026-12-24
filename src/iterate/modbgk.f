@@ -107,7 +107,7 @@ C   GBGKV == BGKV EVERYWHERE
      .            FACT1, FACT2, FACTNEW, RMAS1, RMAS2, A_ROBIN,
      .            RESE, RESM, TBEL, DOLD, DEIMIN,
      .            DEL, TII, CNDYN, RRN, RATE, RESN, RATN, RRE, RRM,
-     .            RM1, RM2, TCSUM,
+     .            RM1, RM2, TCSUM, VCSUM,
      .            RESDEN, RESENE, RESMOM,
      .            RATDEN, RATENE, RATMOM
       INTEGER, ALLOCATABLE :: ITYP1(:), ITYP2(:), ISPZ1(:), ISPZ2(:),
@@ -829,6 +829,7 @@ cdr for testing...
 cdr choose any of the two...
         ICROSS=ICROSS1
         TCSUM=0
+        VCSUM=0
         IPLSTI1 = MPLSTI(IPLS1)
         IPLSTI2 = MPLSTI(IPLS2)
 
@@ -871,12 +872,15 @@ cdr  but not for VELOEL sampling, nor for energy and eplel3 scoring.
           TIIN(IPLSTI1,IRAD)=TS1
           TIIN(IPLSTI2,IRAD)=TS1
 
-          TCSUM=TCSUM+TS1*VOL(IRAD)   !VK FOR DIAGNOSTIC
+          IF (NSTGRD(IRAD) == 0) THEN
+            TCSUM=TCSUM+TS1*VOL(IRAD)   !VK FOR DIAGNOSTIC
+            VCSUM=VCSUM+VOL(IRAD)
+          END IF
         ENDDO
         IF (TRCMOD)
      f     WRITE(iunout,*) "MODBGK: AVERAGE CROSS-COLLISION TEMPERATURE"
      .                     ," IPLSTI1, IPLSTI2",
-     .                        IPLSTI1, IPLSTI2,TCSUM/SUM(VOL)
+     .                        IPLSTI1, IPLSTI2,TCSUM/VCSUM
 
   800   CONTINUE
 

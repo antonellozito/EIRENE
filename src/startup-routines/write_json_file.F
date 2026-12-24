@@ -1743,11 +1743,11 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
 ! algebraic surface tallies
       do j = 1, NALSI
         call json%create_object(als,'')
-        call json%add(alg,'CHRTLS',chrtls(j))
-        call json%add(alg,'TXTTLW',txttal(j,ntlsr))
-        call json%add(alg,'TXTSPW',txtspc(j,ntlsr))
-        call json%add(alg,'TXTUNW',txtunt(j,ntlsr))
-        call json%add(blk_10e,alg)
+        call json%add(als,'CHRTLS',chrtls(j))
+        call json%add(als,'TXTTLW',txttlw(j,ntlsr))
+        call json%add(als,'TXTSPW',txtspw(j,ntlsr))
+        call json%add(als,'TXTUNW',txtunw(j,ntlsr))
+        call json%add(blk_10e,als)
       end do
 
 ! spectra
@@ -1867,7 +1867,7 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
          call json%create_object(srf,'')
          nsrf = nprsrf(j)
          if (nsrf > nlim) nsrf = -(nsrf-nlim)
-         if (nsrf == nstsi+1) nsrf = 0
+         if (nsrf == -(nstsi+1)) nsrf = 0
          call json%add(srf,'NSRF',nsrf)
          call json%add(srf,'NTLS',nprtls(j))
          call json%add(srf,'NFLGS',nflags(j))
@@ -1939,8 +1939,8 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
         call json%add(plstd,'PL3S',pl3s(j))
         call json%add(plstd,'TEXTLS',textls(j))
         call json%add(plstd,'IPLTS',iplts(j))
-        call json%add(plstd,'IPLAS',iplas(j,1:iplta(j)))
-        call json%add(plstd,'IPLES',iples(j,1:iplta(j)))
+        call json%add(plstd,'IPLAS',iplas(j,1:iplts(j)))
+        call json%add(plstd,'IPLES',iples(j,1:iplts(j)))
         call json%add(plstds,plstd)
       end do
       call json%add(me,plstds)

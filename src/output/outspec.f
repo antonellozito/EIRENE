@@ -28,7 +28,7 @@ cdr  oct.2014:  parameter istr (stratum number) in argument list
       INTEGER :: IOUT, ISPC, I, IT, IE, IEND, IINI, D
       REAL(DP) :: EN,EN1,EN2
       CHARACTER(10) :: TEXTYP(0:4)
-      CHARACTER(8) :: UNITINT(1:3), UNITOUT
+      CHARACTER(8) :: UNITINT(1:3), UNITVOL(1:3), UNITOUT
       EXTERNAL :: EIRENE_LEER
 
 C  SPECTRA
@@ -48,6 +48,9 @@ cdr units of energy integrated totals
       UNITINT(1)= '(AMP)   '
       UNITINT(2)= '(WATT)  '
       UNITINT(3)= '(DYN)   '
+      UNITVOL(1)= '(#/CM3) '
+      UNITVOL(2)= '(EV/CM3)'
+      UNITVOL(3)= '(MOM.)  '
       UNITOUT   = '(?)     '
 
       IADTYP(0:4) = (/ 0, NSPH, NSPA, NSPAM, NSPAMI /)
@@ -90,6 +93,7 @@ cdr  this option apparently does not exist yet, in update_spectrum
           END IF
 
         ELSE IF (ESTIML(ISPC)%ISRFCLL == 1) THEN
+          UNITOUT=UNITVOL(IT)
 cdr  "cell-based spectra", scoring cell (coarse grid)
           WRITE (IOUT,'(A,A,I6)') ' SPECTRUM CALCULATED FOR',
      .                   ' SCORING CELL ',I
@@ -110,6 +114,7 @@ cdr  "cell-based spectra", scoring cell (coarse grid)
           END IF
 
         ELSE IF (ESTIML(ISPC)%ISRFCLL == 2) THEN
+          UNITOUT=UNITVOL(IT)
 cdr  "cell-based spectra", geometry cell (fine grid)
 cdr  otherwise: identical code as above
           WRITE (IOUT,'(A,A,I6)') ' SPECTRUM CALCULATED FOR',

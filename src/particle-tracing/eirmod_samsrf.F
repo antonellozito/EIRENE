@@ -653,7 +653,7 @@ c  towards surface normal.
                 TESH=TESTEP(ISTEP,K)
 CDR  THIS NEXT LOOP CAN GO OUT: IT IS NEEDED ONLY ONCE, NOT FOR EACH IPLS.
                 DO IP=1,NPLSI
-                  IPLSV = MPLSV(ISPZ)
+                  IPLSV = MPLSV(IP)
                   VPSH(IP)=SQRT(VXSTEP(IPLSV,ISTEP,K)**2
      .                         +VYSTEP(IPLSV,ISTEP,K)**2
      .                         +VZSTEP(IPLSV,ISTEP,K)**2)
@@ -673,7 +673,7 @@ CDR
      .                  FLX(NSPSTI(ISTEP):NSPSTE(ISTEP)).GT.0.D0)
 C
           WRITE (iunout,*) 'FUNCTION STEP NO. ',ISTEP,': '
-          WRITE (IUNOUT,*) 'FLUXES IN AMP/CM**2 '
+          WRITE (IUNOUT,*) 'FLUXES IN AMP/CM '
           IF (NANZ.LE.5) THEN
             WRITE (iunout,
      .       '(1X,A4,A12,5(2X,A7,I2,A1))')
@@ -910,7 +910,8 @@ C
               CALL EIRENE_MASR2('XI,XE           ',
      .                       XI(2,ISRFS,ISTRAI),XE(2,ISRFS,ISTRAI))
               DO ISP=1,NANZ
-                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',ISP,
+                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',
+     .                ISPZD(ISP),
      .                (XE(2,ISRFS,ISTRAI)-XI(2,ISRFS,ISTRAI))*
      .                 FLX(ISPZD(ISP))
               END DO
@@ -928,7 +929,8 @@ C
               CALL EIRENE_MASR2('XI,XE           ',
      .                       XI(3,ISRFS,ISTRAI),XE(3,ISRFS,ISTRAI))
               DO ISP=1,NANZ
-                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',ISP,
+                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',
+     .                ISPZD(ISP),
      .                (XE(3,ISRFS,ISTRAI)-XI(3,ISRFS,ISTRAI))*
      .                 FLX(ISPZD(ISP))
               END DO

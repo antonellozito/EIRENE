@@ -14,6 +14,47 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/eirene_netcdf_output - 1cdbc95cf19ced9a0abe79a07522061d4d0d21e8
+
+### Based on SOLPS_develop 1cdbc95c (EIRENE 1.2.0)
+
+** Changes **
+
+Bugs in the output requested in input block 11. Only printed numbers, texts and switches change, not the results of a
+run, with one exception (TRCRNF, see below):
+
+- Global balances: particles and energy lost due to the generation or fluid limit were missing in the balances of the
+  test ions and in the energy balance of the molecules
+- Tallies resolved by the source species: wrong numbers if only some of the species are printed (OUTEIR), wrong
+  bounds of the reflected fluxes from atoms (eirmod_cestim)
+- Spectra: the standard deviation printed was the one of the last history (SDV), not the one of the run (SGM); spectra
+  with negative values were not normalised; the units are per eV, not per bin; units of the spectra in cells
+- Switches of the sputter tallies (surface tallies 51 to 75): the names in eirmod_cestim were ordered by the incident
+  species, the data by the sputtered species. Switching off a tally of two different types of particles removed the
+  storage of another one, which was still scored. Table 3a of the manual now has the order of the data, too
+- Sputter tallies resolved by the source species (NLSPCSPT): their names and units were written beyond the end of the
+  arrays at the start, the printout used wrong bounds (entries missing or read from other tallies), tally 74 had the
+  wrong size (corrections by N. Shtyrkhunov, branch feature/shtyrkn/fix_sput_tallies)
+- JSON input: the switches of the surface tallies acted on the volume tallies; additional surface tallies were read
+  from the wrong key. JSON copy of the input: algebraic surface tallies, the time horizon in the list of surface
+  tallies and the species of plots of standard deviations were wrong
+- Names of three sputter fluxes in the balances, second species in the printout of covariances, names and units of
+  additional and algebraic surface tallies, species of the pumped fluxes
+- TRCRNF: the printout used up one random number, so that a run with TRCRNF differed from the run without it
+- TRCHKTIM: the times per species were shared by all OpenMP threads without protection
+- TRCSOU: running index instead of the species number, velocity of another species in the sheath energy flux, unit
+- TRCCEN: with an empty census, numbers that had never been set were printed
+- TRCMOD: the average temperature of the BGK species counted the volume of the averaging cells twice
+- TRCGRD, TRCREC: numbers with more digits than the format (triangles above 9999)
+- TRCSUR: IGJUM0 was printed shifted by one surface
+- TRCTAL: some tallies were listed three times
+
+** Tests **
+
+- Coupled time-dependent case on a structured grid and stationary case with sputtering on a wide grid, all output of
+  block 11 switched on, serial, OpenMP and MPI: b2fstate bit-identical to the version before, printed output different
+  only in the lines named above
+
 ## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
 
 ** Changes **

@@ -427,7 +427,7 @@ cdr  further components: vectorial tallies 23 and 24
      .            ITAL,trim(TXTPLS(1*NPLSV+1,ITAL)),', SMOOTHED'
                 WRITE (IUNOUT,'(I6,1X,A,A10)')
      .            ITAL,trim(TXTPLS(2*NPLSV+1,ITAL)),', SMOOTHED'
-              elseif (ital.le.24) then
+              elseif (ital.eq.24) then
                 WRITE (IUNOUT,'(I6,1X,A,A10)') ITAL,
      .            trim(TXTPLS(1*NPLS+1,ITAL)),', SMOOTHED'
                 WRITE (IUNOUT,'(I6,1X,A,A10)') ITAL,

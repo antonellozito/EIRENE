@@ -336,7 +336,7 @@ cdr  ?? scaling with bulk flux ??
             PAATI2(0:NATM,LB_ATM:NATM) => PAATI(:,ISTRA)
             PAATI2(IATM,1:NATMI) = PAATI2(IATM,1:NATMI)*FATM(1:NATMI)
             PAATI(IATM,ISTRA) = SUM(PAATI2(IATM,1:NATMI))
-            PRFAAI2(0:NATM,0:NATM) => PRFAAI(:,ISTRA)
+            PRFAAI2(0:NATM,LB_ATM:NATM) => PRFAAI(:,ISTRA)
             PRFAAI2(IATM,1:NATMI) = PRFAAI2(IATM,1:NATMI)*FATM(1:NATMI)
             PRFAAI(IATM,ISTRA) = SUM(PRFAAI2(IATM,1:NATMI))
 #else
@@ -424,7 +424,7 @@ cdr  ?? scaling with bulk flux ??
             PPHATI2(IATM,1:NPHOT) = PPHATI2(IATM,1:NPHOT)*
      .                              FPHOT(1:NPHOTI)
             PPHATI(IATM,ISTRA) = SUM(PPHATI2(IATM,1:NPHOT))
-            PRFPHAI2(0:NATM,0:NPHOT) => PRFPHAI(:,ISTRA)
+            PRFPHAI2(0:NATM,LB_PHOT:NPHOT) => PRFPHAI(:,ISTRA)
             PRFPHAI2(IATM,1:NPHOTI) = PRFPHAI2(IATM,1:NPHOTI)*
      .                                FPHOT(1:NPHOTI)
             PRFPHAI(IATM,ISTRA) = SUM(PRFPHAI2(IATM,1:NPHOTI))

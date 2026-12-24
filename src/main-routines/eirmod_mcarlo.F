@@ -1070,9 +1070,10 @@ C  FOR TEST ONLY: PRINT FIRST RANDOM NUMBER PER TRAJECTORY
               IF (TRCRNF) THEN
                 call eirene_leer(1)
                 write (iunout,*) 'new particle ',iptsi
-                RN1=RANF_EIRENE()  ! sacrifice one random number
-                                   ! for testing random sequence
-                write (iunout,*) 'iseed,iseed_next,rn',
+                RN1=RANF_EIRENE()
+c  start the sequence again: the printout must not change the history
+                idumran=ranset_eirene(iseed_iptsi)
+                write (iunout,*) 'iseed,iseed_stratum,rn',
      .                            iseed_iptsi,iseed_istra,RN1
               ENDIF
 

@@ -3885,7 +3885,7 @@ C
      .  ('*** 10D. DATA FOR ADDITIONAL SURFACE TALLIES')
 
       if (nadsi > 0) then
-        call json%get_child(p,'ADD_VOL_TAL',padsi,found)
+        call json%get_child(p,'ADD_SRF_TAL',padsi,found)
         call json%info(padsi,n_children=nsi)
         if (nsi /= nadsi) then
           write (iunout,*)
@@ -4359,11 +4359,11 @@ c  overrule default switching on/off of surface-averaged tallies
         deallocate(ihelp)
 
         do j = 1, ntlsout
-          IF ((ITLSOUT(J) /= 0) .AND. (ABS(ITLSOUT(J)) <= NTALV)) THEN
+          IF ((ITLSOUT(J) /= 0) .AND. (ABS(ITLSOUT(J)) <= NTALS)) THEN
             IF (ITLSOUT(J) < 0) THEN
-              LMISTALV(ABS(ITLSOUT)) = .TRUE. ! SWITCHED OFF
+              LMISTALS(ABS(ITLSOUT(J))) = .TRUE. ! SWITCHED OFF
             ELSE
-              LMISTALV(ITLSOUT(J)) = .FALSE. ! SWITCHED ON
+              LMISTALS(ITLSOUT(J)) = .FALSE. ! SWITCHED ON
             END IF
           END IF
         end do
