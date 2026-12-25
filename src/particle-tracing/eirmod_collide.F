@@ -1153,16 +1153,6 @@ cdr   in particular: Fokker-Planck (velocity space diffusion--> TAU approximatio
 cdr:  currently still somewhere in folion. To be moved here,
 cdr   build on analogy with other elastic collisions
 C
-        IF (NLTRC) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP CRITICAL
-#endif
-          CALL EIRENE_CHCTRC(X0,Y0,Z0,16,5)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP END CRITICAL
-#endif
-        ENDIF
-
 C   FIND IREL, AND SPECIES INDEX IPLS OF BULK (ION) COLLISION PARTNER
         SIGSUM=SIGEIT+SIGCXT
         DO 281 IXEL=1,NXELIM
@@ -1176,6 +1166,18 @@ C   FIND IREL, AND SPECIES INDEX IPLS OF BULK (ION) COLLISION PARTNER
   282   CONTINUE
 C       GET GLOBAL REACTION NUMBER
         KK = NREAEL(IREL)
+C
+C  PARTNER, FOR THE NETCDF OUTPUT: 1 ION, 2 NEUTRAL (E.G. BGK)
+        IF (NLTRC) THEN
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL
+#endif
+          CALL EIRENE_CHCTRC(X0,Y0,Z0,16,5,
+     .                       MERGE(2,1,NCHRGP(IPLS).EQ.0))
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL
+#endif
+        ENDIF
 
         IPLSV=MPLSV(IPLS)
 C

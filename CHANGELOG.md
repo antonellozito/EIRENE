@@ -38,6 +38,8 @@
   Other builds use netCDF only with the new CMake option -DNETCDF=ON (-DNETCDF_INCLUDE, -DLibNETCDF if it is not found).
   Without netCDF (NO_CDF) a request for the files gives a warning and the text output
 - An unknown line in input block 11 that begins with NETCDF gives a warning
+- eirene_trajectories.nc: event_partner tells the elastic collisions with ions (1) from those with neutrals (2, BGK). The
+  text output of the trajectories (TRCHST) does not make this difference, as before
 
 ** Tests **
 

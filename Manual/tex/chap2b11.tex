@@ -822,6 +822,10 @@ the names of the tallies in \cref{tab1,tab2,tab3,tab3a}, each with the attribute
         describes the table. The columns \texttt{\dots\_time\_step} and
         \texttt{\dots\_iteration} are the time step and the internal
         iteration of the row.
+  \item Trajectories: the names of the numbers \texttt{event\_type} are in
+        \texttt{event\_type\_name}. For elastic collisions
+        \texttt{event\_partner} tells if the particle hit an ion (1) or a
+        neutral (2, BGK collisions); the printout does not make this difference.
   \item Numbers that were not requested or are not available have the
         fill value of netCDF. Tallies that are switched off have no variable,
         but a global attribute \texttt{not\_available\_}\textit{name}.
