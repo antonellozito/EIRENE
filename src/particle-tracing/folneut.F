@@ -102,6 +102,7 @@ C
 
       use EIRMOD_OPENMP
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP) :: CFLAG(7,MSTOR0)
@@ -134,6 +135,55 @@ C
      .            EIRENE_LEER, EIRENE_MASAGE,
      .            EIRENE_MASJ4, EIRENE_MASJ5,
      .            EIRENE_FPATH, EIRENE_LEARC2
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, IUPDTE => tpTab%IUPDTE, NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD, E0 => tpTab%E0, NUPC => tpTab%NUPC,
+     .  NRCELL => tpTab%NRCELL, NBLCKA => tpTab%NBLCKA,
+     .  VELX => tpTab%VELX,
+     .  VELY => tpTab%VELY, VELZ => tpTab%VELZ, SIGTOT => tpTab%SIGTOT,
+     .  XSTOR => tpTab%XSTOR, XSTORV => tpTab%XSTORV,
+     .  IPLS => tpTab%IPLS,
+     .  ISTRA => tpTab%ISTRA, X0 => tpTab%X0, Y0 => tpTab%Y0,
+     .  Z0 => tpTab%Z0,
+     .  ZMFPI => tpTab%ZMFPI, IUNOUT => tpTab%IUNOUT,
+     .  IC_ION => tpTab%IC_ION,
+     .  IC_NEUT => tpTab%IC_NEUT, XGENER => tpTab%XGENER,
+     .  LGPART => tpTab%LGPART, WMINC => tpTab%WMINC,
+     .  IFPATH => tpTab%IFPATH,
+     .  ZDT1 => tpTab%ZDT1, IPHOT => tpTab%IPHOT, NLTRC => tpTab%NLTRC,
+     .  NLSRFX => tpTab%NLSRFX, NLSRFY => tpTab%NLSRFY,
+     .  NLSRFZ => tpTab%NLSRFZ, CRTXG => tpTab%CRTXG,
+     .  CRTYG => tpTab%CRTYG,
+     .  CRTZG => tpTab%CRTZG, SCOS_SAVE => tpTab%SCOS_SAVE,
+     .  SCOS => tpTab%SCOS, ZT => tpTab%ZT, TL => tpTab%TL,
+     .  IPOLG => tpTab%IPOLG, IPOLGN => tpTab%IPOLGN,
+     .  NLSRFA => tpTab%NLSRFA,
+     .  ITCELL => tpTab%ITCELL, IPCELL => tpTab%IPCELL,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  NPCELL => tpTab%NPCELL, MSURFG => tpTab%MSURFG,
+     .  IATM => tpTab%IATM,
+     .  MPSURF => tpTab%MPSURF, IRCELL => tpTab%IRCELL,
+     .  NLTRJ => tpTab%NLTRJ,
+     .  ICOL => tpTab%ICOL, X01 => tpTab%X01, X00 => tpTab%X00,
+     .  Y00 => tpTab%Y00, Z00 => tpTab%Z00, Z01 => tpTab%Z01,
+     .  NJUMP => tpTab%NJUMP, NIMINT => tpTab%NIMINT, TT => tpTab%TT,
+     .  TS => tpTab%TS, TF => tpTab%TF, NCOUNT => tpTab%NCOUNT,
+     .  NCOUNP => tpTab%NCOUNP, ISRFCL => tpTab%ISRFCL,
+     .  NCELL => tpTab%NCELL,
+     .  LGTIME => tpTab%LGTIME, IIMINT => tpTab%IIMINT,
+     .  TIMINT => tpTab%TIMINT, TIME => tpTab%TIME, ITRJ => tpTab%ITRJ,
+     .  MTSURF => tpTab%MTSURF, NINCX => tpTab%NINCX,
+     .  NACELL => tpTab%NACELL,
+     .  NLEVEL => tpTab%NLEVEL, MAXLEV => tpTab%MAXLEV,
+     .  WMINL => tpTab%WMINL,
+     .  MSURF => tpTab%MSURF, IPERID => tpTab%IPERID,
+     .  MASURF => tpTab%MASURF,
+     .  NBLOCK => tpTab%NBLOCK, ITIME => tpTab%ITIME, PHI => tpTab%PHI,
+     .  NPANU => tpTab%NPANU, EIRENE_ITHREAD => tpTab%EIRENE_ITHREAD,
+     .  IMOL => tpTab%IMOL, IION => tpTab%IION, ISPZ => tpTab%ISPZ,
+     .  NINCZ => tpTab%NINCZ, NINCY => tpTab%NINCY,
+     .  LGLAST => tpTab%LGLAST)
 
 c  all cell indices must be known at this point
 c  tentatively assume: a next generation particle will be born
@@ -170,15 +220,15 @@ C  CHECK FOR VALID SPECIES INDEX
       ENDIF
 
       IF (ITYP.EQ.1) THEN
-        LOGATM(IATM,ISTRA)=.TRUE.
+        IF (.NOT.LOGATM(IATM,ISTRA)) LOGATM(IATM,ISTRA)=.TRUE.
         NLPR=NLPRCA(IATM)
         NRC=NRCA(IATM)
       ELSEIF (ITYP.EQ.2) THEN
-        LOGMOL(IMOL,ISTRA)=.TRUE.
+        IF (.NOT.LOGMOL(IMOL,ISTRA)) LOGMOL(IMOL,ISTRA)=.TRUE.
         NLPR=NLPRCM(IMOL)
         NRC=NRCM(IMOL)
       ELSEIF (ITYP.EQ.0) then
-        LOGPHOT(IPHOT,ISTRA)=.TRUE.
+        IF (.NOT.LOGPHOT(IPHOT,ISTRA)) LOGPHOT(IPHOT,ISTRA)=.TRUE.
         NLPR=NLPRCPH(IPHOT)
         NRC=NRCPH(IPHOT)
       ENDIF
@@ -316,15 +366,15 @@ C  EACH NEUTRAL PARTICLE TRACK STARTS AT THIS POINT, IC_NEUT=0 HERE
 C
   101 CONTINUE
       IF (ITYP.EQ.1) THEN
-        LOGATM(IATM,ISTRA)=.TRUE.
+        IF (.NOT.LOGATM(IATM,ISTRA)) LOGATM(IATM,ISTRA)=.TRUE.
         NLPR=NLPRCA(IATM)
         NRC=NRCA(IATM)
       ELSEIF (ITYP.EQ.2) THEN
-        LOGMOL(IMOL,ISTRA)=.TRUE.
+        IF (.NOT.LOGMOL(IMOL,ISTRA)) LOGMOL(IMOL,ISTRA)=.TRUE.
         NLPR=NLPRCM(IMOL)
         NRC=NRCM(IMOL)
       ELSEIF (ITYP.EQ.0) then
-        LOGPHOT(IPHOT,ISTRA)=.TRUE.
+        IF (.NOT.LOGPHOT(IPHOT,ISTRA)) LOGPHOT(IPHOT,ISTRA)=.TRUE.
         NLPR=NLPRCPH(IPHOT)
         NRC=NRCPH(IPHOT)
       ENDIF
@@ -1258,4 +1308,5 @@ C
       LGPART=.FALSE.
       CALL EIRENE_LEER(1)
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_FOLNEUT

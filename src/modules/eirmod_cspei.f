@@ -158,8 +158,15 @@ C  TOTAL ALLOCATED STORAGE IN THIS ROUTINE
 
 
       SUBROUTINE EIRENE_INIT_CSPEI
+      INTEGER :: J
 
-      SMESTV = 0._DP
+c  by all threads, distributed as in EIRENE_REDUCE_TALLIES_OPENMP:
+c  spreads the array over the memory of all threads
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+      DO J=1,NRTAL
+        SMESTV(:,J) = 0._DP
+      END DO
+!$OMP END PARALLEL DO
       SMESTS = 0._DP
 
       STV    = 0._DP

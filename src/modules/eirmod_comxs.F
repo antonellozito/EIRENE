@@ -338,7 +338,7 @@ cdr  begin threadprivate here
 cdr values assigned in SWITCH_PARTINFO during particle tracing
 cdr April 22: Remove redundant leading dimension in 3d arrays LGX...
 cdr           Remove POINTER attribute, use ALLOCATABLE instead
-      INTEGER, PUBLIC, ALLOCATABLE, SAVE ::
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE, TARGET ::
      I LGXCX(:,:), LGXEI(:), LGXEL(:,:), LGXPI(:,:), LGXPH(:,:)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP  THREADPRIVATE(LGXCX,LGXEI,LGXEL,LGXPI,LGXPH)

@@ -66,6 +66,7 @@ C
       USE EIRMOD_CTEXT
       USE EIRMOD_CSDVI
       USE EIRMOD_COMXS
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
@@ -73,19 +74,25 @@ C
       REAL(DP), INTENT(IN) :: WV
       INTEGER, INTENT(IN) :: NPBGK
       REAL(DP) :: DIST, WTRV, WTRVX, WTRVY, WTRVZ
-      INTEGER :: I, NMTSP, IUPD2, IUPD3,
+      INTEGER :: I, IUPD2, IUPD3,
      .           IRD, NSBGK, IBGK_SP,
      .           IML, IIO, IUPD1, ITP, ISP, IAT, IRDO
+C  NMTSP is set at the first call only
+      INTEGER, SAVE :: NMTSP
       CHARACTER(8) :: TXT
       EXTERNAL :: EIRENE_EXIT_OWN
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(DIST,WTRV,WTRVX,WTRVY,WTRVZ,
-!$OMP&              I, NMTSP, IUPD2, IUPD3, IRD, NSBGK, IBGK_SP,
-!$OMP&              IML,IIO,IUPD1,ITP,ISP,IAT,IRDO,TXT)
+!$OMP THREADPRIVATE(NMTSP)
 #endif
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (VEL => tpTab%VEL, NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD,
+     .  NUPC => tpTab%NUPC, NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA,
+     .  LMETSP => tpTab%LMETSP, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, IUNOUT => tpTab%IUNOUT, BGKV => tpTab%BGKV)
 
-      SAVE
 C
       IF (IFIRST.EQ.0) THEN
 
@@ -202,20 +209,21 @@ C  THE BGK TALLIES NO. IUPD1,IUPD2,IUPD3 NEED TO BE SCORED.
 !
         IRDO=NRCELL+NUPC(I)*NR1P2+NBLCKA
         IRD=NCLTAL(IRDO)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
         BGKV(IUPD1,IRD)=BGKV(IUPD1,IRD)+WTRVX
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
         BGKV(IUPD2,IRD)=BGKV(IUPD2,IRD)+WTRVY
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
         BGKV(IUPD3,IRD)=BGKV(IUPD3,IRD)+WTRVZ
    51 CONTINUE
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPTBGK
 
 csw 19apr07

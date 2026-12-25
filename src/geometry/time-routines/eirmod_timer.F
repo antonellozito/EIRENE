@@ -44,6 +44,7 @@ C
       CONTAINS
 
       SUBROUTINE EIRENE_TIMER (PT)
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(OUT) :: PT
       EXTERNAL :: EIRENE_EXIT_OWN
@@ -132,8 +133,16 @@ C
 
 CYM/HJL Moved variables to module scope
 
-cym is this one really necessary ?
-      SAVE
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (NRCELL => tpTab%NRCELL, VELZ => tpTab%VELZ,
+     .  IUNOUT => tpTab%IUNOUT, NLSRFX => tpTab%NLSRFX,
+     .  NLSRFY => tpTab%NLSRFY, IPOLG => tpTab%IPOLG,
+     .  IPOLGN => tpTab%IPOLGN,
+     .  MRSURF => tpTab%MRSURF, NPCELL => tpTab%NPCELL,
+     .  MPSURF => tpTab%MPSURF, IRCELL => tpTab%IRCELL,
+     .  NCOUP => tpTab%NCOUP,
+     .  ALPD => tpTab%ALPD, LUPC => tpTab%LUPC, MUPC => tpTab%MUPC,
+     .  JUPC => tpTab%JUPC)
 C
 
 #ifdef TRACE
@@ -224,6 +233,7 @@ C
 
       RETURN
 C
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIMER
 
 !----------------------------------------------------------------------
@@ -1106,17 +1116,38 @@ C
 
       SUBROUTINE EIRENE_TIMER_TRIANGLE_MESH(PT)
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(INOUT) :: PT
       REAL(DP) :: AX, AY, RICHTX, RICHTY, T, TM, V, XX, YY
       INTEGER :: I, J, ISTS, ITRI, JPOL, MPOL, ISTS_CELL
-      INTEGER, SAVE :: IPOLGO, IZELL, IZELLO
+C  IPOLGO, IZELL, IZELLO are kept for the next call along the same track
+C  (NJUMP=1); as one variable: one thread-private access per call where
+C  thread-local storage is emulated
+      TYPE :: ei_trimesh_save_t
+        INTEGER :: IPOLGO, IZELL, IZELLO
+      END TYPE ei_trimesh_save_t
+      TYPE(ei_trimesh_save_t), SAVE :: trimeshSave
 #ifdef TRACE
       EXTERNAL :: EIRENE_LEER
 #endif
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(IPOLGO, IZELL, IZELLO)
+!$OMP THREADPRIVATE(trimeshSave)
 #endif
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (NRCELL => tpTab%NRCELL, VELX => tpTab%VELX,
+     .  VELY => tpTab%VELY, X0 => tpTab%X0, Y0 => tpTab%Y0,
+     .  IUNOUT => tpTab%IUNOUT, LGPART => tpTab%LGPART,
+     .  NLSRFX => tpTab%NLSRFX, IPOLG => tpTab%IPOLG,
+     .  IPOLGN => tpTab%IPOLGN,
+     .  MRSURF => tpTab%MRSURF, NJUMP => tpTab%NJUMP,
+     .  NIMINT => tpTab%NIMINT,
+     .  IIMINT => tpTab%IIMINT, TIMINT => tpTab%TIMINT,
+     .  NINCX => tpTab%NINCX,
+     .  NPANU => tpTab%NPANU, NTIM => tpTab%NTIM)
+      ASSOCIATE (IPOLGO => trimeshSave%IPOLGO,
+     .  IZELL => trimeshSave%IZELL,
+     .           IZELLO => trimeshSave%IZELLO)
 C
 C   FINITE ELEMENT DISCRETISATION (MESH TRIANGLES IN X-Y- PLANE)
 C
@@ -1365,6 +1396,8 @@ C PARTICLE OUTSIDE STANDARD MESH IN CELL NACELL, NRCELL=0
       LGPART = .FALSE.
       RETURN
 
+      END ASSOCIATE
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIMER_TRIANGLE_MESH
 
 !------------------------------------------------------------

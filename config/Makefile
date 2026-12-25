@@ -156,8 +156,10 @@ EIRENE_DEFINES += -DOPEN_MPI=${OPEN_MPI}
 endif
 LDLIBS += ${LD_MPI}
 endif
+# -D_OPENMP (SETUP/openmp of SOLPS-ITER) gives _OPENMP the value 1, not the
+# OpenMP version: the preprocessor would leave out the OpenMP 4.5 task loops
 ifdef USE_OPENMP
-EIRENE_DEFINES += ${USE_OPENMP}
+EIRENE_DEFINES += $(filter-out -D_OPENMP,${USE_OPENMP})
 endif
 ifdef USE_IMPGYRO
 EIRENE_DEFINES += ${USE_IMPGYRO}
@@ -202,6 +204,12 @@ include ${SRCEIR}/config/compile
 ifeq ($(shell [ -e ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local ] && echo yes || echo no ),yes)
 include ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
 MAKES+= ${SRCEIR}/config/config.${HOST_NAME}.${COMPILER}.local
+endif
+
+# Automatic arrays of the hot particle-tracking routines on the stack, as in
+# src/CMakeLists.txt (the reason is given there)
+ifeq ($(COMPILER),gfortran)
+FCOPTS += $(if $(filter update.o fpath.o escape.o eirmod_collide.o,$(@F)),-fstack-arrays)
 endif
 
 MODULES := ${patsubst ${SRCDIR}/*/eirmod_%.f,%,${shell echo ${SRCDIR}/*/eirmod_*.f}}

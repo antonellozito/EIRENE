@@ -96,6 +96,7 @@ C
       USE EIRMOD_CTEXT
       USE EIRMOD_CPLMSK
 
+      USE EIRMOD_TPTAB, ONLY: EIRENE_TPTAB_SET
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: IFIRST,ICHORI, ICHRD,IPVOT,NBC2,NAC2,ISP,
@@ -206,6 +207,10 @@ C          sight lines for EIRENE, output as in sigha.f
 
       SAVE
 
+C  pointer table of the thread-private variables (EIRMOD_TPTAB): the
+C  line integration runs track routines that use it, also outside the
+C  strata loop
+      CALL EIRENE_TPTAB_SET()
       NLTRC=TRCSIG.AND.IFIRST.EQ.0.AND.TRCHST
       NPANU=0
       SCOS=1.

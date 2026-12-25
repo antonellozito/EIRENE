@@ -42,7 +42,7 @@ C
      >                         LSPUMP,
      >                         EOTPHT, EOTAT, EOTIO, EOTML,
      >                         POTPHT, POTAT, POTIO, POTML,
-     >                         SPUMP
+     >                         SPUMP, EIRENE_MARK_SURFACE
       USE EIRMOD_CCONA, ONLY: PI2A
       USE EIRMOD_CLOGAU, ONLY: NLMOVIE, NLTRA
       USE EIRMOD_CUPD, ONLY: NNTCLL, X00, X01, Y00, Z00, Z01
@@ -185,6 +185,7 @@ cxpb      IOLD = 0
 cxpb    end select
 
         MSURFG=0
+        CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
         WGHTSG=WEIGHT
         IND=1
 
@@ -192,52 +193,52 @@ cdr     CALL EIRENE_UPDATE_SURFACE (ITYP_OLD,IOLD,WGHTSG,IND)
 cdr out ini
         IF (ITYP.EQ.0) THEN
           IF (LEOTPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             EOTPHT(IPHOT,MSURF)=EOTPHT(IPHOT,MSURF)+E0*WEIGHT
           ENDIF
           IF (LPOTPHT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             POTPHT(IPHOT,MSURF)=POTPHT(IPHOT,MSURF)+WEIGHT
           ENDIF
         ELSEIF (ITYP.EQ.1) THEN
           IF (LEOTAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             EOTAT(IATM,MSURF)=EOTAT(IATM,MSURF)+E0*WEIGHT
           ENDIF
           IF (LPOTAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             POTAT(IATM,MSURF)=POTAT(IATM,MSURF)+WEIGHT
           ENDIF
         ELSEIF (ITYP.EQ.2) THEN
           IF (LEOTML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             EOTML(IMOL,MSURF)=EOTML(IMOL,MSURF)+E0*WEIGHT
           ENDIF
           IF (LPOTML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             POTML(IMOL,MSURF)=POTML(IMOL,MSURF)+WEIGHT
           ENDIF
         ELSEIF (ITYP.EQ.3) THEN
           IF (LEOTIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             EOTIO(IION,MSURF)=EOTIO(IION,MSURF)+E0*WEIGHT
           ENDIF
           IF (LPOTIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             POTIO(IION,MSURF)=POTIO(IION,MSURF)+WEIGHT
@@ -248,7 +249,7 @@ cdr out end
         ISPZ=ISPEZ(ITYP,IPHOT,IATM,IMOL,IION,IPLS)
 c spatial resolution on time-surface is not available. MSURFG ?
         IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           SPUMP(ISPZ,MSURF)=SPUMP(ISPZ,MSURF)+WEIGHT

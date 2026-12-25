@@ -68,6 +68,7 @@ cym will disappear when parallel zone will encompass the whole code
 #endif
       USE EIRMOD_PLT2D, ONLY: EIRENE_CHCTRC
       USE EIRMOD_OPENMP
+      USE EIRMOD_TPTAB, ONLY: EIRENE_TPTAB_SET
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF3COP, EIRENE_INFCOP_PRE_STRATA,
      .                         EIRENE_INFCOP_POST_STRATUM,
      .                         EIRENE_IF3COP_SUM
@@ -924,10 +925,21 @@ csw
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
           call eirene_check_exit
 !$OMP BARRIER
+          CALL EIRENE_OMP_TIMER_START()
 #endif
+C  pointer table of the thread-private variables (EIRMOD_TPTAB)
+          CALL EIRENE_TPTAB_SET()
 C  PARTICLE LOOP WITHIN STRATUM ISTRA
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP  DO REDUCTION(.OR.:LMETSPW,LMETSP)
+C  (private-tally scheme: LMETSP/LMETSPW are THREADPRIVATE, no
+C  reduction)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+!$OMP  DO SCHEDULE(STATIC)
+!$OMP& REDUCTION(+:XMCP)
+!$OMP& PRIVATE(I,J,IN,ISPC,INODES,ISEED_IPTSI,IDUMRAN)
+!$OMP& PRIVATE(SECND1,SECND2,SECDEL)
+#elif ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP  DO SCHEDULE(STATIC)
+!$OMP& REDUCTION(.OR.:LMETSPW,LMETSP)
 !$OMP& REDUCTION(+:XMCP)
 !$OMP& PRIVATE(I,J,IN,ISPC,INODES,ISEED_IPTSI,IDUMRAN)
 !$OMP& PRIVATE(SECND1,SECND2,SECDEL)
@@ -938,6 +950,10 @@ C  PARTICLE LOOP WITHIN STRATUM ISTRA
 !pb#ifdef USE_OPENMP
             IF(LGABORT) cycle
 !pb#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+            CALL EIRENE_OMP_TIMER_COUNT()
+            CALL EIRENE_FIRST_TOUCH_BEGIN()
+#endif
 
             call calstr_progress_message(iptsi, istra, nparts_loc)
 C  SOME PREPARATORY WORK, ONCE FOR EACH NEW PARTICLE HISTORY
@@ -1235,10 +1251,28 @@ C
               if (secdel.gt.0.1)
      .          write (iunout,*) 'LONG HISTORY ',npanu,secdel
             ENDIF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+C  records when this thread finished its last history
+            CALL EIRENE_OMP_TIMER_LAP()
+            CALL EIRENE_FIRST_TOUCH_END()
+#endif
   100     CONTINUE    !  nparts_loc(istra)
 
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END DO NOWAIT
+          CALL EIRENE_OMP_TIMER_STOP()
+!$OMP BARRIER
+#elif ( defined(USE_EXT_OPENMP) )
 !$OMP END DO
+#endif
+
+C  sum the private tally copies of all threads into ESTIMV/ESTIMS
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+          CALL EIRENE_REDUCE_TALLIES_OPENMP()
+C  the post-processing of this stratum (master) hands loops to the other
+C  threads: their tally pointers address the global tallies until the
+C  end of the stratum
+          CALL EIRENE_CESTIM_VIEW(.TRUE.)
 #endif
 
           IF (.NOT.LGABORT) THEN
@@ -1256,6 +1290,9 @@ C
             call system_clock (itimend, itimrate)
             timused=real(itimend-itimstart,DP)/REAL(itimrate,DP)
             CALL EIRENE_MASR1('TIMUSED ',TIMUSED)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+            CALL EIRENE_OMP_TIMER_REPORT(ISTRA,TRCTIM)
+#endif
 
             IF (NPRNLI.GT.0) THEN
               WRITE (iunout,*) 'M.C. HISTORIES THAT SCORED AT CENSUS'
@@ -1326,6 +1363,10 @@ C
 C  UPDATE AND CHECK LOGICALS FOR TALLIES
 C
             call system_clock (itimstart)
+C  cells with scores of this stratum: the loops over the cells below run
+C  only over these
+            CALL EIRENE_SET_SCORED_CELLS(.NOT.need_calstr(ISTRA),
+     .           NLSYMP(ISTRA).OR.NLSYMT(ISTRA))
             DO 120  JMOL=1,NMOLI
               LOGMOL(0,ISTRA)=LOGMOL(0,ISTRA).OR.LOGMOL(JMOL,ISTRA)
               LOGMOL(JMOL,0) =LOGMOL(JMOL,0) .OR.LOGMOL(JMOL,ISTRA)
@@ -1594,13 +1635,43 @@ C
 C
 C
             IF (NSMSTRA == 1) THEN
-C  VOLUME TALLIES
-              do idv=1,nidv
-                smestv(idv,1:nrtal) = smestv(idv,1:nrtal) +
-     .                                estimv(idv,1:nrtal)
-              end do
+C  VOLUME TALLIES (cell by cell: contiguous; tasks, which the other
+C  threads may run)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IDV)
+#endif
+              DO j=1,nrtal
+C  other cells: only the rows ADDV to ALGV
+                IF (.NOT.scoredCell(J)) THEN
+                  DO IDV=NADDV(NTALA)+1,NADDV(NTALR+1)
+                    SMESTV(IDV,J) = SMESTV(IDV,J) + ESTIMV(IDV,J)
+                  END DO
+                  CYCLE
+                END IF
+                DO idv=1,nidv
+                  smestv(idv,j) = smestv(idv,j) + estimv(idv,j)
+                END DO
+              END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 C  SURFACE TALLIES
-              SMESTS = SMESTS + ESTIMS
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(IDV)
+#endif
+              DO J=1,NLMPGS
+C  other surfaces: only the rows ADDS and ALGS
+                IF (.NOT.scoredSurf(J)) THEN
+                  DO IDV=NADDW(82)+1,NADDW(84)
+                    SMESTS(IDV,J) = SMESTS(IDV,J) + ESTIMS(IDV,J)
+                  END DO
+                  CYCLE
+                END IF
+                SMESTS(:,J) = SMESTS(:,J) + ESTIMS(:,J)
+              END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
 C  SPECTRA
               DO ISPC=1,NADSPC
                 SMESTL(ISPC)%SPC = SMESTL(ISPC)%SPC +
@@ -1664,6 +1735,9 @@ cdr  not ready. currently we do this in next time-cycle
         CALL EIRENE_CHECK_EXIT
 !$OMP BARRIER
 #endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+        CALL EIRENE_CESTIM_VIEW(.FALSE.)
+#endif
 
       END DO                    ! ISTR
 
@@ -1679,6 +1753,7 @@ C
 C*** STRATA LOOP FINISHED *******************************************
 C
       call calstr_buffered_finish
+      CALL EIRENE_SET_SCORED_CELLS(.FALSE.,.TRUE.)
       NPTS=NPTS_SAVE
       NINITL = NINITL_SAVE
 C
@@ -1767,7 +1842,15 @@ C  PUT SUM OVER STRATA BACK ONTO CESTIM, CSDVI, ESTIML...
 C
       IF (NSMSTRA == 1) THEN
 C  VOLUME-AVERAGED TALLIES
-        ESTIMV(1:NIDV,1:NRTAL) = SMESTV(1:NIDV,1:NRTAL)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+#endif
+        DO J=1,NRTAL
+          ESTIMV(1:NIDV,J) = SMESTV(1:NIDV,J)
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL DO
+#endif
 C  SURFACE-AVERAGED TALLIES
         ESTIMS = SMESTS
 C  SPECTRA TALLIES

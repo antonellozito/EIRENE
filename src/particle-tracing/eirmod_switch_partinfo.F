@@ -33,17 +33,21 @@ cdr for trchktim option: cpu time consumption split by species
      .                               time_ar1(:,:),
      .                               time_ar2(:,:),
      .                               time_ar3(:,:)
-      integer, save :: istra_old=-1,
-     .                 ityp_old=-1,
-     .                 iphot_old=-1,
-     .                 iatm_old=-1,
-     .                 imol_old=-1,
-     .                 iion_old=-1,
-     .                 ipls_old=-1
+c  species of the last call, as one variable: one thread-private access
+c  per call where thread-local storage is emulated
+      TYPE :: ei_partinfo_old_t
+        INTEGER :: istra_old=-1,
+     .             ityp_old=-1,
+     .             iphot_old=-1,
+     .             iatm_old=-1,
+     .             imol_old=-1,
+     .             iion_old=-1,
+     .             ipls_old=-1
+      END TYPE ei_partinfo_old_t
+      TYPE(ei_partinfo_old_t), SAVE :: partinfoOld
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$omp  threadprivate(istra_old,ityp_old,iphot_old,iatm_old,imol_old,
-!$omp&   iion_old,ipls_old)
+!$OMP  THREADPRIVATE(partinfoOld)
 #endif
 
       PRIVATE
@@ -70,11 +74,19 @@ c
 c  Input:  istra, ityp, iphot, iatm, imol, iion, ipls
 c  Output: ixspz, nmetoff, logphot, logatm, logmol, logion
 
+      USE eirmod_tptab, ONLY: eirene_tptab_switch
       implicit none
 
       real(dp) :: tim_spent
       real(dp), save :: tim_start=0._dp, tim_end=0._dp
 
+      ASSOCIATE (istra_old => partinfoOld%istra_old,
+     .  ityp_old => partinfoOld%ityp_old,
+     .  iphot_old => partinfoOld%iphot_old,
+     .  iatm_old => partinfoOld%iatm_old,
+     .  imol_old => partinfoOld%imol_old,
+     .  iion_old => partinfoOld%iion_old,
+     .  ipls_old => partinfoOld%ipls_old)
       if ((ityp_old == ityp) .and. (iatm_old == iatm) .and.
      .    (imol_old == imol) .and. (iion_old == iion) .and.
      .    (iphot_old == iphot) .and. (ipls_old == ipls).and.
@@ -317,7 +329,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNPH(IPHOT)
        CVRSSX => CVRSSPH(IPHOT)
 
-       LOGPHOT(IPHOT,ISTRA)=.TRUE.
+       IF (.NOT.LOGPHOT(IPHOT,ISTRA)) LOGPHOT(IPHOT,ISTRA)=.TRUE.
        LOGXSPZ => LOGPHOT(IPHOT,ISTRA)
 
       case(1)
@@ -457,7 +469,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNA(IATM)
        CVRSSX => CVRSSA(IATM)
 
-       LOGATM(IATM,ISTRA)=.TRUE.
+       IF (.NOT.LOGATM(IATM,ISTRA)) LOGATM(IATM,ISTRA)=.TRUE.
        LOGXSPZ => LOGATM(IATM,ISTRA)
 
       case(2)
@@ -598,7 +610,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNM(IMOL)
        CVRSSX => CVRSSM(IMOL)
 
-       LOGMOL(IMOL,ISTRA)=.TRUE.
+       IF (.NOT.LOGMOL(IMOL,ISTRA)) LOGMOL(IMOL,ISTRA)=.TRUE.
        LOGXSPZ => LOGMOL(IMOL,ISTRA)
 
       case(3)
@@ -739,7 +751,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNI(IION)
        CVRSSX => CVRSSI(IION)
 
-       LOGION(IION,ISTRA)=.TRUE.
+       IF (.NOT.LOGION(IION,ISTRA)) LOGION(IION,ISTRA)=.TRUE.
        LOGXSPZ => LOGION(IION,ISTRA)
 
       case(4)
@@ -750,8 +762,12 @@ cdr now: allocatable, rather than pointer
          write (iunout,*) ' ITYP = ',ITYP
       end select
 
+c  refresh the pointer table entries re-pointed above (eirmod_tptab);
+c  the early return above leaves all pointers as they are
+      CALL eirene_tptab_switch()
       return
 
+      END ASSOCIATE
       end subroutine eirene_switch_partinfo
 
       subroutine eirene_output_partinfo
@@ -863,13 +879,7 @@ cdr now: allocatable, rather than pointer
         deallocate(time_ar2)
         deallocate(time_ar3)
       endif
-      istra_old=-1
-      ityp_old=-1
-      iphot_old=-1
-      iatm_old=-1
-      imol_old=-1
-      iion_old=-1
-      ipls_old=-1
+      partinfoOld = ei_partinfo_old_t()
 
       return
       end subroutine eirene_reinit_partinfo

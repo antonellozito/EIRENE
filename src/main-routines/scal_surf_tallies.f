@@ -11,6 +11,7 @@ cdr          Not ready, but ZWW, ZW are already here now.
       USE EIRMOD_CESTIM
       USE EIRMOD_COUTAU
       USE EIRMOD_CCONA
+      USE EIRMOD_OPENMP, ONLY: EIRENE_SCALE_ESTIMS_OPENMP
 
       IMPLICIT NONE
 
@@ -21,15 +22,13 @@ cdr          Not ready, but ZWW, ZW are already here now.
 
 cdr  surface flux tallies
 cdr  prepare special treatment for tallies 82, (adds), 83, (algs) and 84, (spump)
-      ESTIMS(1:NADDW(82),:)=ESTIMS(1:NADDW(82),:)*FLXFAC(ISTR)
+C  all rows of ESTIMS in one go, ADDS, ALGS and SPUMP included
+      CALL EIRENE_SCALE_ESTIMS_OPENMP(FLXFAC(ISTR))
 
 cdr tbd:  apply the scaling flags from input block 10D,E here:
 cdr  scale additional surface tally 82: ADDS
-      adds=adds*flxfac(istr)
 cdr  scale algebraic surface tally 83: ALGS
-      algs=algs*flxfac(istr)
 cdr  scale pumped fluxes 84: SPUMP
-      spump=spump*flxfac(istr)
 C
 C  these next tallies are not surface tallies.
 C  We scale them here anyway.
