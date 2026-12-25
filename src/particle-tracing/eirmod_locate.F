@@ -509,6 +509,8 @@ C  DETERMINE THE REMAINING PARTICLE PARAMETERS
      .              NR1ST,NP2ND,NT3RD,NBMLT,NLRAD,NLPOL,NLTOR)
         NBLCKA=NSTRD*(NBLOCK-1)+NACELL
         NCELLT=NCLTAL(NCELL)
+C  mark this cell (private tallies of OpenMP threads)
+        IF (ASSOCIATED(threadScoredV)) threadScoredV(NCELLT) = .TRUE.
         NPANU=NPANUO
         NLSRFX=.FALSE.
         NLSRFY=.FALSE.
@@ -854,6 +856,8 @@ C
       NCELL=NRCELL+((NPCELL-1)+(NTCELL-1)*NP2T3)*NR1P2+NBLCKA
       NSTCLL=NCELL
       NCELLT=NCLTAL(NCELL)
+C  mark this cell (private tallies of OpenMP threads)
+      IF (ASSOCIATED(threadScoredV)) threadScoredV(NCELLT) = .TRUE.
 C
 C  SAMPLE STARTING TIME
 C

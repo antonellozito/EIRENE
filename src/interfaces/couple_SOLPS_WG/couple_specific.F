@@ -1533,21 +1533,80 @@ C=======================================================================
       INTEGER, INTENT(IN) :: KARD, NDIMX, NDIMF, LDMX,
      .                       LDMF, LDNS, IS
       REAL(DP), INTENT(IN) :: DUMMY(LDMX,LDMF,LDNS)
-      INTEGER :: ND1, LIM, IX, III, IFL
+      INTEGER :: IFL
+      EXTERNAL :: EIRENE_WRITE_REALS
 C
-      ND1 = NDIMX
-      LIM = (ND1/5)*5 - 4
       DO  500  IFL = 1,NDIMF
-        DO  100  IX = 1,LIM,5
-          WRITE(KARD,910) (DUMMY(IX-1+III,IFL,IS),III = 1,5)
-  100   CONTINUE
-        IF( (LIM+4).LT.ND1 )
-     .    WRITE(KARD,910) (DUMMY(IX,IFL,IS),IX = LIM+5,ND1)
+        CALL EIRENE_WRITE_REALS(KARD,'(5(ES16.7E3))',5,
+     .                          DUMMY(1,IFL,IS),NDIMX)
   500 CONTINUE
       RETURN
-  910 FORMAT(5(ES16.7E3))
 *//END NEUTR//
       END SUBROUTINE EIRENE_NEUTR
+C
+C
+      SUBROUTINE EIRENE_WRITE_REALS(KARD,FORM,NLINE,VALUES,N)
+C  writes VALUES(1:N) on unit KARD with format FORM, NLINE values per
+C  line. Most lines of the files for B2.5 hold only zeros: they are
+C  converted to text once and written in blocks (same text as one by
+C  one)
+      USE EIRMOD_PRECISION
+      IMPLICIT NONE
+      INTEGER, INTENT(IN) :: KARD, NLINE, N
+      CHARACTER(*), INTENT(IN) :: FORM
+      REAL(DP), INTENT(IN) :: VALUES(*)
+      INTEGER, PARAMETER :: maxLines = 100, maxLength = 100
+      INTEGER, PARAMETER :: bits = SELECTED_INT_KIND(18)
+      CHARACTER(maxLength) :: zeroLine
+      CHARACTER(maxLines*(maxLength+1)) :: zeroText
+      INTEGER :: I, I1, I2, K, L
+      LOGICAL :: lineIsZero
+C
+      WRITE (zeroLine,FORM) (0._DP,I=1,NLINE)
+      L = LEN_TRIM(zeroLine) + 1
+      DO I=1,maxLines
+        zeroText((I-1)*L+1:I*L) = zeroLine(1:L-1)//NEW_LINE('A')
+      END DO
+C
+      I1 = 1
+      DO WHILE (I1 <= N)
+C  lines I1 to I2: all of zeros, or none (an incomplete last line counts
+C  as not zero)
+        lineIsZero = ZEROS(I1)
+        I2 = MIN(I1+NLINE-1,N)
+        DO WHILE (I2 < N)
+          IF (ZEROS(I2+1) .NEQV. lineIsZero) EXIT
+          I2 = MIN(I2+NLINE,N)
+        END DO
+        IF (lineIsZero) THEN
+          DO K=(I2-I1+1)/NLINE,1,-maxLines
+            WRITE (KARD,'(A)') zeroText(1:MIN(K,maxLines)*L-1)
+          END DO
+        ELSE
+          WRITE (KARD,FORM) (VALUES(I),I=I1,I2)
+        END IF
+        I1 = I2 + 1
+      END DO
+      RETURN
+C
+      CONTAINS
+C
+      LOGICAL FUNCTION ZEROS(IFIRST)
+C  is the line from value IFIRST complete and all zero? (bits: a
+C  negative zero is written with its sign)
+      INTEGER, INTENT(IN) :: IFIRST
+      INTEGER :: J
+      ZEROS = IFIRST+NLINE-1 <= N
+      IF (.NOT.ZEROS) RETURN
+      DO J=IFIRST,IFIRST+NLINE-1
+        IF (TRANSFER(VALUES(J),0_bits) /= 0_bits) THEN
+          ZEROS = .FALSE.
+          RETURN
+        END IF
+      END DO
+      END FUNCTION ZEROS
+C
+      END SUBROUTINE EIRENE_WRITE_REALS
 
 
 
@@ -1579,10 +1638,8 @@ C
 
       INTEGER, INTENT(IN) :: ISTRAI
       REAL(DP) :: FLXI
-      INTEGER :: IN, IATM, IMOL, IPLS, IION, ICPV
+      INTEGER :: iStrLoc, ITA, ITM, ITI
 
-      TYPE(CELLSIM), POINTER :: CPSIM
-      TYPE(CELLMUL), POINTER :: CPMUL
 
       IF (ISTRAI.LE.NTARGI.AND.NLPLS(ISTRAI)) THEN
         IF (WTOTP(0,ISTRAI).NE.0.0_DP) THEN
@@ -1609,252 +1666,179 @@ c     to launch kinetic molecules.
         FLXI=1.0_DP
       ENDIF
 
-      CALL EIRENE_FREE_SIMARR(ISTRAI)
-      CALL EIRENE_FREE_MULARR(ISTRAI)
+      CALL EIRENE_FREE_RECARR(ISTRAI)
 
-      DO IPLS=1,NPLSI
-cdr  save volumetric sources for plasma species ipls: particle, momentum, ion energy
-        DO IN=1,NSBOX_TAL
-          IF (LPAPL) THEN
-            IF (PAPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PAPL(IPLS,IN)*FLXI
-              IF (NLSPCSCL_ATM) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-                PAPL2(1:NPLS,0:NATM) => PAPL(:,IN)
-                CPMUL%VALUAM(1:NATMI) = PAPL2(IPLS,1:NATMI)*FLXI
-#else
-                DO IATM = 1, NATMI
-                  CPMUL%VALUAM(IATM) = PAPL(IPLS+IATM*NPLS,IN)*FLXI
-                END DO
+      ITA = MERGE(1,0,NLSPCSCL_ATM)
+      ITM = MERGE(2,0,NLSPCSCL_MOL)
+      ITI = MERGE(3,0,NLSPCSCL_ION)
+
+C  one task per tally: each writes only its own list. iStrLoc, not the
+C  dummy argument: with ISTRAI in FIRSTPRIVATE gfortran runs the task at
+C  once on this thread
+      iStrLoc = ISTRAI
+cdr  save volumetric sources for plasma species: particle, momentum, ion energy
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
 #endif
-              END IF
-              CPMUL%NXTMUL => PAPLS(ISTRAI)%PMUL
-              PAPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-          IF (LPMPL) THEN
-            IF (PMPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PMPL(IPLS,IN)*FLXI
-              IF (NLSPCSCL_MOL) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-                PMPL2(1:NPLS,0:NMOL) => PMPL(:,IN)
-                CPMUL%VALUMM(1:NMOL) = PMPL2(IPLS,1:NMOL)*FLXI
-#else
-                DO IMOL = 1, NMOL
-                  CPMUL%VALUMM(IMOL) = PMPL(IPLS+IMOL*NPLS,IN)*FLXI
-                END DO
+      IF (LPAPL) THEN
+        CALL EIRENE_STORE_MULARR(PAPL,NPLSI,FLXI,PAPLS(iStrLoc),
+     .                           ITA,NATMI,NPLS)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
 #endif
-              END IF
-              CPMUL%NXTMUL => PMPLS(ISTRAI)%PMUL
-              PMPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-          IF (LPIPL) THEN
-            IF (PIPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PIPL(IPLS,IN)*FLXI
-              IF (NLSPCSCL_ION) THEN
-#if ( !defined(G95) && !defined(LEGACYCOMP) )
-                PIPL2(1:NPLS,0:NION) => PIPL(:,IN)
-                CPMUL%VALUIM(1:NION) = PIPL2(IPLS,1:NION)*FLXI
-#else
-                DO IION = 1, NION
-                  CPMUL%VALUIM(IION) = PIPL(IPLS+IION*NPLS,IN)*FLXI
-                END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
 #endif
-              END IF
-              CPMUL%NXTMUL => PIPLS(ISTRAI)%PMUL
-              PIPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LEAPL) THEN
-            IF (EAPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = EAPL(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => EAPLS(ISTRAI)%PMUL
-              EAPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LEMPL) THEN
-            IF (EMPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = EMPL(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => EMPLS(ISTRAI)%PMUL
-              EMPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LEIPL) THEN
-            IF (EIPL(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = EIPL(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => EIPLS(ISTRAI)%PMUL
-              EIPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LMAPL_VEC) THEN
-            IF (MAPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = MAPL_VEC(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => MAPLS(ISTRAI)%PMUL
-              MAPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LMMPL_VEC) THEN
-            IF (MMPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = MMPL_VEC(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => MMPLS(ISTRAI)%PMUL
-              MMPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LMIPL_VEC) THEN
-            IF (MIPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = MIPL_VEC(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => MIPLS(ISTRAI)%PMUL
-              MIPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-          IF (LMPHPL_VEC) THEN
-            IF (MPHPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IPLS
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = MPHPL_VEC(IPLS,IN)*FLXI
-              CPMUL%NXTMUL => MPHPLS(ISTRAI)%PMUL
-              MPHPLS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-
-        ENDDO
-      ENDDO
-
-      DO IN=1,NSBOX_TAL
-        IF (LEAEL) THEN
-          IF (EAEL(IN) .NE. 0.0_DP) THEN
-            CPSIM => EIRENE_NEW_SIMARR()
-            CPSIM%ICS = IN
-            CPSIM%VALUES = EAEL(IN)*FLXI
-            CPSIM%NXTSIM => EAELS(ISTRAI)%PSIM
-            EAELS(ISTRAI)%PSIM => CPSIM
-          ENDIF
-        ENDIF
-        IF (LEMEL) THEN
-          IF (EMEL(IN) .NE. 0.0_DP) THEN
-            CPSIM => EIRENE_NEW_SIMARR()
-            CPSIM%ICS = IN
-            CPSIM%VALUES = EMEL(IN)*FLXI
-            CPSIM%NXTSIM => EMELS(ISTRAI)%PSIM
-            EMELS(ISTRAI)%PSIM => CPSIM
-          ENDIF
-        ENDIF
-        IF (LEIEL) THEN
-          IF (EIEL(IN) .NE. 0.0_DP) THEN
-            CPSIM => EIRENE_NEW_SIMARR()
-            CPSIM%ICS = IN
-            CPSIM%VALUES = EIEL(IN)*FLXI
-            CPSIM%NXTSIM => EIELS(ISTRAI)%PSIM
-            EIELS(ISTRAI)%PSIM => CPSIM
-          ENDIF
-        ENDIF
-      ENDDO
-
-      DO IATM=1,NATMI
-        DO IN=1,NSBOX_TAL
-          IF (LPDENA) THEN
-            IF (PDENA(IATM,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IATM
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PDENA(IATM,IN)*FLXI
-              CPMUL%NXTMUL => PDENAS(ISTRAI)%PMUL
-              PDENAS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-          IF (LEDENA) THEN
-            IF (EDENA(IATM,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IATM
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = EDENA(IATM,IN)*FLXI
-              CPMUL%NXTMUL => EDENAS(ISTRAI)%PMUL
-              EDENAS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-        ENDDO
-      ENDDO
-
-      DO IMOL=1,NMOLI
-        DO IN=1,NSBOX_TAL
-          IF (LPDENM) THEN
-            IF (PDENM(IMOL,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IMOL
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PDENM(IMOL,IN)*FLXI
-              CPMUL%NXTMUL => PDENMS(ISTRAI)%PMUL
-              PDENMS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-        ENDDO
-      ENDDO
-
-      DO IION=1,NIONI
-        DO IN=1,NSBOX_TAL
-          IF (LPDENI) THEN
-            IF (PDENI(IION,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = IION
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = PDENI(IION,IN)*FLXI
-              CPMUL%NXTMUL => PDENIS(ISTRAI)%PMUL
-              PDENIS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-        ENDDO
-      ENDDO
-
-      DO ICPV=1,NCPVI
-        DO IN=1,NSBOX_TAL
-          IF (LCOPV) THEN
-            IF (COPV(ICPV,IN) .NE. 0.0_DP) THEN
-              CPMUL => EIRENE_NEW_MULARR()
-              CPMUL%IART = ICPV
-              CPMUL%ICM = IN
-              CPMUL%VALUEM = COPV(ICPV,IN)*FLXI
-              CPMUL%NXTMUL => COPVS(ISTRAI)%PMUL
-              COPVS(ISTRAI)%PMUL => CPMUL
-            ENDIF
-          ENDIF
-        ENDDO
-      ENDDO
+      IF (LPMPL) THEN
+        CALL EIRENE_STORE_MULARR(PMPL,NPLSI,FLXI,PMPLS(iStrLoc),
+     .                           ITM,NMOL,NPLS)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LPIPL) THEN
+        CALL EIRENE_STORE_MULARR(PIPL,NPLSI,FLXI,PIPLS(iStrLoc),
+     .                           ITI,NION,NPLS)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LEAPL) THEN
+        CALL EIRENE_STORE_MULARR(EAPL,NPLSI,FLXI,EAPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LEMPL) THEN
+        CALL EIRENE_STORE_MULARR(EMPL,NPLSI,FLXI,EMPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LEIPL) THEN
+        CALL EIRENE_STORE_MULARR(EIPL,NPLSI,FLXI,EIPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LMAPL_VEC) THEN
+        CALL EIRENE_STORE_MULARR(MAPL_VEC,NPLSI,FLXI,MAPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LMMPL_VEC) THEN
+        CALL EIRENE_STORE_MULARR(MMPL_VEC,NPLSI,FLXI,MMPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LMIPL_VEC) THEN
+        CALL EIRENE_STORE_MULARR(MIPL_VEC,NPLSI,FLXI,MIPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LMPHPL_VEC) THEN
+        CALL EIRENE_STORE_MULARR(MPHPL_VEC,NPLSI,FLXI,MPHPLS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LPDENA) THEN
+        CALL EIRENE_STORE_MULARR(PDENA,NATMI,FLXI,PDENAS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LEDENA) THEN
+        CALL EIRENE_STORE_MULARR(EDENA,NATMI,FLXI,EDENAS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LPDENM) THEN
+        CALL EIRENE_STORE_MULARR(PDENM,NMOLI,FLXI,PDENMS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LPDENI) THEN
+        CALL EIRENE_STORE_MULARR(PDENI,NIONI,FLXI,PDENIS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LCOPV) THEN
+        CALL EIRENE_STORE_MULARR(COPV,NCPVI,FLXI,COPVS(iStrLoc),
+     .                           0,0,0)
+      END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASK DEFAULT(SHARED) FIRSTPRIVATE(iStrLoc,FLXI)
+#endif
+      IF (LEAEL) CALL EIRENE_STORE_SIMARR(EAEL,FLXI,EAELS(iStrLoc))
+      IF (LEMEL) CALL EIRENE_STORE_SIMARR(EMEL,FLXI,EMELS(iStrLoc))
+      IF (LEIEL) CALL EIRENE_STORE_SIMARR(EIEL,FLXI,EIELS(iStrLoc))
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END TASK
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP TASKWAIT
+#endif
 
       RETURN
       END SUBROUTINE EIRENE_SAVE_TALLIES
