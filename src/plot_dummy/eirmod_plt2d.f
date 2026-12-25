@@ -32,7 +32,7 @@ c--------------------------------------------------------------
 C
 C  PRINT AND PLOT PARTICLE HISTORIES IN GEOMETRY PLOT
 C
-      SUBROUTINE EIRENE_CHCTRC(XPLO,YPLO,ZPLO,IFLAG,ISYM)
+      SUBROUTINE EIRENE_CHCTRC(XPLO,YPLO,ZPLO,IFLAG,ISYM,IPARTNER)
 
 cdr  this routine is identical to the subroutine chctrc(...) inside eirene routine plt2d.
 cdr  It is kept as separate routine here, in case no further eirene default plotting routines are used,
@@ -41,6 +41,8 @@ cdr  to still be able to provide printed trajectory output.
       IMPLICIT NONE
       REAL(DP), INTENT(IN) :: XPLO, YPLO, ZPLO
       INTEGER, INTENT(IN) :: IFLAG, ISYM
+C  COLLISION PARTNER, ONLY FOR THE NETCDF OUTPUT
+      INTEGER, INTENT(IN), OPTIONAL :: IPARTNER
       INTEGER :: ISTR, I
       LOGICAL :: LWR
       CHARACTER(20) :: TXTHST(NTXHST)
@@ -81,7 +83,8 @@ C
         IF (-ISYM == ISYPLT(I)) LWR = .FALSE.
       END DO
       IF (ncAsk%TRCHST .AND. LWR)
-     .  CALL EIRENE_NCOUT_TRACK(XPLO,YPLO,ZPLO,ISYM)
+     .  CALL EIRENE_NCOUT_TRACK(XPLO,YPLO,ZPLO,ISYM,
+     .                          partner=IPARTNER)
       IF (ncQuiet) LWR = .FALSE.
       IF (TRCHST .AND. LWR) THEN
         CALL EIRENE_LEER(1)

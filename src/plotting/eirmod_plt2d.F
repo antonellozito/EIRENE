@@ -1496,10 +1496,12 @@ c--------------------------------------------------------------
 C
 C  PRINT AND PLOT PARTICLE HISTORIES IN GEOMETRY-PLOT
 C
-      SUBROUTINE EIRENE_CHCTRC(XPLO,YPLO,ZPLO,IFLAG,ISYM)
+      SUBROUTINE EIRENE_CHCTRC(XPLO,YPLO,ZPLO,IFLAG,ISYM,IPARTNER)
       IMPLICIT NONE
       REAL(DP) :: XPLO, YPLO, ZPLO
       INTEGER :: IFLAG, ISYM
+C  COLLISION PARTNER, ONLY FOR THE NETCDF OUTPUT
+      INTEGER, INTENT(IN), OPTIONAL :: IPARTNER
 
 cym cccccccc  need to be private, SAVE requires action ... ccccccccccccccc
 cym      REAL(DP) :: XNP05, YYIA, XN1, YN, FX, FY, XN2, Z1, XN3, YNP, XN,
@@ -1699,7 +1701,8 @@ C
         IF (-ISYM == ISYPLT(I)) LWR = .FALSE.
       END DO
       IF (ncAsk%TRCHST .AND. LWR)
-     .  CALL EIRENE_NCOUT_TRACK(XPLO,YPLO,ZPLO,ISYM)
+     .  CALL EIRENE_NCOUT_TRACK(XPLO,YPLO,ZPLO,ISYM,
+     .                          partner=IPARTNER)
       IF (ncQuiet) LWR = .FALSE.
       IF (TRCHST .AND. LWR) THEN
         CALL EIRENE_LEER(1)

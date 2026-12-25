@@ -3284,7 +3284,8 @@ CONTAINS
       'i|ifpath||flag IFPATH: 1 collision rates are calculated, otherwise not (vacuum)', &
       'i|iupdte||flag IUPDTE: 1 volume tallies are scored, otherwise not', &
       'i|icol||flag ICOL: 1 conditional expectation estimator, collision already sampled', &
-      'r|yield||sputtering yield (only the two sputtering events)'])
+      'r|yield||sputtering yield (only the two sputtering events)', &
+      'i|partner||collision partner: 1 ion, 2 neutral (only the elastic collisions)'])
 
     CALL tabDefine(NCT_CHORD, F_DIA, .FALSE., 'TRCSIG_chord', &
       'points along the lines of sight of input block 12 (TRCSIG)', &
@@ -4186,7 +4187,7 @@ CONTAINS
   !> One event of the test particle history that is followed by this thread
   !! (TRCHST), with the data printed by EIRENE_CHCTRC (events 1 to 21) or in
   !! EIRENE_LOCATE (particle after the interaction with the source surface).
-  SUBROUTINE EIRENE_NCOUT_TRACK (x, y, z, iEvent, yield)
+  SUBROUTINE EIRENE_NCOUT_TRACK (x, y, z, iEvent, yield, partner)
     USE EIRMOD_COMPRT
     USE EIRMOD_PARMMOD, ONLY: NSPZ
     USE EIRMOD_CLOGAU, ONLY: NLPLG, NLPOL, NLTOR, NLTRA, NLTET
@@ -4199,8 +4200,9 @@ CONTAINS
     REAL(DP), INTENT(IN) :: x, y, z
     INTEGER, INTENT(IN) :: iEvent
     REAL(DP), INTENT(IN), OPTIONAL :: yield
+    INTEGER, INTENT(IN), OPTIONAL :: partner
 
-    REAL(DP) :: val(37)
+    REAL(DP) :: val(38)
     LOGICAL :: isSurface
 
     val = ncNone
@@ -4261,6 +4263,7 @@ CONTAINS
     val(35) = IUPDTE
     val(36) = ICOL
     IF (PRESENT(yield)) val(37) = yield
+    IF (PRESENT(partner)) val(38) = partner
     CALL EIRENE_NCOUT_ROW(NCT_TRACK, val)
 
   END SUBROUTINE EIRENE_NCOUT_TRACK
@@ -5766,12 +5769,13 @@ CONTAINS
   END SUBROUTINE EIRENE_NCOUT_SPUTTER
 
 
-  SUBROUTINE EIRENE_NCOUT_TRACK (x, y, z, iEvent, yield)
+  SUBROUTINE EIRENE_NCOUT_TRACK (x, y, z, iEvent, yield, partner)
     REAL(DP), INTENT(IN) :: x, y, z
     INTEGER, INTENT(IN) :: iEvent
     REAL(DP), INTENT(IN), OPTIONAL :: yield
+    INTEGER, INTENT(IN), OPTIONAL :: partner
 
-    IF (x < 0 .OR. y < 0 .OR. z < 0 .OR. iEvent < 0 .OR. PRESENT(yield)) RETURN
+    IF (x < 0 .OR. y < 0 .OR. z < 0 .OR. iEvent < 0 .OR. PRESENT(yield) .OR. PRESENT(partner)) RETURN
 
   END SUBROUTINE EIRENE_NCOUT_TRACK
 
