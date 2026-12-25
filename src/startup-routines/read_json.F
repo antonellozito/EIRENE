@@ -20,6 +20,8 @@ C
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_SET,
+     .                                EIRENE_NCOUT_TAKE
       USE EIRMOD_CTRCEI
       USE EIRMOD_CCOUPL
       USE EIRMOD_CGEOM
@@ -43,7 +45,12 @@ C
       USE EIRMOD_JSON
       USE EIRMOD_PRESSURELOOP
 
-      USE EIRMOD_CPES, ONLY: NPRS, NLIDENT
+#ifndef NO_JSON
+      USE EIRMOD_CPES, ONLY: NPRS, NLIDENT,
+     >    STRATEGY_UNDEFINED, STRATEGY_EMBARRASS,
+     >    STRATEGY_ORIGINAL, STRATEGY_APCAS,
+     >    STRATEGY_BALANCED, STRATEGY_IMPROVED,
+     >    INPUT_DISTRIBUTION_STRATEGY
       USE EIRMOD_TIMEA, ONLY: EIRENE_TIMEA0
       USE EIRMOD_SECOND_OWN, ONLY: EIRENE_SECOND_OWN
       USE EIRMOD_IOUSR, ONLY: EIRENE_READ_BLOCK_11_USR
@@ -51,10 +58,12 @@ C
       use json_module           !IGNORE
 ! this does not work  found no matching specific binding for json%get
 !     .    , lk => json_lk, rk => json_rk, ik => json_ik, ck => json_ck
+#endif
 
       IMPLICIT NONE
 
 C
+#ifndef NO_JSON
       TYPE(TEMPERATURE),POINTER :: TEMPCUR
       TYPE(DENSITY),POINTER :: DENCUR
       TYPE(VELOCITY),POINTER :: VELCUR
@@ -92,21 +101,24 @@ cdr  optional arguments for FILNAM=CONST options
      .                              RC2MIN, RC2MAX, FP2(6)
         END SUBROUTINE EIRENE_SLREAC
       END INTERFACE
+#endif
 
       INTEGER, INTENT(IN) :: NL
       REAL(DP), INTENT(INOUT) :: SAREA_SAVE(NL)
 
 C
+#ifndef NO_JSON
       REAL(DP) :: AFF(3,3), AFFI(3,3)
       REAL(DP) :: ALR, ROTNRM, RPSDL, XSH, YSH, ZSH, REFNRM,
      .          DPP, SPCMN, SPCMX,SPC_SHIFT,
      .          SPCPLT_X,SPCPLT_Y,SPCPLT_SAME, SPCVX, SPCVY, SPCVZ,
      .          VNORM
+#endif
 
       INTEGER :: IERROR, IREAD
-      INTEGER, SAVE :: IUSROUT=0
 c
 C  MULTIPLIER FOR BOTH CPU TIME NTCPU AND MAX NUMBER OF MC HISTORIES NPTS, ....
+#ifndef NO_JSON
       REAL(DP) :: AMPTS
 
       INTEGER :: II, NTLVF, NSRF, NSP, NTL, ICHORI,
@@ -121,6 +133,9 @@ C  MULTIPLIER FOR BOTH CPU TIME NTCPU AND MAX NUMBER OF MC HISTORIES NPTS, ....
       INTEGER, SAVE :: NITER0
       INTEGER, EXTERNAL :: EIRENE_IDEZ
       LOGICAL :: LRDMLTI, LRDMLV
+#else
+      EXTERNAL :: EIRENE_MASAGE
+#endif
       LOGICAL :: LHYDDEF, LMULPL
       EXTERNAL :: EIRENE_EXIT_OWN
 
@@ -154,9 +169,8 @@ C
       NSNVI=0
       NTMSTP=1
 
-
       LMULPL = .FALSE.
-
+#ifndef NO_JSON
       js = itree_num(0)
       CALL EIRENE_READ_BLOCK_0(jtrees(js),blks(0)%p)
 
@@ -199,6 +213,12 @@ C
 
       js = itree_num(13)
       CALL EIRENE_READ_BLOCK_13(jtrees(js),blks(13)%p)
+#else
+      CALL EIRENE_MASAGE
+     . ('JSON FORMAT NOT SUPPORTED WHEN COMPILED WITH NO_JSON OPTION')
+      CALL EIRENE_EXIT_OWN(1)
+      LHYDDEF = .FALSE.
+#endif
 
 C  TRY TO GENERATE INPUT FOR EIRENE CORRESPONDING TO A HYDKIN RUN.
 C  NOT READY
@@ -212,6 +232,7 @@ cdr     CALL EIRENE_SETUP_HYDKIN_REACTIONS(HYDKIN_DEFAULT,CADAPT)
 
       RETURN
 
+#ifndef NO_JSON
       CONTAINS
 
 !*****************************************************************
@@ -253,7 +274,7 @@ cdr     CALL EIRENE_SETUP_HYDKIN_REACTIONS(HYDKIN_DEFAULT,CADAPT)
       class(json_core),intent(inout) :: json
       type(json_value), pointer, intent(in) :: p
       type(json_value), pointer :: pfile, pdb
-      logical :: found, NLSPCSCL_DUM, NLSPCSCL_ON_DUM
+      logical :: found, NLSPCSCL_DUM, NLSPCSCL_ON_DUM, NLSPCSPT_DUM
 !cym/cpg CK-> JSON_CK, in line with not renaming types after use json_modules
       character(kind=json_CK,len=:), allocatable :: cdbh, cdbf
       character(len=:), allocatable :: cdbhc
@@ -270,6 +291,9 @@ cdr     CALL EIRENE_SETUP_HYDKIN_REACTIONS(HYDKIN_DEFAULT,CADAPT)
       call json%get(p,'NTIME0',ntime0,found)
       call json%get(p,'NTIME',ntime,found)
       NTIME_IN = NTIME
+      call json%get(p,'NEVNTMAX',nevntmax,found)
+      NEVNTMAX=1000*NEVNTMAX
+      call json%get(p,'NVNMXTR',nvnmxtr,found)
       call json%get(p,'NSTORAM',nstoram,found)
       call json%get(p,'NGSTAL',ngstal,found)
 
@@ -301,6 +325,7 @@ cdr     CALL EIRENE_SETUP_HYDKIN_REACTIONS(HYDKIN_DEFAULT,CADAPT)
       call json%get(p,'NLSPCSCL',nlspcscl_dum,found)
       call json%get(p,'NLSPCSCL_ON',nlspcscl_on_dum,found)
       call json%get(p,'NLSOLEDGE',nlsoledge,found)
+      call json%get(p,'NLSPCSPT',nlspcspt_dum,found)
 
       call json%get_child(p,'CFILE',pfile,found)
       if (found) then
@@ -328,7 +353,7 @@ cdr     CALL EIRENE_SETUP_HYDKIN_REACTIONS(HYDKIN_DEFAULT,CADAPT)
      .                               1,len_trim(cdbf))
             ldbread(ifile) = .true.
             WRITE (IUNOUT,'(2A)') 'PATH SET FOR FILE ',dbhandle(ifile)
-            WRITE (IUNOUT,'(2A)') 'PATH = ',dbfname(ifile)
+            WRITE (IUNOUT,'(2A)') 'PATH = ',trim(dbfname(ifile))
           ELSE
             WRITE (IUNOUT,*) ' WRONG NAME FOR DATABASE ENTERED'
             WRITE (IUNOUT,*) ' DATABASE DEFINITION FOR ',
@@ -350,23 +375,44 @@ C  READING OF INPUT BLOCK 1 DONE
       CALL EIRENE_LEER(2)
       CALL EIRENE_MASAGE('*** 1. DATA FOR OPERATING MODE')
       CALL EIRENE_LEER(1)
-      CALL EIRENE_MASAGE('       PARALLELISATION MODE:')
-      SELECT CASE( NPRLL )
+      IF (NPRS > 1) THEN
+        CALL EIRENE_MASAGE('       PARALLELISATION MODE:')
+        SELECT CASE( NPRLL )
         CASE( -1 )
           CALL EIRENE_MASAGE('       MPI USER-DEFINED')
+          CALL EIRENE_MASAGE('       WILL BE SELECTED FROM END OF FILE')
+          input_distribution_strategy = STRATEGY_UNDEFINED
 C       CASE( 0 )
 C         Reserved for default, see below
         CASE( 1 )
           CALL EIRENE_MASAGE('       MPI PROPORTIONAL ALLOCATION')
+          CALL EIRENE_MASAGE('       UNLESS OVERWRITTEN AT END OF FILE')
+          input_distribution_strategy = STRATEGY_ORIGINAL
+        CASE( 2 )
+          CALL EIRENE_MASAGE('       MPI APCAS STRATEGY')
+          CALL EIRENE_MASAGE('       ALL PEs CALCULATE ALL STRATA')
+          CALL EIRENE_MASAGE('       UNLESS OVERWRITTEN AT END OF FILE')
+          input_distribution_strategy = STRATEGY_APCAS
+        CASE( 3 )
+          CALL EIRENE_MASAGE('       MPI BALANCED ALLOCATION')
+          CALL EIRENE_MASAGE('       UNLESS OVERWRITTEN AT END OF FILE')
+          input_distribution_strategy = STRATEGY_BALANCED
+        CASE( 4 )
+          CALL EIRENE_MASAGE('       MPI IMPROVED ALLOCATION')
+          CALL EIRENE_MASAGE('       UNLESS OVERWRITTEN AT END OF FILE')
+          input_distribution_strategy = STRATEGY_IMPROVED
         CASE DEFAULT
           CALL EIRENE_MASAGE('       MPI "EMBARRASSINGLY PARALLEL"')
+          CALL EIRENE_MASAGE('       UNLESS OVERWRITTEN AT END OF FILE')
+          input_distribution_strategy = STRATEGY_EMBARRASS
           NPRLL = 0
-      END SELECT
+        END SELECT
+      END IF
       WRITE (IUNOUT,*) '       NUMBER OF PROCESSES NPRS= ',NPRS
       CALL EIRENE_LEER(1)
       IF (NMODE.NE.0) THEN
         CALL EIRENE_MASAGE
-     .  ('       EIRENE READS ADDITIONAL DATA FROM FILE')
+     .  ('       EIRENE EXPECTS ADDITIONAL DATA. EXTERNAL CODE')
         CALL EIRENE_MASAGE
      .  ('       INTERFACING ROUTINE INFCOP IS CALLED')
         CALL EIRENE_MASAGE
@@ -394,7 +440,7 @@ C         Reserved for default, see below
      .  ('       INTERFACING ROUTINE INFCOP IS NOT CALLED')
       ENDIF
       CALL EIRENE_LEER(1)
-      WRITE (iunout,*) '       EIRENE ASSUMES A TOTAL CPUTIME'
+      WRITE (iunout,*) '       EIRENE ASSUMES A TOTAL CPU TIME'
       WRITE (iunout,*) '       OF ',NTCPU,' SECONDS'
       CALL EIRENE_LEER(1)
 
@@ -441,8 +487,8 @@ C         Reserved for default, see below
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       EIRENE SAVES ONLY PLASMA DATA,'
             WRITE (iunout,*) '       STARTING FROM SPECIES NUMBER'
-            WRITE (iunout,*) '       NFLA+1 (COUPLING VARIABLE, BLOCK'
-            WRITE (iunout,*) '       14),'
+            WRITE (iunout,*) '       NPLS_FIX+1 (COUPLING'
+            WRITE (iunout,*) '       VARIABLE, BLOCK 14),'
           ELSE
             WRITE (iunout,*) '       EIRENE SAVES PLASMA DATA, A&M DATA'
             WRITE (iunout,*) '       AND SOURCE DISTRIBUTION DATA'
@@ -453,8 +499,8 @@ C         Reserved for default, see below
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       EIRENE READS (AND EXPECTS) ONLY'
             WRITE (iunout,*) '       PLASMA DATA, STARTING FROM SPECIES'
-            WRITE (iunout,*) '       NUMBER NFLA+1 (COUPLING VARIABLE,'
-            WRITE (iunout,*) '       BLOCK 14),'
+            WRITE (iunout,*) '       NUMBER NPLS_FIX+1 (COUPLING'
+            WRITE (iunout,*) '       VARIABLE, BLOCK 14),'
           ELSE
             WRITE (iunout,*) '       EIRENE READS PLASMA, A&M DATA'
             WRITE (iunout,*) '       AND SOURCE DISTRIBUTION DATA'
@@ -464,8 +510,8 @@ C         Reserved for default, see below
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       EIRENE READS (AND EXPECTS) ONLY'
             WRITE (iunout,*) '       PLASMA DATA, STARTING FROM SPECIES'
-            WRITE (iunout,*) '       NUMBER NFLA+1 (COUPLING VARIABLE,'
-            WRITE (iunout,*) '       BLOCK 14),'
+            WRITE (iunout,*) '       NUMBER NPLS_FIX+1 (COUPLING'
+            WRITE (iunout,*) '       VARIABLE, BLOCK 14),'
           ELSE
             WRITE (iunout,*) '       EIRENE READS PLASMA, A&M DATA'
             WRITE (iunout,*) '       AND SOURCE DISTRIBUTION DATA'
@@ -473,7 +519,7 @@ C         Reserved for default, see below
           WRITE (iunout,*) '       FROM FILE FT13 AND'
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       SAVES ONLY PLASMA DATA, STARTING'
-            WRITE (iunout,*) '       FROM SPECIES NUMBER NFLA+1,'
+            WRITE (iunout,*) '       FROM SPECIES NUMBER NPLS_FIX+1,'
           ELSE
             WRITE (iunout,*) '       SAVES PLASMA DATA, A&M DATA'
             WRITE (iunout,*) '       AND SOURCE DISTRIBUTION DATA'
@@ -484,15 +530,15 @@ C         Reserved for default, see below
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       EIRENE READS (AND EXPECTS) ONLY'
             WRITE (iunout,*) '       PLASMA DATA, STARTING FROM SPECIES'
-            WRITE (iunout,*) '       NUMBER NFLA+1 (COUPLING VARIABLE,'
-            WRITE (iunout,*) '       BLOCK 14),'
+            WRITE (iunout,*) '       NUMBER NPLS_FIX+1 (COUPLING'
+            WRITE (iunout,*) '       VARIABLE, BLOCK 14),'
           ELSE
             WRITE (iunout,*) '       EIRENE READS PLASMA AND A&M DATA'
           END IF
           WRITE (iunout,*) '       FROM FILE FT13 AND'
           IF (NLSHRT13) THEN
             WRITE (iunout,*) '       SAVES ONLY PLASMA DATA, STARTING'
-            WRITE (iunout,*) '       FROM SPECIES NUMBER NFLA+1,'
+            WRITE (iunout,*) '       FROM SPECIES NUMBER NPLS_FIX+1,'
           ELSE
             WRITE (iunout,*) '       SAVES PLASMA DATA, A&M DATA'
             WRITE (iunout,*) '       AND SOURCE DISTRIBUTION DATA'
@@ -575,14 +621,20 @@ C         Reserved for default, see below
       CALL EIRENE_LEER(1)
       IF (NTIME.GE.1) THEN
         WRITE (iunout,*) '       EIRENE RUN IN TIME DEP. MODE.'
-        WRITE (iunout,*) '       TIME-CYCLES: ',ITIMV,' TO ',NTIME
+        WRITE (iunout,*) '       TIME CYCLES: ',ITIMV,' TO ',NTIME
         WRITE (iunout,*)
      .    '       SUBROUTINE "TMSUSR" IS CALLED AFTER EACH'
-        WRITE (iunout,*) '       TIME-CYCLE'
+        WRITE (iunout,*) '       TIME CYCLE'
       ELSE
         WRITE (iunout,*) '       EIRENE RUN IN STATIONARY MODE'
       ENDIF
       CALL EIRENE_LEER(1)
+
+      IF (NEVNTMAX.GT.0) THEN
+        WRITE(iunout,*) '        EIRENE LIMITS THE NUMBER OF EVENTS ON',
+     .    ' A NEUTRAL TRACE to ',NEVNTMAX
+        CALL EIRENE_LEER(1)
+      ENDIF
 C
 C  to be done:
 c  printout:  which default storage settings have we overruled (consequences thereof?)
@@ -1865,10 +1917,12 @@ C
 C
 C  READ NEUTRAL PHOTONS SPECIES CARDS
 C
-      WRITE (iunout,*)
-     . '*** 4D. NEUTRAL PHOTONS SPECIES CARDS, NPHOTI SPECIES'
-      WRITE (iunout,*) '       NPHOTI= ',NPHOTI
-      CALL EIRENE_LEER(1)
+      IF (NPHOTI.GT.0) THEN
+        WRITE (iunout,*)
+     .   '*** 4D. NEUTRAL PHOTONS SPECIES CARDS, NPHOTI SPECIES'
+        WRITE (iunout,*) '       NPHOTI= ',NPHOTI
+        CALL EIRENE_LEER(1)
+      END IF
 
       ityp = 0
       call eirene_read_block_4abcd
@@ -2273,6 +2327,7 @@ c         DENSLIM(JPLS)=10**(MAXEXPONENT(DENSLIM(JPLS))-1)
         END IF
         WRITE(iunout,*) TEXTS(ISPZ), DENSLIM(JPLS)
       END DO
+      CALL EIRENE_LEER(1)
 
       deallocate (lknd)
       deallocate (jdnsl)
@@ -2364,6 +2419,7 @@ cdr  only one common profile for all NPLS species?
         NPLSTI = 1
         LRDMLTI=.FALSE.
       ENDIF
+      WRITE (iunout,*) '      NPLSTI= ',NPLSTI
 
       IF ((NPLS > 1) .AND. (NPLSTI == 1) .AND.
      .    (LMULPL .OR. ((NPLS_FIX > 0) .AND. (NPLS_FIX /= NPLSI))
@@ -2371,13 +2427,14 @@ cdr  only one common profile for all NPLS species?
         CALL EIRENE_LEER(1)
         WRITE (IUNOUT,*) 'WARNING !'
         WRITE (IUNOUT,*) 'TIIN STORAGE PROVIDED FOR ONE SPECIES ONLY ',
-     .                   'DUE TO INDPRO(2) < 0'
+     .                   'DUE TO INDPRO(2) > 10'
         WRITE (IUNOUT,*) 'STORAGE FOR TIIN OVERWRITTEN ',
-     .                   'BECAUSE BGK REACTIONS PRESENT'
+     .                   'BECAUSE BGK REACTIONS PRESENT ',
+     .                   'OR DENSITY MODEL ',FORT//'13',' WAS FOUND'
         LRDMLTI=.FALSE.         !  read only one common Ti card,
                                 !  despite storage for NPLS Ti profiles.
         NPLSTI = NPLSI
-        WRITE (IUNOUT,*) ' NPLSTI = ',NPLSTI
+        WRITE (IUNOUT,*) '      NPLSTI = ',NPLSTI
         CALL EIRENE_LEER(1)
 c     ELSE
 c  read one Ti card for each of the NPLS Ti profiles
@@ -3830,7 +3887,7 @@ C
      .  ('*** 10D. DATA FOR ADDITIONAL SURFACE TALLIES')
 
       if (nadsi > 0) then
-        call json%get_child(p,'ADD_VOL_TAL',padsi,found)
+        call json%get_child(p,'ADD_SRF_TAL',padsi,found)
         call json%info(padsi,n_children=nsi)
         if (nsi /= nadsi) then
           write (iunout,*)
@@ -4186,6 +4243,10 @@ cdr  .                  TRCDBGS,TRCDBGG,TRCDBGMPI,TRCDBGC,
 CPB  ACTIVATE SPECIES-RESOLVED CPU CONSUMPTION OPTION
       call json%get(p,'TRCHKTIM',trchktim,found)
       call json%get(p,'TRCSCL',trcscl,found)
+      call json%get(p,'NETCDF_OUTPUT',i,found)
+      if (found) call eirene_ncout_set('NETCDF_OUTPUT',i)
+      call json%get(p,'NETCDF_APPEND',i,found)
+      if (found) call eirene_ncout_set('NETCDF_APPEND',i)
 
       call json%get(p,'TRCSRC',lhelp,found)
       trcsrc(0:nstra) = lhelp(1:nstra+1)
@@ -4200,7 +4261,7 @@ CPB  ACTIVATE SPECIES-RESOLVED CPU CONSUMPTION OPTION
          WRITE (iunout,*) ' NVOLPR, NVLPR ', NVOLPR, NVLPR
          CALL EIRENE_EXIT_OWN(1)
       ENDIF
-      WRITE (iunout,*) '        NVOLPR= ',NVOLPR
+      WRITE (iunout,*) '       NVOLPR= ',NVOLPR
 
       call json%get_child(p,'OUT_VOL_TAL',tals,foundt)
       if (foundt) then
@@ -4239,7 +4300,7 @@ cdr  output stream for particular tallies: allow only ntlv>=70
          CALL EIRENE_EXIT_OWN(1)
       ENDIF
 C
-      WRITE (iunout,*) '        NSURPR= ',NSURPR
+      WRITE (iunout,*) '       NSURPR= ',NSURPR
 
       call json%get_child(p,'SRF_OUTPUT',srfs,founds)
       if (founds) then
@@ -4304,11 +4365,11 @@ c  overrule default switching on/off of surface-averaged tallies
         deallocate(ihelp)
 
         do j = 1, ntlsout
-          IF ((ITLSOUT(J) /= 0) .AND. (ABS(ITLSOUT(J)) <= NTALV)) THEN
+          IF ((ITLSOUT(J) /= 0) .AND. (ABS(ITLSOUT(J)) <= NTALS)) THEN
             IF (ITLSOUT(J) < 0) THEN
-              LMISTALV(ABS(ITLSOUT)) = .TRUE. ! SWITCHED OFF
+              LMISTALS(ABS(ITLSOUT(J))) = .TRUE. ! SWITCHED OFF
             ELSE
-              LMISTALV(ITLSOUT(J)) = .FALSE. ! SWITCHED ON
+              LMISTALS(ITLSOUT(J)) = .FALSE. ! SWITCHED ON
             END IF
           END IF
         end do
@@ -4423,7 +4484,7 @@ C  PARTICLE HISTORY PLOTS IN 2D OR 3D GEOMETRY PLOTS
 ! block 11 c, plots of tallies
 
       call json%get(p,'NVOLPL',nvolpl,found)
-      WRITE (iunout,*) '        NVOLPL= ',NVOLPL
+      WRITE (iunout,*) '       NVOLPL= ',NVOLPL
       CALL EIRENE_LEER(1)
 C
       IF (NVOLPL.GT.NPTAL)
@@ -4579,6 +4640,8 @@ C
 
       end if
 
+      call eirene_ncout_take
+
       return
 C
 C  ERROR EXITS
@@ -4622,7 +4685,10 @@ C  READ DATA FOR DIAGNOSTIC MODULE
 C
       CALL EIRENE_MASAGE('*** 12. DATA FOR DIAGNOSTIC MODULE')
 
-c June 18: new: more general option for definition of emission lines (in NCHTAL=2 option)
+c June 18: new: more general option for definition of emission profiles
+cdr        in ADDV tally. Can e.g. be used in line of sight NCHTAL=2 option,
+cdr        or for general additional output.
+cdr  Based on population coefficients, QSS ratios, etc already read in block 4.
 
 cdr  read further atomic/molecular data: population coefficients, QSS ratios, etc
 cdr       needed for setting up volumetric line emissivity profiles
@@ -4630,10 +4696,13 @@ cdr       as further add. tally ADDV (additional to those already defined in blo
 cdr       The ADDV tallies may then be used for line of sight integration, along
 cdr       the CHORDS defined further below.
 cdr  Distinct from the other addv tallies from block 10a these
-cdr  further addv tallies (beyond NADVI) are currently apparently neither
-cdr  scaled, averaged, integrated, nor do they have text (units, species) assigned.
+cdr  further ADDV tallies (beyond NADVI) have their text
+cdr  (tally label, units, species) assigned in subr. emissivity.f.
 
-cdr  check if such emissivity tallies are defined: search for 'DEFINE LINES' in next card
+cdr  check if such emissivity tallies are defined:
+cdr  Search for 'DEFINE LINES' in next card
+      CALL EIRENE_MASAGE
+     .  ('*** 12A. DATA FOR EMISSIVITY PROFILES (ADDV)  ')
       NLEMIS = .FALSE.
       LDEF_LINES = .FALSE.
 
@@ -4836,7 +4905,7 @@ cdr read from block "12.0", no default emissivities are set at all.
 
 c  June 18: new:  end of new code, further modifications below, for NCHTAL=2 option
       CALL EIRENE_MASAGE
-     .  ('*** 12A. DATA FOR LINES OF SIGHT              ')
+     .  ('*** 12B. DATA FOR LINES OF SIGHT              ')
 
       call json%get(p,'NCHORI',nchori,found)
       call json%get(p,'NCHENI',ncheni,found)
@@ -4954,14 +5023,24 @@ C
 
       if (associated(p)) then
         call json%get(p,'NPRNLI',nprnli_in,found)
+        call json%get(p,'NINITL_READ',ninitl_read,found)
+        call json%get(p,'NPRMUL',nprmul,found)
+        !ap The three lines above reproduce
+        ! the behaviour of read_fixform.F
+        ! In addition, the extra variable DEFAULT_TIME_HORIZON is
+        ! read here
         call json%get(p,'DEFAULT_TIME_HORIZON',ldef_time_horizon,found)
-        if (nprnli_in > 0) then
-          call json%get(p,'NINITL_READ',ninitl_read,found)
-          call json%get(p,'NPRMUL',nprmul,found)
-        else
-          ninitl_read = 0
-          nprmul = 0
-        end if
+        
+        ! The original code of this routine is left below for reference.
+        ! It can be removed.
+
+        !if (nprnli_in > 0) then
+        !  call json%get(p,'NINITL_READ',ninitl_read,found)
+        !  call json%get(p,'NPRMUL',nprmul,found)
+        !else
+        !  ninitl_read = 0
+        !  nprmul = 0
+        !end if
       end if
 
       nprnli = nprnli_in
@@ -4992,10 +5071,10 @@ C  NO TIME HORIZON DEFINED, DESPITE NLERG=.TRUE.
 C  THEREFORE: SET A DEFAULT TIME HORIZON HERE
         NPRNLI=100
         IF (NTIME.EQ.0) NTIME=1
-        WRITE (iunout,*) '        NPRNLI= ',NPRNLI,
+        WRITE (iunout,*) '       NPRNLI= ',NPRNLI,
      .                   ' (MODIFIED DUE TO NLERG)'
       ELSE
-        WRITE (iunout,*) '        NPRNLI= ',NPRNLI
+        WRITE (iunout,*) '       NPRNLI= ',NPRNLI
       ENDIF
       CALL EIRENE_LEER(1)
 
@@ -5070,7 +5149,7 @@ C  TURN OFF TIME DEP MODE IF EITHER NTIME=0 OR NPRNLI=0
 
       end subroutine eirene_read_block_13
 
-
+#endif
       END SUBROUTINE EIRENE_READ_JSON
 
 
@@ -5082,15 +5161,17 @@ C  TURN OFF TIME DEP MODE IF EITHER NTIME=0 OR NPRNLI=0
       USE EIRMOD_COMUSR
       USE EIRMOD_CTEXT
       USE EIRMOD_JSON
+#ifndef NO_JSON
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF0COP
       use json_module           !IGNORE
 !cym/cpg
 !     .    , lk => json_lk, rk => json_rk, ik => json_ik, ck => json_ck
 !cym/cpg end
-
+#endif
       IMPLICIT NONE
 
       integer, intent(inout) :: ierror
+#ifndef NO_JSON
       type(json_core) :: json
       type(json_value), pointer :: p
       type(json_value), pointer :: padds, padd
@@ -5180,8 +5261,9 @@ C  also set NAINI, NCOPII, NCOPIE there
 !pb  .                    NAINI, NCOPII, NCOPIE, NCPVI
         write (iunout,*) 'NAINI, NCOPIE, NCPVI ',
      .                    NAINI, NCOPIE, NCPVI
+        CALL EIRENE_LEER(1)
       END IF
-
+#endif
       RETURN
       END SUBROUTINE EIRENE_READ_BLK14_JSON
 
@@ -5189,10 +5271,12 @@ C  also set NAINI, NCOPII, NCOPIE there
 
       subroutine eirene_read_mpi_strategy_json
       USE EIRMOD_JSON
+#ifndef NO_JSON
       USE EIRMOD_COMUSR, ONLY: NPRLL
       USE EIRMOD_CPES, ONLY: NPRS,
      >    STRATEGY_UNDEFINED, STRATEGY_EMBARRASS,
-     >    STRATEGY_ORIGINAL, STRATEGY_APCAS, STRATEGY_BALANCED,
+     >    STRATEGY_ORIGINAL, STRATEGY_APCAS,
+     >    STRATEGY_BALANCED, STRATEGY_IMPROVED,
      >    INPUT_DISTRIBUTION_STRATEGY
       use json_module           !IGNORE
      .    , lk => json_lk, rk => json_rk, ik => json_ik, ck => json_ck
@@ -5213,7 +5297,10 @@ C  also set NAINI, NCOPII, NCOPIE there
 
       if (associated(p)) then
         call json%get(p,'STRATEGY',txt,found)
-        if (found) strategy(1:len_trim(txt)) = trim(txt)
+        if (found) then
+          CALL EIRENE_MASAGE('*** INFORMATION_FOR_MPI')
+          strategy(1:len_trim(txt)) = trim(txt)
+        endif
         deallocate(txt)
       end if
 
@@ -5233,6 +5320,11 @@ C  also set NAINI, NCOPII, NCOPIE there
         input_distribution_strategy = STRATEGY_BALANCED
         CALL EIRENE_MASAGE
      .           ('APPLYING "BALANCED" PARALLELIZATION STRATEGY')
+      case ('IMPROVED')
+        NPRLL = 4
+        input_distribution_strategy = STRATEGY_IMPROVED
+        CALL EIRENE_MASAGE
+     .           ('APPLYING "IMPROVED" PARALLELIZATION STRATEGY')
       case ('EMBARRASS')
         NPRLL = 0
         input_distribution_strategy = STRATEGY_EMBARRASS
@@ -5271,6 +5363,6 @@ C  also set NAINI, NCOPII, NCOPIE there
           CALL EIRENE_LEER(1)
         END IF
       end select
-
+#endif
       return
       end subroutine eirene_read_mpi_strategy_json

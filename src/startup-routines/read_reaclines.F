@@ -52,18 +52,21 @@ C
       use eirmod_precision
       use eirmod_parmmod
       use eirmod_comxs, only : REACLINES, IRLINES
+#ifndef NO_JSON
       use eirmod_json, only : S_STACK, STRING_STACK, CRS_STACK,
      >                        EIRENE_PUSH_STRING_STACK
 !cym/cpg provide access to json_ck type
       use json_module           !IGNORE
      >  , only : json_ck
 !end cym/cpg
-
+#endif
       implicit none
       character(420), intent(inout) :: zeile
+#ifndef NO_JSON
 !cym/cpg avoid type mismatch
       character(kind=json_CK,len=420) :: zeileCK
 !cym/cpg end
+#endif
       integer, intent(inout) :: iread
       integer, intent(in) :: iunin, iunout
       integer, intent(out) :: ir, mp, mt,
@@ -78,11 +81,12 @@ C
       character(3), intent(out) :: crc
       character(2), intent(out) :: elname
       character(60), intent(out) :: bundling
+#ifndef NO_JSON
       character(:), allocatable :: cline
 !cym/cpg avoid type mismatch
       character(kind=json_CK,len=420) :: clineCK
 !cym/cpg end
-
+#endif
       integer :: iend, itok, isw, i1, i, il, ier
       real(dp) :: r1mn, r1mx, r2mn, r2mx
       character(12) :: chr
@@ -210,6 +214,7 @@ C  NEXT: FIND POSITION FROM WHICH NEXT INPUT FLAG "CRC" CAN BE READ
         IF (MOD(IFTFLG,100) == 10) THEN
           NCOEF = 1
           READ (IUNIN,'(6E12.4)') COEF(1)
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=12) :: CLINE)
           WRITE (CLINE,'(6E12.4)') COEF(1)
@@ -219,9 +224,11 @@ C  NEXT: FIND POSITION FROM WHICH NEXT INPUT FLAG "CRC" CAN BE READ
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         ELSE
           NCOEF = 9
           READ (IUNIN,'(6E12.4)') COEF(1:NCOEF)
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=72) :: CLINE)
           WRITE (CLINE,'(6E12.4)') COEF(1:6)
@@ -238,6 +245,7 @@ C  NEXT: FIND POSITION FROM WHICH NEXT INPUT FLAG "CRC" CAN BE READ
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         END IF
       END IF
 C
@@ -326,6 +334,7 @@ C  READ FLAGS MP, MT, DPP, R1MN, R1MX, R2MN, R2MX FROM CHR
      .    INDEX(ZEILE,'TAB2D') .NE. 0 ) THEN
 !  CHECK FOR ELEMENT NAME AND CHARGE STATE IN TABLE
         READ (IUNIN,'(4X,A2,1X,I3,2X,A60)') ELNAME,IZ,BUNDLING
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
         ALLOCATE (CHARACTER(LEN=72) :: CLINE)
         WRITE (CLINE,'(4X,A2,1X,I3,2X,A60)') ELNAME,IZ,BUNDLING
@@ -335,6 +344,7 @@ C  READ FLAGS MP, MT, DPP, R1MN, R1MX, R2MN, R2MX FROM CHR
         call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
         DEALLOCATE(CLINE)
+#endif
         CALL EIRENE_LOWERCASE(ELNAME)
         CALL EIRENE_LOWERCASE(BUNDLING)
       ELSE
@@ -345,12 +355,14 @@ C  READ FLAGS MP, MT, DPP, R1MN, R1MX, R2MN, R2MX FROM CHR
 
       IF (INDEX(ZEILE,'CR') .NE. 0) THEN
         READ (IUNIN,'(A80)') ZEILE
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
 !cym/cpg avoid type mismatch
 !        call eirene_push_string_stack(crs_stack,trim(zeile))
          zeileCK=zeile
          call eirene_push_string_stack(crs_stack,trim(zeileCK))
 !cym/cpg end
+#endif
 cdr     CALL EIRENE_UPPERCASE (ZEILE), removed, because leading blank removal wrecks format
 ! CHECK FOR POPULATION ESCAPE FACTORS
 ! IF ANY OTHER CHARACTER (NOT A PURE REAL OR INTEGER) IS FOUND,
@@ -408,6 +420,7 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
           READ (IUNIN,66664) JFEX1MN,(FP1(I),I=1,3)
           RC1MIN=LOG(R1MN)
           WRITE (IUNOUT,*) 'NON-DEF. R1MN FOR REACTION IR=',IR,R1MN
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=72) :: CLINE)
           WRITE (CLINE,66664) JFEX1MN,(FP1(I),I=1,3)
@@ -417,11 +430,13 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         ENDIF
         IF (R1MX.GT.0.D0) THEN
           READ (IUNIN,66664) JFEX1MX,(FP1(I),I=4,6)
           RC1MAX=LOG(R1MX)
           WRITE (IUNOUT,*) 'NON-DEF. R1MX FOR REACTION IR=',IR,R1MX
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=72) :: CLINE)
           WRITE (CLINE,66664) JFEX1MX,(FP1(I),I=4,6)
@@ -431,11 +446,13 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         ENDIF
         IF (R2MN.GT.0.D0) THEN
           READ (IUNIN,66664) JFEX2MN,(FP2(I),I=1,3)
           RC2MIN=LOG(R2MN)
           WRITE (IUNOUT,*) 'NON-DEF. R2MN FOR REACTION IR=',IR,R2MN
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=72) :: CLINE)
           WRITE (CLINE,66664) JFEX2MN,(FP2(I),I=1,3)
@@ -445,11 +462,13 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         ENDIF
         IF (R2MX.GT.0.D0) THEN
           READ (IUNIN,66664) JFEX2MX,(FP2(I),I=4,6)
           RC2MAX=LOG(R2MX)
           WRITE (IUNOUT,*) 'NON-DEF. R2MX FOR REACTION IR=',IR,R2MX
+#ifndef NO_JSON
 !  STORE REACTION LINES FOR OUTPUTING TO JSON FILE
           ALLOCATE (CHARACTER(LEN=72) :: CLINE)
           WRITE (CLINE,66664) JFEX2MX,(FP2(I),I=4,6)
@@ -459,6 +478,7 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
           call eirene_push_string_stack(crs_stack,trim(clineCK))
 !cym/cpg end
           DEALLOCATE(CLINE)
+#endif
         ENDIF
         IF (MAX(R1MN,R1MX,R2MN,R2MX).GT.0.D0) CALL EIRENE_LEER(1)
 
@@ -469,7 +489,7 @@ C  PARAMETERS ARE E,T,N: ALWAYS POSITIVE
 
 C  ASYMPTOTICS: DONE
 C
-C  SAVE INPUT LINES ON REACLINES,  FOR WRITING ONTO JSON-FILE
+C  SAVE INPUT LINES ON REACLINES, FOR WRITING ONTO JSON-FILE
 C       ONLY NEEDED FOR AUTOMATED INTERFACE TO HYDKIN DATABASE.
 
       IL = IRLINES+1

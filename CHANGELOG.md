@@ -14,6 +14,233 @@
 # Changelog of EIRENE repository:
 ---
 
+## A. Zito - feature/eirene_netcdf_output - 1cdbc95cf19ced9a0abe79a07522061d4d0d21e8
+
+### Based on SOLPS_develop 1cdbc95c (EIRENE 1.2.0) and the corrections of the output of input block 11 (next entry)
+
+** Changes **
+
+- Results requested in input block 11 in netCDF files. Two optional lines at the end of input block 11, in any order
+  (JSON input: two keys in the section OUTPUT):
+    - NETCDF_OUTPUT: 0 (or no line) text output as before, 1 netCDF files instead of the text, 2 both
+    - NETCDF_APPEND: 0 (or no line) the files hold the last time step, 1 in time-dependent mode each time step is added
+      to the files of the run
+- Files, in the directory of the run, each one only if something for it is requested: eirene_summary.nc,
+  eirene_balances.nc, eirene_volume.nc, eirene_surfaces.nc, eirene_spectra.nc, eirene_trajectories.nc,
+  eirene_setup.nc, eirene_diagnostics.nc. The switches of block 11 (volume and surface tallies, TRC...) decide on the
+  content as they do for the text. Contents, structure and an example for reading: section "Results in netCDF files" of
+  the manual (chapter 2.11)
+- New module eirmod_netcdf_output.F90 with all of the netCDF code; the other routines only call it. With
+  NETCDF_OUTPUT 0 nothing is stored or written. A file that cannot be written gives a warning, the run goes on
+- MPI and OpenMP: one set of files, written by process 0. Trajectories and the data per history of all processes and
+  threads are collected
+- Build: within SOLPS-ITER the netCDF library of SETUP is used (NCDIR, LD_NETCDF), unless SOLPS_CPP contains NO_CDF.
+  Other builds use netCDF only with the new CMake option -DNETCDF=ON (-DNETCDF_INCLUDE, -DLibNETCDF if it is not found).
+  Without netCDF (NO_CDF) a request for the files gives a warning and the text output
+- An unknown line in input block 11 that begins with NETCDF gives a warning
+
+** Tests **
+
+- Coupled time-dependent case on a structured grid and stationary case with sputtering on a wide grid, with all output
+  of block 11 switched on, serial, MPI (3 processes) and OpenMP (3 threads): each number of the text found in the files.
+  NETCDF_OUTPUT 0: text (but for CPU times), fort.44, fort.46 and b2fstate as before; 1 and 2: the same results
+- Eirene alone with the plasma of the same cases, build without netCDF, input in JSON format
+
+## A. Zito - feature/eirene_netcdf_output - 1cdbc95cf19ced9a0abe79a07522061d4d0d21e8
+
+### Based on SOLPS_develop 1cdbc95c (EIRENE 1.2.0)
+
+** Changes **
+
+Bugs in the output requested in input block 11. Only printed numbers, texts and switches change, not the results of a
+run, with one exception (TRCRNF, see below):
+
+- Global balances: particles and energy lost due to the generation or fluid limit were missing in the balances of the
+  test ions and in the energy balance of the molecules
+- Tallies resolved by the source species: wrong numbers if only some of the species are printed (OUTEIR), wrong
+  bounds of the reflected fluxes from atoms (eirmod_cestim)
+- Spectra: the standard deviation printed was the one of the last history (SDV), not the one of the run (SGM); spectra
+  with negative values were not normalised; the units are per eV, not per bin; units of the spectra in cells
+- Switches of the sputter tallies (surface tallies 51 to 75): the names in eirmod_cestim were ordered by the incident
+  species, the data by the sputtered species. Switching off a tally of two different types of particles removed the
+  storage of another one, which was still scored. Table 3a of the manual now has the order of the data, too
+- Sputter tallies resolved by the source species (NLSPCSPT): their names and units were written beyond the end of the
+  arrays at the start, the printout used wrong bounds (entries missing or read from other tallies), tally 74 had the
+  wrong size (corrections by N. Shtyrkhunov, branch feature/shtyrkn/fix_sput_tallies)
+- JSON input: the switches of the surface tallies acted on the volume tallies; additional surface tallies were read
+  from the wrong key. JSON copy of the input: algebraic surface tallies, the time horizon in the list of surface
+  tallies and the species of plots of standard deviations were wrong
+- Names of three sputter fluxes in the balances, second species in the printout of covariances, names and units of
+  additional and algebraic surface tallies, species of the pumped fluxes
+- TRCRNF: the printout used up one random number, so that a run with TRCRNF differed from the run without it
+- TRCHKTIM: the times per species were shared by all OpenMP threads without protection
+- TRCSOU: running index instead of the species number, velocity of another species in the sheath energy flux, unit
+- TRCCEN: with an empty census, numbers that had never been set were printed
+- TRCMOD: the average temperature of the BGK species counted the volume of the averaging cells twice
+- TRCGRD, TRCREC: numbers with more digits than the format (triangles above 9999)
+- TRCSUR: IGJUM0 was printed shifted by one surface
+- TRCTAL: some tallies were listed three times
+
+** Tests **
+
+- Coupled time-dependent case on a structured grid and stationary case with sputtering on a wide grid, all output of
+  block 11 switched on, serial, OpenMP and MPI: b2fstate bit-identical to the version before, printed output different
+  only in the lines named above
+
+## R. Futtersack - feature/JINTRAC_userEDGE2D - a561ec0839c9af6dc3140e5099388d1a9881c9f3
+
+** Changes **
+
+- Take changes from SOLPS_develop
+- Update EDGE2D specific users files
+- to be merged to SOLPS_develop as base of JINTRAC_develop branch
+
+## X. Bonnin - SOLPS_develop - bc2a2055bc9e2086dec38e452ccde59f31c62a4a
+
+### Based on SOLPS_wide_grids - fed40a626b2730ec9a0fbf987833905f70237b8f
+
+** Changes **
+
+- Fixed X11 library location in PITAGORA host configuration files (with contribution from E. Tonello)
+- Pre-evaluated pkg-config statements to reduce compilation time
+- Cleaned up CMake configuration files
+- Fixed bug preventing correct compilation in debug mode
+- Made CMake build self-contained; improved compiler detection logic (ifx vs. ifort fallback)
+- Compile b2mod_dimensions.F as part of EIRENE library to ensure module availability (with contribution from S. Pinches)
+- Added IntelLLVM compiler and JSON-Fortran CMake package detection; added safeties for mis-specified graphical library paths
+- Added error message for OpenMP incompatibility with ifx compiler; made error non-fatal to allow 2025b toolchain builds to proceed
+- Fixed parallel-build race condition: generate version.f into build directory instead of source tree (with contribution from S. Pinches)
+- Increased minimum CMake version requirement to 3.10; removed CMake deprecation warnings
+- Corrected LaTeX syntax error in Manual
+- Fixed fort.44 wall-loading output title field sizes (with contribution from J. Lore)
+- Added JINTRAC coupling interface to the SOLPS-ITER/Eirene integration (with contribution from R. Futtersack)
+- Fixed W-0279 "Cannot inline - data type mismatch" compiler warnings with NVHPC 24.1: replaced AIMAG() intrinsic calls with Fortran 2003 %IM component selectors for complex variables in eirmod_photon.F
+- Eliminated remaining NVHPC 24.1 inliner warnings by moving EIRENE_ph_faddeeva2 from module-level to internal procedure of EIRENE_ph_lorvdw
+
+No CI cases updated.
+
+---
+
+## X. Bonnin - SOLPS_wide_grids
+
+### Based on SOLPS_event_limit - 99e131dfef3a448d0ccb512459f1a55bf211c6fd
+
+** Changes **
+
+- Added SOLPS_WG interface directory for SOLPS-ITER Wide Grids code version
+- Automatic detection of SOLPS-ITER version for traditional Makefile
+- Automatic build of version.f file
+- Made output from JSON and fixed format input file more consistent
+- Bug fix for write-up of user_data.input file when there are trailing lines in the input.dat file
+- Bug fix for reading LKINDP in JSON formatted input
+- Added SNE_PIEL output for SOLPS-ITER balances
+- Added L_MACRO quantity in COMXS module to govern condensation for hybrid fluid-kinetic model
+- Added IFCTRI array in CTRIG module to store triangle faces for SOLPS-ITER Wide Grids interface
+- Removed misleading warning in LEARC1 when particles are on surface
+- Made file extensions consistent across user and interface directories
+- Updated configuration files for traditional compilation
+- Expanded comments
+- Output prettifying
+- Minor code clean-up
+
+---
+
+## X. Bonnin and A. Pshenov - SOLPS_event_limit
+
+### Based on SOLPS_nprll_wrstrt - f5dcd68af8af6fdc736b93f159a1a9cf71d75a6d
+
+** Changes **
+
+- Implemented an event number limit for individual trajectories
+
+---
+
+## X. Bonnin - SOLPS_nprll_wrstrt
+
+### Based on SOLPS_vector_tallies - bd537444943622e1e37d50acb55e18aadb999e01
+
+** Changes **
+
+- Removed condition to not write WRSTRT files for EMBARRASSINGLY PARALLEL option
+
+---
+
+## X. Bonnin and D. Reiter - SOLPS_vector_tallies
+
+### Based on SOLPS_DR_changes - 7f59f4c18f601a0a35a33d85866f2d5a486f4ef1
+
+** Changes **
+
+- Implemented vectorial momentum tallies
+
+---
+
+## X. Bonnin - SOLPS_DR_changes - 0638d7e91f10d5ce09f561a0e9991df19b6f43e8
+
+### Based on SOLPS_coupling - db157c759dbe59d340df6a0aca48200c1c024fe4
+
+** Changes **
+
+- Other minor changes Detlev wanted
+- Modified treatment for generation limit
+- Preparatory work for new photon transport variables
+- Improvements to BGK background treatment
+- Removed polarization reflection file usage
+- Removing obsolete Helium emissivity routines
+- Code clean-up from D. Reiter and new arguments in EIRENE_SLOPE
+
+---
+
+## X. Bonnin - SOLPS_coupling - 37fb1f2f592d4d15ccdfe3ec68894c09b4d7e5dc
+
+### Based on SOLPS_bug_fixes - 765b12f7f7ab978e8340d215d330ec49c6c5417b
+
+** Changes **
+
+- Implemented new sputtering tallies resolved by incident species causing the sputtering
+- Added support for legacy compilers (-DLEGACYCOMP) and G95
+- Bug fix for data mapping in snowflake geometries
+- New IMPROVED MPI parallelization strategy
+- Bug fixes for time-dependent runs and ensuring we always have a filled-in background for coupled runs
+- Debugged hybrid OpenMP+MPI parallelization
+- Added passing of ZI to SAMSRF
+- Output prettifying
+- Added 1 more significant digit to fort.44 and fort.46 output files
+- Modifed CMakeLists.txt to handle compilation within and for SOLPS-ITER coupling environment
+- Added configuration files for CMAKE-less compilation
+- Added NO_JSON pragma to allow for compilation without JSON library
+- Avoid duplicated write-up of user_data.input JSON file
+- Updated version file to include SOLPS-ITER commit information
+- Introduced DIMENSIONS_MODULE pragma to grab problem dimensions from SOLPS-ITER environment
+- Added NFLA to fort.44 output
+- Correction to post-couple test to better handle time census stratum
+
+---
+
+## X. Bonnin and D. Reiter - SOLPS_bug_fixes - 8f586da88c5113442f53dc42c865d8e40daa8e6a
+
+### Based on V1.2.0 (develop - b0027581a7c95e4fc92671f7a354b6c556eacb23)
+
+** Changes **
+
+- Bug fix for computation of momentum source associated with inhomogeneous heavy-heavy collisions
+- OpenMP fix for MARLOWE reflection model
+- Do not close the master log output file to avoid problems with coupled runs
+- Added some input safeties
+- Corrected output in SOLPS-ITER interface for EMISS, EMISSMOL, EDISSML, and SRCML arrays
+- Improved treatment of time census stratum (only use DELTAT if non-zero, correct broadcast of census stratum quantities, enforced consistency of related inputs)
+- Bug fixes to tally print-outs for special cases
+- Performance improvements for MPI parallelization
+- Added OPEN_MPI pragma to better manage compiler warnings
+- Variable type corrections
+- Renamed some internal variables to avoid clashes
+- Added IOLD argument to EIRENE_UPDATE_SPTFLX
+- Added ISTRA argument to EIRENE_SAMVL1
+- Corrected units for spectra output + added message about NFILEL and fort.13 format + adapted output formats
+- Corrected comments and typos in printout statements
+- Removed trailing whitespaces and alignment corrections
+- Minor code clean-up
+
 ---
 
 ## D. Harting - New EIRENE version: Release-V1.2.0 - 1ae241d96213ee7f22f83da44a15d1a561d2f476
@@ -36,7 +263,7 @@ New_EIRENE_Version=1.2.0
 1. EIRENE is now under the dual license:
    - EIRENE Public Licence - "EPL" (see EPL.md) provided by the Forschungszentrum Juelich GmbH (FZJ)
    - and Creative Commons Public License "CC BY-NC-ND 4.0" (see CC_BY-NC-ND.md file and its pdf-converted version)
-   The user is bound by at least one of those licenses - at the own choince. The EPL allows research purposed development including creating an own developer community and even providing limiterd commercial services within the boudaries regulated by the EPL, however it requirs registration at www.eirene.de/EPL
+   The user is bound by at least one of those licenses - at their own choice. The EPL allows research purposed development including creating an own developer community and even providing limited commercial services within the boudaries regulated by the EPL, however it requires registration at www.eirene.de/EPL
 2. Minor bugfixes to EIRENE Database.
    - amjuel.tex (Reaction 2.7.14:  e + N_2^+ -> N + N)
    - AMMONX_Arrh-elast.tex (Reaction 14s: e + N2 -> N + N + e)
@@ -101,11 +328,11 @@ New_EIRENE_Version=1.1.1
 ** Changes **
 
 - In subroutine DBG_PRINTOUT use correct dimensions NPLSTI and NPLSV when calculating averages of TIIN, VXIN, VYIN, VZIN as those are the species limits of these tallies.
-- In timedependent calculations it is necessary to rescale the flux stored on the time boundary when changing the timestep. The rescalad flux needs to be used for FLXCEN as well.
-  - Set FLXCEN to rescaled flux when changing timestep size in time dependent mode.
-- In EIRENE_OUTFLX for triangular meshes not based on an underlying structured grid printing of spatially resolved surface tallies was not done correctly. This issues has been fixed.
+- In time-dependent calculations it is necessary to rescale the flux stored on the time boundary when changing the timestep. The rescaled flux needs to be used for FLXCEN as well.
+- Set FLXCEN to rescaled flux when changing timestep size in time-dependent mode.
+- In EIRENE_OUTFLX for triangular meshes not based on an underlying structured grid printing of spatially resolved surface tallies was not done correctly. This issue has been fixed.
 - Additionally an option to order the triangle faces belonging to one spatially resolved surface into a continuous surface has been added (NFLAGS > 10). A table holding information such as coordinates of the start and endpoints of the triangle faces, the arc length along the surface and the surface tally for all requested species will be printed. Produce a sorted list of triangle edges for spatially resolved surfaces and use it in the output
-  - For triangular meshes the NFLAGS flag has been extended. Here NFLAGS > 10 triggers the production of an additional table holding information about the spatially resolved surface namely start and end points of the triangle edges forming the surface, the arc length along the surface and the values of the surface tally for the requested species.
+- For triangular meshes the NFLAGS flag has been extended. Here NFLAGS > 10 triggers the production of an additional table holding information about the spatially resolved surface namely start and end points of the triangle edges forming the surface, the arc length along the surface and the values of the surface tally for the requested species.
 
 ---
 

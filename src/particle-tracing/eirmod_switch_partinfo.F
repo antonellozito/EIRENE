@@ -22,6 +22,8 @@ cdr         for compiler complains from MASYR1 printout routine.
       USE EIRMOD_COMXS
       USE EIRMOD_CZT1
       USE EIRMOD_CSPEZ
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, ncQuiet,
+     .                                EIRENE_NCOUT_PARTTIME
       USE EIRMOD_CTRCEI
       USE EIRMOD_COMSOU
       USE EIRMOD_CLOGAU
@@ -74,6 +76,9 @@ c  Output: ixspz, nmetoff, logphot, logatm, logmol, logion
 
       real(dp) :: tim_spent
       real(dp), save :: tim_start=0._dp, tim_end=0._dp
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP THREADPRIVATE(tim_start, tim_end)
+#endif
 
       if ((ityp_old == ityp) .and. (iatm_old == iatm) .and.
      .    (imol_old == imol) .and. (iion_old == iion) .and.
@@ -91,18 +96,30 @@ cdr  by test particle species and type.
         select case(ityp_old)
         case(0)
 !  photons
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar0(iphot_old,istra_old) =
      .    time_ar0(iphot_old,istra_old) + tim_spent
         case(1)
 !  atoms
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar1(iatm_old,istra_old) =
      .    time_ar1(iatm_old,istra_old) + tim_spent
         case(2)
 !  molecules
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar2(imol_old,istra_old) =
      .    time_ar2(imol_old,istra_old) + tim_spent
         case(3)
 !  test ions
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
           time_ar3(iion_old,istra_old) =
      .    time_ar3(iion_old,istra_old) + tim_spent
         case(4)
@@ -112,6 +129,9 @@ cdr  by test particle species and type.
         case default
 cdr  initialization:
 cdr  first call is with ityp_old=-1
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL (EIRENE_TIME_AR)
+#endif
           if (.not.allocated(time_ar0)) then
             allocate (time_ar0(0:nphot,0:nstra))
             allocate (time_ar1(0:natm,0:nstra))
@@ -122,6 +142,9 @@ cdr  first call is with ityp_old=-1
             time_ar2 = 0._dp
             time_ar3 = 0._dp
           end if
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL (EIRENE_TIME_AR)
+#endif
         end select
       end if
 
@@ -130,6 +153,7 @@ cdr  first call is with ityp_old=-1
         ALLOCATE (LGXEI(0:NREI))
         ALLOCATE (LGXEL(0:NREL,0:1))
         ALLOCATE (LGXPI(0:NRPI,0:1))
+        ALLOCATE (LGXPH(0:NRPH,0:1))
       endif
 
 C  save stratum, old type, species
@@ -167,7 +191,7 @@ C  save stratum, old type, species
       NULLIFY (EGENX)
       NULLIFY (VGENX)
 
-      NULLIFY (MXPL)
+      NULLIFY (MXPL_VEC)
       NULLIFY (RXEL)
 
       NULLIFY (PXX)
@@ -205,7 +229,7 @@ C  save stratum, old type, species
        LEGENX  => LEGENPH
        LVGENX  => LVGENPH
 
-       LMXPL   => LMPHPL
+       LMXPL_VEC => LMPHPL_VEC
        LRXEL   => LRPHEL
 
        LPXX    => LPPHPHT
@@ -266,7 +290,7 @@ C  save stratum, old type, species
        IF (LEGENX) EGENX   => EGENPH(IPHOT,:)
        IF (LVGENX) VGENX   => VGENPH(IPHOT,:)
 
-       IF (LMXPL)   MXPL   => MPHPL(1:NPLSI,:)
+       IF (LMXPL_VEC) MXPL_VEC => MPHPL_VEC(1:3*NPLSI,:)
        IF (LRXEL) RXEL => RPHEL(1:NPHOTI,:)
 
        IF (LSCX) THEN
@@ -285,22 +309,26 @@ C  save stratum, old type, species
 !       LGXEI => LGPHEI
 !       LGXEL => LGPHEL
 !       LGXPI => LGPHPI
+!       LGXPH => LGPHPH
 cdr now: allocatable, rather than pointer
 !pb that means: here we do a copy
        LGXCX(0:NRCX,0:1) = LGPHCX(IPHOT,0:NRCX,0:1)
        LGXEI(0:NREI)     = LGPHEI(IPHOT,0:NREI)
        LGXEL(0:NREL,0:1) = LGPHEL(IPHOT,0:NREL,0:1)
        LGXPI(0:NRPI,0:1) = LGPHPI(IPHOT,0:NRPI,0:1)
+       LGXPH(0:NRPH,0:1)  = LGPHPH(IPHOT,0:NRPH,0:1)
 
        NXEII => NPHEII(IPHOT)
        NXCXI => NPHCXI(IPHOT)
        NXELI => NPHELI(IPHOT)
        NXPII => NPHPII(IPHOT)
+       NXPHI => NPHPHI(IPHOT)
 
        NXEIIM => NPHEIIM(IPHOT)
        NXCXIM => NPHCXIM(IPHOT)
        NXELIM => NPHELIM(IPHOT)
        NXPIIM => NPHPIIM(IPHOT)
+       NXPHIM => NPHPHIM(IPHOT)
 
        NPBGKX => NPBGKPH(IPHOT)
        NGENX  => NGENPH(IPHOT)
@@ -343,7 +371,7 @@ cdr now: allocatable, rather than pointer
        LEGENX  => LEGENA
        LVGENX  => LVGENA
 
-       LMXPL   => LMAPL
+       LMXPL_VEC => LMAPL_VEC
 
        LRXEL   => LRAEL
        LPXX    => LPAAT
@@ -407,7 +435,7 @@ cdr now: allocatable, rather than pointer
        IF (LEGENX)  EGENX  => EGENA(IATM,:)
        IF (LVGENX)  VGENX  => VGENA(IATM,:)
 
-       IF (LMXPL)   MXPL   => MAPL(1:NPLSI,:)
+       IF (LMXPL_VEC) MXPL_VEC => MAPL_VEC(1:3*NPLSI,:)
 
        IF (LSCX) THEN
          NDXX = NATM
@@ -483,7 +511,7 @@ cdr now: allocatable, rather than pointer
        LEGENX  => LEGENM
        LVGENX  => LVGENM
 
-       LMXPL   => LMMPL
+       LMXPL_VEC => LMMPL_VEC
 
        LRXEL   => LRMEL
 
@@ -546,7 +574,7 @@ cdr now: allocatable, rather than pointer
        IF (LEGENX)  EGENX  => EGENM(IMOL,:)
        IF (LVGENX)  VGENX  => VGENM(IMOL,:)
 
-       IF (LMXPL)   MXPL   => MMPL(1:NPLSI,:)
+       IF (LMXPL_VEC) MXPL_VEC => MMPL_VEC(1:3*NPLSI,:)
 
        IF (LRXEL)   RXEL   => RMEL(1:NMOLI,:)
 
@@ -626,7 +654,7 @@ cdr now: allocatable, rather than pointer
        LEGENX  => LEGENI
        LVGENX  => LVGENI
 
-       LMXPL   => LMIPL
+       LMXPL_VEC => LMIPL_VEC
 
        LPXX    => LPIIO
        LEXX    => LEIIO
@@ -689,7 +717,7 @@ cdr now: allocatable, rather than pointer
        IF (LEGENX)  EGENX  => EGENI(IION,:)
        IF (LVGENX)  VGENX  => VGENI(IION,:)
 
-       IF (LMXPL)   MXPL   => MIPL(1:NPLSI,:)
+       IF (LMXPL_VEC) MXPL_VEC => MIPL_VEC(1:3*NPLSI,:)
 
        IF (LSCX) THEN
          NDXX = NION
@@ -755,6 +783,9 @@ cdr now: allocatable, rather than pointer
       external :: eirene_leer, eirene_headng,
      .            eirene_masage, eirene_masr1, eirene_masyr1
 
+      if (ncAsk%TRCHKTIM) call eirene_ncout_parttime
+     .                      (time_ar0,time_ar1,time_ar2,time_ar3)
+      if (ncQuiet) return
       call eirene_leer(2)
 
       call eirene_headng ('STATISTICS OF CPU TIME SPENT'//
@@ -858,6 +889,10 @@ cdr now: allocatable, rather than pointer
         deallocate(time_ar2)
         deallocate(time_ar3)
       endif
+C  every thread has its own copy of the last particle data
+#if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
+!$OMP PARALLEL
+#endif
       istra_old=-1
       ityp_old=-1
       iphot_old=-1
@@ -865,6 +900,9 @@ cdr now: allocatable, rather than pointer
       imol_old=-1
       iion_old=-1
       ipls_old=-1
+#if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
+!$OMP END PARALLEL
+#endif
 
       return
       end subroutine eirene_reinit_partinfo

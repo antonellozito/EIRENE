@@ -53,8 +53,7 @@ cdr          may be allocated multiple times in associate_cestim?
 
       REAL(DP) :: RSAVE
       INTEGER :: ISAVE, J, ITAL, NLSTTL, NLSTTW
-      LOGICAL :: LEXTALV(NTALV), LEXTALS(NTALS),
-     .           LEXGENA, LEXGENM, LEXGENI, LEXGENPH
+      LOGICAL :: LEXTALV(NTALV), LEXTALS(NTALS)
       EXTERNAL :: EIRENE_LEER, EIRENE_EXIT_OWN
 C
 
@@ -71,11 +70,6 @@ c   e.g.  no photon tallies unless photons are included (NPHOT>0)
 c   e.g.  no test ion tallies unless test ions are included (NION>0)
 c   e.g.  no generation limit tallies unless there is, indeed a
 c         generation limit activated
-
-      LEXGENA  = ANY(NGENA(1:NATM) /= 0)
-      LEXGENM  = ANY(NGENM(1:NMOL) /= 0)
-      LEXGENI  = ANY(NGENI(1:NION) /= 0)
-      LEXGENPH = ANY(NGENPH(1:NPHOT) /= 0)
 
       LEXTALV(1)  =  NATM>0
       LEXTALV(2)  =  NMOL>0
@@ -157,18 +151,18 @@ C  some of these tallies may be
 c  turned off, depending upon whether generation limits
 c  are activated or not.
 
-      LEXTALV(63) = NATM>0  .AND. LEXGENA
-      LEXTALV(64) = NMOL>0  .AND. LEXGENM
-      LEXTALV(65) = NION>0  .AND. LEXGENI
-      LEXTALV(66) = NPHOT>0 .AND. LEXGENPH
-      LEXTALV(67) = NATM>0  .AND. LEXGENA
-      LEXTALV(68) = NMOL>0  .AND. LEXGENM
-      LEXTALV(69) = NION>0  .AND. LEXGENI
-      LEXTALV(70) = NPHOT>0 .AND. LEXGENPH
-      LEXTALV(71) = NATM>0  .AND. LEXGENA
-      LEXTALV(72) = NMOL>0  .AND. LEXGENM
-      LEXTALV(73) = NION>0  .AND. LEXGENI
-      LEXTALV(74) = NPHOT>0 .AND. LEXGENPH
+      LEXTALV(63) = NATM>0  .AND. (ANY(NGENA(1:NATM) /= 0))
+      LEXTALV(64) = NMOL>0  .AND. (ANY(NGENM(1:NMOL) /= 0))
+      LEXTALV(65) = NION>0  .AND. (ANY(NGENI(1:NION) /= 0))
+      LEXTALV(66) = NPHOT>0 .AND. (ANY(NGENPH(1:NPHOT) /= 0))
+      LEXTALV(67) = NATM>0  .AND. (ANY(NGENA(1:NATM) /= 0))
+      LEXTALV(68) = NMOL>0  .AND. (ANY(NGENM(1:NMOL) /= 0))
+      LEXTALV(69) = NION>0  .AND. (ANY(NGENI(1:NION) /= 0))
+      LEXTALV(70) = NPHOT>0 .AND. (ANY(NGENPH(1:NPHOT) /= 0))
+      LEXTALV(71) = NATM>0  .AND. (ANY(NGENA(1:NATM) /= 0))
+      LEXTALV(72) = NMOL>0  .AND. (ANY(NGENM(1:NMOL) /= 0))
+      LEXTALV(73) = NION>0  .AND. (ANY(NGENI(1:NION) /= 0))
+      LEXTALV(74) = NPHOT>0 .AND. (ANY(NGENPH(1:NPHOT) /= 0))
 C  PRIMARY SOURCE RATES, PARTICLES
       LEXTALV(75) = NATM>0
       LEXTALV(76) = NMOL>0
@@ -196,12 +190,11 @@ C  MOMENTUM DENSITY, Z DIRECTION
       LEXTALV(94) = NMOL>0
       LEXTALV(95) = NION>0
       LEXTALV(96) = NPHOT>0
-C  PARALLEL (TO B FIELD) MOMENTUM SOURCE RATES
-      LEXTALV(97) = (NPLS>0) .AND. (NATM>0)
-      LEXTALV(98) = (NPLS>0) .AND. (NMOL>0)
-      LEXTALV(99) = (NPLS>0) .AND. (NION>0)
-      LEXTALV(100) = (NPLS>0) .AND. (NPHOT>0)
-
+C  MOMENTUM SOURCE RATES, PAR, PERP, DIA
+      LEXTALV(97) = (3*NPLS>0) .AND. (NATM>0)
+      LEXTALV(98) = (3*NPLS>0) .AND. (NMOL>0)
+      LEXTALV(99) = (3*NPLS>0) .AND. (NION>0)
+      LEXTALV(100) = (3*NPLS>0) .AND. (NPHOT>0)
 C  RADIATION RATES
       LEXTALV(101) = NATM>0
       LEXTALV(102) = NMOL>0
@@ -364,12 +357,11 @@ C  MOMENTUM DENSITY, Z DIRECTION
       NFIRST(94)=NMOL
       NFIRST(95)=NION
       NFIRST(96)=NPHOT
-C  PARALLEL (TO B FIELD) MOMENTUM SOURCE RATES
-      NFIRST(97)=NPLS
-      NFIRST(98)=NPLS
-      NFIRST(99)=NPLS
-      NFIRST(100)=NPLS
-
+C  VECTORIAL MOMENTUM SOURCE RATES
+      NFIRST(97)=3*NPLS
+      NFIRST(98)=3*NPLS
+      NFIRST(99)=3*NPLS
+      NFIRST(100)=3*NPLS
 C  RADIATION RATES
       NFIRST(101)=NATM
       NFIRST(102)=NMOL
@@ -606,30 +598,55 @@ C
       NFRSTW(50)=NPLS
 
       NFRSTW(51)=NATM
+      IF (NLSPCSPT_ATM) NFRSTW(51)=NATM*NATMP
       NFRSTW(52)=NATM
+      IF (NLSPCSPT_MOL) NFRSTW(52)=NATM*NMOLP
       NFRSTW(53)=NATM
+      IF (NLSPCSPT_ION) NFRSTW(53)=NATM*NIONP
       NFRSTW(54)=NATM
+      IF (NLSPCSPT_PHOT) NFRSTW(54)=NATM*NPHOTP
       NFRSTW(55)=NATM
+      IF (NLSPCSPT_PLS) NFRSTW(55)=NATM*NPLSP
       NFRSTW(56)=NMOL
+      IF (NLSPCSPT_ATM) NFRSTW(56)=NMOL*NATMP
       NFRSTW(57)=NMOL
+      IF (NLSPCSPT_MOL) NFRSTW(57)=NMOL*NMOLP
       NFRSTW(58)=NMOL
+      IF (NLSPCSPT_ION) NFRSTW(58)=NMOL*NIONP
       NFRSTW(59)=NMOL
+      IF (NLSPCSPT_PHOT) NFRSTW(59)=NMOL*NPHOTP
       NFRSTW(60)=NMOL
+      IF (NLSPCSPT_PLS) NFRSTW(60)=NMOL*NPLSP
       NFRSTW(61)=NION
+      IF (NLSPCSPT_ATM) NFRSTW(61)=NION*NATMP
       NFRSTW(62)=NION
+      IF (NLSPCSPT_MOL) NFRSTW(62)=NION*NMOLP
       NFRSTW(63)=NION
+      IF (NLSPCSPT_ION) NFRSTW(63)=NION*NIONP
       NFRSTW(64)=NION
+      IF (NLSPCSPT_PHOT) NFRSTW(64)=NION*NPHOTP
       NFRSTW(65)=NION
+      IF (NLSPCSPT_PLS) NFRSTW(65)=NION*NPLSP
       NFRSTW(66)=NPHOT
+      IF (NLSPCSPT_ATM) NFRSTW(66)=NPHOT*NATMP
       NFRSTW(67)=NPHOT
+      IF (NLSPCSPT_MOL) NFRSTW(67)=NPHOT*NMOLP
       NFRSTW(68)=NPHOT
+      IF (NLSPCSPT_ION) NFRSTW(68)=NPHOT*NIONP
       NFRSTW(69)=NPHOT
+      IF (NLSPCSPT_PHOT) NFRSTW(69)=NPHOT*NPHOTP
       NFRSTW(70)=NPHOT
+      IF (NLSPCSPT_PLS) NFRSTW(70)=NPHOT*NPLSP
       NFRSTW(71)=NPLS
+      IF (NLSPCSPT_ATM) NFRSTW(71)=NPLS*NATMP
       NFRSTW(72)=NPLS
+      IF (NLSPCSPT_MOL) NFRSTW(72)=NPLS*NMOLP
       NFRSTW(73)=NPLS
+      IF (NLSPCSPT_ION) NFRSTW(73)=NPLS*NIONP
       NFRSTW(74)=NPLS
+      IF (NLSPCSPT_PHOT) NFRSTW(74)=NPLS*NPHOTP
       NFRSTW(75)=NPLS
+      IF (NLSPCSPT_PLS) NFRSTW(75)=NPLS*NPLSP
 C  TOTAL SPUTTER TALLY
       NFRSTW(76)=0
       NFRSTW(77)=0
@@ -719,14 +736,14 @@ c  standard deviation surface-averaged tallies
 C
 c  volume-averaged output tallies. Note: some volume tallies are removed from
 c  the run (put to cemeteryv), see eirmod_cestim.f
-      RSAVE=MPHPL(NPHOT,NRTAL)
-      MPHPL(NPHOT,NRTAL)=1.234567
+      RSAVE=MPHPL_VEC(NPHOT,NRTAL)
+      MPHPL_VEC(NPHOT,NRTAL)=1.234567
       write (iunout,*) nvoltl,nrtal
       IF (ESTIMV(NVOLTL,NRTAL).NE.1.234567) THEN
         WRITE (iunout,*) 'PARAMETER ERROR DETECTED IN SETPRM: NESTM1?'
 C       CALL EIRENE_EXIT_OWN(1)
       ENDIF
-      MPHPL(NPHOT,NRTAL)=RSAVE
+      MPHPL_VEC(NPHOT,NRTAL)=RSAVE
 C
 c  surface-averaged output tallies. Note: some surface tallies are removed from
 c  the run (put to cemeterys), see eirmod_cestim.f
@@ -810,6 +827,11 @@ c.............................................................................
         DO ITAL=1,NTALV
           IF (LIVTALV(ITAL)) THEN
             WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(1,ITAL)
+cdr  vectorial momentum source tallies, further components
+            if (ital.ge.97 .and. ital.le.100) then
+              WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(NPLS+1,ITAL)
+              WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(2*NPLS+1,ITAL)
+            endif
           ENDIF
         END DO
 
@@ -822,6 +844,11 @@ c.............................................................................
           DO ITAL=1,NTALV
             IF (.NOT.LIVTALV(ITAL)) THEN
               WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(1,ITAL)
+cdr  vectorial momentum source tallies, further components
+              if (ital.ge.97 .and. ital.le.100) then
+                WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(NPLS+1,ITAL)
+                WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(2*NPLS+1,ITAL)
+              endif
             ENDIF
           END DO
         END IF
@@ -835,6 +862,11 @@ c.............................................................................
           DO ITAL=1,NTALV
             IF (LMISTALV(ITAL)) THEN
               WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(1,ITAL)
+cdr  vectorial momentum source tallies, further components
+              if (ital.ge.97 .and. ital.le.100) then
+                WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(NPLS+1,ITAL)
+                WRITE (IUNOUT,'(I6,1X,A72)') ITAL,TXTTAL(2*NPLS+1,ITAL)
+              endif
             ENDIF
           END DO
         END IF

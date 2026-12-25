@@ -69,6 +69,9 @@ C
       USE EIRMOD_CINIT
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_BGK, NCT_CROSS,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_CSDVI
@@ -107,7 +110,7 @@ C   GBGKV == BGKV EVERYWHERE
      .            FACT1, FACT2, FACTNEW, RMAS1, RMAS2, A_ROBIN,
      .            RESE, RESM, TBEL, DOLD, DEIMIN,
      .            DEL, TII, CNDYN, RRN, RATE, RESN, RATN, RRE, RRM,
-     .            RM1, RM2, TCSUM,
+     .            RM1, RM2, TCSUM, VCSUM,
      .            RESDEN, RESENE, RESMOM,
      .            RATDEN, RATENE, RATMOM
       INTEGER, ALLOCATABLE :: ITYP1(:), ITYP2(:), ISPZ1(:), ISPZ2(:),
@@ -155,8 +158,8 @@ C  NOTHING TO BE DONE, DATA ARE ALREADY FOR "SUM OVER STRATA"
      .             NESTM1,NESTM2,NADSPC,
      .             ESTIMV,ESTIMS,ESTIML,
      .             NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .             NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .             NSIGI_SPC,TRCFLE)
+     .             NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .             TRCFLE)
       ELSE
         WRITE (iunout,*) 'ERROR IN MODBGK: DATA FOR STRATUM ISTRA= ',
      .                    ISTRA
@@ -554,6 +557,8 @@ C
 C
         IF (ITYP2(IPLS).EQ.-1) THEN
 C
+          IF (ncAsk%TRCMOD) CALL EIRENE_NCOUT_ROWI(NCT_BGK,
+     .      [IPLS,0,ITYP1(IPLS),ISPZ1(IPLS),IBGK1,IREL1(IPLS)])
           IF (TRCMOD) THEN
             WRITE (iunout,*) 'MODBGK: SELF-COLLISION WITH, IPLS',IPLS
             WRITE (iunout,*) 'ITYP,ISPZ,IBGK_SP,IREL ',ITYP1(IPLS),
@@ -592,6 +597,9 @@ C         SPECIES OF TEST PARTICLES "1" AND "2".
 C
         ELSE
 C
+          IF (ncAsk%TRCMOD) CALL EIRENE_NCOUT_ROWI(NCT_BGK,
+     .      [IPLS,1,ITYP1(IPLS),ISPZ1(IPLS),IBGK1,IREL1(IPLS),
+     .       ITYP2(IPLS),ISPZ2(IPLS),IBGK2])
           IF (TRCMOD) THEN
             WRITE (iunout,*) 'MODBGK: CROSS-COLLISION, IPLS ',IPLS
             WRITE (iunout,*) 'ITYP1,ISPZ1,IBGK1,IREL1 ',
@@ -829,6 +837,7 @@ cdr for testing...
 cdr choose any of the two...
         ICROSS=ICROSS1
         TCSUM=0
+        VCSUM=0
         IPLSTI1 = MPLSTI(IPLS1)
         IPLSTI2 = MPLSTI(IPLS2)
 
@@ -871,12 +880,17 @@ cdr  but not for VELOEL sampling, nor for energy and eplel3 scoring.
           TIIN(IPLSTI1,IRAD)=TS1
           TIIN(IPLSTI2,IRAD)=TS1
 
-          TCSUM=TCSUM+TS1*VOL(IRAD)   !VK FOR DIAGNOSTIC
+          IF (NSTGRD(IRAD) == 0) THEN
+            TCSUM=TCSUM+TS1*VOL(IRAD)   !VK FOR DIAGNOSTIC
+            VCSUM=VCSUM+VOL(IRAD)
+          END IF
         ENDDO
+        IF (ncAsk%TRCMOD) CALL EIRENE_NCOUT_ROW(NCT_CROSS,
+     .    [REAL([IPLS1,IPLS2,IPLSTI1,IPLSTI2],DP),TCSUM/VCSUM])
         IF (TRCMOD)
      f     WRITE(iunout,*) "MODBGK: AVERAGE CROSS-COLLISION TEMPERATURE"
      .                     ," IPLSTI1, IPLSTI2",
-     .                        IPLSTI1, IPLSTI2,TCSUM/SUM(VOL)
+     .                        IPLSTI1, IPLSTI2,TCSUM/VCSUM
 
   800   CONTINUE
 
@@ -1296,9 +1310,9 @@ cdr   (drift energy and total energy cancel exactly)
       ET=EDEN(IRAD)/(PDEN(IRAD)+EPS60)
       T=0.0_dp
       if (abs(ed-et).gt.eps10) T=(ET-ED)/1.5
-      TIIN(IPLSTI,IRAD)=T
+      TIIN(IPLSTI,IRAD)=MAX(TVAC,T)
 C NEW N
-      DIIN(IPLS,IRAD)=PDEN(IRAD)
+      DIIN(IPLS,IRAD)=MAX(DVAC,PDEN(IRAD))
 
 C  For normalization of global residuals:
 c  RRN: total particle [1], new

@@ -28,7 +28,9 @@
       use eirmod_CGEOM
       use eirmod_solps
       use eirmod_wneutrals
-
+#ifdef DIMENSIONS_MODULE
+      use b2mod_dimensions  ! IGNORE
+#endif
       implicit none
       private
 
@@ -47,9 +49,6 @@
 !PB  moved to EIRMOD_COMUSR as the arrays are read within the main input
 !pb      ! eirpbls globals
 !pb      integer, save, allocatable, public :: lkindp(:), lkindm(:), lkindi(:)
-
-!PB      !c*** ionization potentials for consistency with B2.5 moved to
-!pb      subroutine EIRENE_INIT_EION
 
       ! srfprvls
       integer, save, public :: nsrfcls
@@ -79,17 +78,22 @@
 
       !flux_save
       real(DP), save, public, allocatable :: flux_save(:)
-      logical, save, public :: flux_saved=.false.
+      logical, save, public :: flux_saved = .false.
 
 !pb 27012016
 ! flag indicating if subroutine iniusr is called from B2.5
       integer, public, save :: ini_iniusr=0
 
+      !format flags for output files
+      integer, public, save :: jvft44=20240627, jvft46=20170930
+
       !names for atoms
       character*8, save, public, allocatable :: texta(:)
 
 #ifdef B25_EIRENE
+#ifndef DIMENSIONS_MODULE
 #include <DIMENSIONS.F>
+#endif
       !The following should match the definitions found in KOPPLDIM.F
       !dimensions for B2.5 array allocation
       integer, public :: nxdd, nydd
@@ -124,8 +128,7 @@
       implicit none
       character*4, intent(in) :: edition
       !c*** label for fort.44 file
-      integer, parameter :: jvft44=20201006, jvft46=20170930
-      character*32 :: get_Eir_hash
+      character*40 :: get_Eir_hash
       external get_Eir_hash
       external eirene_neutr
 
@@ -143,8 +146,12 @@
       write (iunout,*) 'nred ',nred
       OPEN (UNIT=44,FILE=trim(FILENAME),ACCESS='SEQUENTIAL',FORM='FORMATTED') ! added 19980603 dpc
       rewind (44)
-      WRITE(44,'(i4,2x,i4,2x,i8,2x,a32)') ndxa-nred,ndya,jvft44,get_Eir_hash()
-      write(44,'(i4,2x,i4,2x,i4)') natmi,nmoli,nioni
+      WRITE(44,'(i4,2x,i4,2x,i8,2x,a40)') ndxa-nred,ndya,jvft44,get_Eir_hash()
+      if (jvft44.ge.20240311) then
+        write(44,'(i4,2x,i4,2x,i4,2x,i4)') natmi,nmoli,nioni,nfla
+      else
+        write(44,'(i4,2x,i4,2x,i4)') natmi,nmoli,nioni
+      end if
       !cank
       do jatm=1,natmi
         write(44,*) texts(jatm+nsph)
@@ -209,83 +216,83 @@
       end if
       !c*** and the data on wall loading
       write(44,'(3i6)') nnlimi, nnstsi, nstrai
-      call write_title(44,'wldnek(0)',nlimps)
+      call write_title(44,'wldnek(0)',nnlimi+nnstsi)
       call neutrs(44,wldnek,1)
-      call write_title(44,'wldnep(0)',nlimps)
+      call write_title(44,'wldnep(0)',nnlimi+nnstsi)
       call neutrs(44,wldnep,1)
-      call write_title(44,'wldna(0)',nlimps*natmi)
+      call write_title(44,'wldna(0)',(nnlimi+nnstsi)*natmi)
       call neutrs(44,wldna,natmi)
-      call write_title(44,'ewlda(0)',nlimps*natmi)
+      call write_title(44,'ewlda(0)',(nnlimi+nnstsi)*natmi)
       call neutrs(44,ewlda,natmi)
-      call write_title(44,'wldnm(0)',nlimps*nmoli)
+      call write_title(44,'wldnm(0)',(nnlimi+nnstsi)*nmoli)
       call neutrs(44,wldnm,nmoli)
-      call write_title(44,'ewldm(0)',nlimps*nmoli)
+      call write_title(44,'ewldm(0)',(nnlimi+nnstsi)*nmoli)
       call neutrs(44,ewldm,nmoli)
       !c*** write down the wall geometry (only valid for polygons!)
       call write_title(44,'wall_geometry',4*nnlimi)
       write (44,'(8f10.4)') (0.01*p1(1,ix), 0.01*p1(2,ix),&
                      0.01*p2(1,ix), 0.01*p2(2,ix), ix=1,nnlimi)
       !c*** from 960623 on:
-      call write_title(44,'wldra(0)',nlimps*natmi)
+      call write_title(44,'wldra(0)',(nnlimi+nnstsi)*natmi)
       call neutrs(44,wldra,natmi)
-      call write_title(44,'wldrm(0)',nlimps*nmoli)
+      call write_title(44,'wldrm(0)',(nnlimi+nnstsi)*nmoli)
       call neutrs(44,wldrm,nmoli)
       !c*** from 960727 on:
       if(nstrai.gt.1) then
         do iistra=1,nstrai
           write (stnum,'(i3)') iistra
-          call write_title(44,'wldnek('//stnum//')',nlimps)
+          call write_title(44,'wldnek('//stnum//')',nnlimi+nnstsi)
           call neutrs(44,wldnek(1,iistra),1)
-          call write_title(44,'wldnep('//stnum//')',nlimps)
+          call write_title(44,'wldnep('//stnum//')',nnlimi+nnstsi)
           call neutrs(44,wldnep(1,iistra),1)
-          call write_title(44,'wldna('//stnum//')',natmi*nlimps)
+          call write_title(44,'wldna('//stnum//')',natmi*(nnlimi+nnstsi))
           call neutrs(44,wldna(1,1,iistra),natmi)
-          call write_title(44,'ewlda('//stnum//')',natmi*nlimps)
+          call write_title(44,'ewlda('//stnum//')',natmi*(nnlimi+nnstsi))
           call neutrs(44,ewlda(1,1,iistra),natmi)
-          call write_title(44,'wldnm('//stnum//')',nmoli*nlimps)
+          call write_title(44,'wldnm('//stnum//')',nmoli*(nnlimi+nnstsi))
           if (nmoli.gt.0) call neutrs(44,wldnm(1,1,iistra),nmoli)
-          call write_title(44,'ewldm('//stnum//')',nmoli*nlimps)
+          call write_title(44,'ewldm('//stnum//')',nmoli*(nnlimi+nnstsi))
           if (nmoli.gt.0) call neutrs(44,ewldm(1,1,iistra),nmoli)
-          call write_title(44,'wldra('//stnum//')',natmi*nlimps)
+          call write_title(44,'wldra('//stnum//')',natmi*(nnlimi+nnstsi))
           call neutrs(44,wldra(1,1,iistra),natmi)
-          call write_title(44,'wldrm('//stnum//')',nmoli*nlimps)
+          call write_title(44,'wldrm('//stnum//')',nmoli*(nnlimi+nnstsi))
           if (nmoli.gt.0) call neutrs(44,wldrm(1,1,iistra),nmoli)
         end do
       end if
       !c*** from 961228 on:
-      call write_title(44,'wldpp(0)',nlimps*nfla)
+      call write_title(44,'wldpp(0)',(nnlimi+nnstsi)*nfla)
       call neutrs(44,wldpp,nfla)
-      call write_title(44,'wldpa(0)',nlimps*natmi)
+      call write_title(44,'wldpa(0)',(nnlimi+nnstsi)*natmi)
       call neutrs(44,wldpa,natmi)
-      call write_title(44,'wldpm(0)',nlimps*nmoli)
+      call write_title(44,'wldpm(0)',(nnlimi+nnstsi)*nmoli)
       call neutrs(44,wldpm,nmoli)
-      call write_title(44,'wldpeb(0)',nlimps)
+      call write_title(44,'wldpeb(0)',nnlimi+nnstsi)
       call neutrs(44,wldpeb,1)
-      call write_title(44,'wldspt(0)',nlimps)
+      call write_title(44,'wldspt(0)',nnlimi+nnstsi)
       call neutrs(44,wldspt,1)
       if (jvft44.ge.20170328) then
-        call write_title(44,'wldspta(0)',nlimps*natmi)
+        call write_title(44,'wldspta(0)',(nnlimi+nnstsi)*natmi)
         call neutrs(44,wldspta,natmi)
-        call write_title(44,'wldsptm(0)',nlimps*nmoli)
+        call write_title(44,'wldsptm(0)',(nnlimi+nnstsi)*nmoli)
         call neutrs(44,wldsptm,nmoli)
       end if
       if(nstrai.gt.1) then
         do iistra=1,nstrai
           write (stnum,'(i3)') iistra
-          call write_title(44,'wldpp('//stnum//')',nlimps*nfla)
+          call write_title(44,'wldpp('//stnum//')',(nnlimi+nnstsi)*nfla)
           call neutrs(44,wldpp(1,1,iistra),nfla)
-          call write_title(44,'wldpa('//stnum//')',nlimps*natmi)
+          call write_title(44,'wldpa('//stnum//')',(nnlimi+nnstsi)*natmi)
           call neutrs(44,wldpa(1,1,iistra),natmi)
-          call write_title(44,'wldpm('//stnum//')',nlimps*nmoli)
+          call write_title(44,'wldpm('//stnum//')',(nnlimi+nnstsi)*nmoli)
           if (nmoli.gt.0) call neutrs(44,wldpm(1,1,iistra),nmoli)
-          call write_title(44,'wldpeb('//stnum//')',nlimps)
+          call write_title(44,'wldpeb('//stnum//')',nnlimi+nnstsi)
           call neutrs(44,wldpeb(1,iistra),1)
-          call write_title(44,'wldspt('//stnum//')',nlimps)
+          call write_title(44,'wldspt('//stnum//')',nnlimi+nnstsi)
           call neutrs(44,wldspt(1,iistra),1)
           if (jvft44.ge.20170328) then
-            call write_title(44,'wldspta('//stnum//')',nlimps*natmi)
+            call write_title(44,'wldspta('//stnum//')',(nnlimi+nnstsi)*natmi)
             call neutrs(44,wldspta(1,1,iistra),natmi)
-            call write_title(44,'wldsptm('//stnum//')',nlimps*nmoli)
+            call write_title(44,'wldsptm('//stnum//')',(nnlimi+nnstsi)*nmoli)
             if (nmoli.gt.0) call neutrs(44,wldsptm(1,1,iistra),nmoli)
           end if
         end do
@@ -374,32 +381,32 @@
 !tf printed. Alternative solution would be to always allocate and initialize
 !tf the variables in WNEUTRAL_FLUXES before it returns.
           call write_title(44,'sarea_res',ncl)
-          WRITE(44,'(6e15.7)') (sarea_res(i),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') (sarea_res(i),i=1,NCL)
           call write_title(44,'wldna_res',ncl*natm)
-          WRITE(44,'(6e15.7)') ((wldna_res(j,i),j=1,natm),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((wldna_res(j,i),j=1,natm),i=1,NCL)
           call write_title(44,'wldnm_res',ncl*nmol)
-          WRITE(44,'(6e15.7)') ((wldnm_res(j,i),j=1,nmol),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((wldnm_res(j,i),j=1,nmol),i=1,NCL)
           call write_title(44,'ewlda_res',ncl*natm)
-          WRITE(44,'(6e15.7)') ((ewlda_res(j,i),j=1,natm),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((ewlda_res(j,i),j=1,natm),i=1,NCL)
           call write_title(44,'ewldm_res',ncl*nmol)
-          WRITE(44,'(6e15.7)') ((ewldm_res(j,i),j=1,nmol),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((ewldm_res(j,i),j=1,nmol),i=1,NCL)
           call write_title(44,'ewldea_res',ncl*natm)
-          WRITE(44,'(6e15.7)') ((ewldea_res(j,i),j=1,natm),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((ewldea_res(j,i),j=1,natm),i=1,NCL)
           call write_title(44,'ewldem_res',ncl*nmol)
-          WRITE(44,'(6e15.7)') ((ewldem_res(j,i),j=1,nmol),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((ewldem_res(j,i),j=1,nmol),i=1,NCL)
           call write_title(44,'ewldrp_res',ncl)
-          WRITE(44,'(6e15.7)') (ewldrp_res(i),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') (ewldrp_res(i),i=1,NCL)
           call write_title(44,'ewldmr_res',ncl*nmol)
-          WRITE(44,'(6e15.7)') ((ewldmr_res(j,i),j=1,nmol),i=1,NCL)
+          WRITE(44,'(1p,6e15.7)') ((ewldmr_res(j,i),j=1,nmol),i=1,NCL)
           if (jvft44.ge.20170228) then
             call write_title(44,'wldspt_res',ncl)
-            WRITE(44,'(6e15.7)') (wldspt_res(i),i=1,NCL)
+            WRITE(44,'(1p,6e15.7)') (wldspt_res(i),i=1,NCL)
           end if
           if (jvft44.ge.20170328) then
             call write_title(44,'wldspta_res',ncl*natm)
-            WRITE(44,'(6e15.7)') ((wldspta_res(j,i),j=1,natm),i=1,NCL)
+            WRITE(44,'(1p,6e15.7)') ((wldspta_res(j,i),j=1,natm),i=1,NCL)
             call write_title(44,'wldsptm_res',ncl*nmol)
-            WRITE(44,'(6e15.7)') ((wldsptm_res(j,i),j=1,nmol),i=1,NCL)
+            WRITE(44,'(1p,6e15.7)') ((wldsptm_res(j,i),j=1,nmol),i=1,NCL)
             k=0
             call write_title(44,'wlpump_res(A)',ncl*nnatmi)
             write(44,'(6a13)') (eirtxt(j+k),j=1,nnatmi)
@@ -419,35 +426,35 @@
           end if
           if (jvft44.ge.20201006) then
             call write_title(44,'ewldt_res',ncl)
-            WRITE(44,'(6e15.7)') (ewldt_res(i),i=1,NCL)
+            WRITE(44,'(1p,6e15.7)') (ewldt_res(i),i=1,NCL)
           end if
         end if
 
       !c*** from 20081111 on. Integrals over EIRENE tallies
         call write_title(44,'pdena_int',(nstrai+1)*natm)
-        WRITE(44,'(6e15.7)') ((PDENA_INT(I,J),I=1,NATM),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENA_INT(I,J),I=1,NATM),J=0,NSTRAI)
         call write_title(44,'pdenm_int',(nstrai+1)*nmol)
-        WRITE(44,'(6e15.7)') ((PDENM_INT(I,J),I=1,NMOL),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENM_INT(I,J),I=1,NMOL),J=0,NSTRAI)
         call write_title(44,'pdeni_int',(nstrai+1)*nion)
-        WRITE(44,'(6e15.7)') ((PDENI_INT(I,J),I=1,NION),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENI_INT(I,J),I=1,NION),J=0,NSTRAI)
         call write_title(44,'pdena_int_b2',(nstrai+1)*natm)
-        WRITE(44,'(6e15.7)') ((PDENA_INT_B2(I,J),I=1,NATM),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENA_INT_B2(I,J),I=1,NATM),J=0,NSTRAI)
         call write_title(44,'pdenm_int_b2',(nstrai+1)*nmol)
-        WRITE(44,'(6e15.7)') ((PDENM_INT_B2(I,J),I=1,NMOL),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENM_INT_B2(I,J),I=1,NMOL),J=0,NSTRAI)
         call write_title(44,'pdeni_int_b2',(nstrai+1)*nion)
-        WRITE(44,'(6e15.7)') ((PDENI_INT_B2(I,J),I=1,NION),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((PDENI_INT_B2(I,J),I=1,NION),J=0,NSTRAI)
         call write_title(44,'edena_int',(nstrai+1)*natm)
-        WRITE(44,'(6e15.7)') ((EDENA_INT(I,J),I=1,NATM),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENA_INT(I,J),I=1,NATM),J=0,NSTRAI)
         call write_title(44,'edenm_int',(nstrai+1)*nmol)
-        WRITE(44,'(6e15.7)') ((EDENM_INT(I,J),I=1,NMOL),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENM_INT(I,J),I=1,NMOL),J=0,NSTRAI)
         call write_title(44,'edeni_int',(nstrai+1)*nion)
-        WRITE(44,'(6e15.7)') ((EDENI_INT(I,J),I=1,NION),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENI_INT(I,J),I=1,NION),J=0,NSTRAI)
         call write_title(44,'edena_int_b2',(nstrai+1)*natm)
-        WRITE(44,'(6e15.7)') ((EDENA_INT_B2(I,J),I=1,NATM),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENA_INT_B2(I,J),I=1,NATM),J=0,NSTRAI)
         call write_title(44,'edenm_int_b2',(nstrai+1)*nmol)
-        WRITE(44,'(6e15.7)') ((EDENM_INT_B2(I,J),I=1,NMOL),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENM_INT_B2(I,J),I=1,NMOL),J=0,NSTRAI)
         call write_title(44,'edeni_int_b2',(nstrai+1)*nion)
-        WRITE(44,'(6e15.7)') ((EDENI_INT_B2(I,J),I=1,NION),J=0,NSTRAI)
+        WRITE(44,'(1p,6e15.7)') ((EDENI_INT_B2(I,J),I=1,NION),J=0,NSTRAI)
 
       else  ! Run with no triangular mesh
       !c*** from 20071209 on:
@@ -472,52 +479,52 @@
         write (iunout,*) 'Writing ',trim(filename)
         OPEN (UNIT=44,FILE=trim(filename),ACCESS='SEQUENTIAL',FORM='FORMATTED')
         rewind (44)
-        WRITE(44,'(i4,2x,i4,2x,i8,2x,a32)') ndxa-nred,ndya,jvft44,get_Eir_hash()
+        WRITE(44,'(i4,2x,i4,2x,i8,2x,a40)') ndxa-nred,ndya,jvft44,get_Eir_hash()
         write(44,'(e16.8)') aver_frac
         write(44,'(i4)') nfla
-        call write_title(44,'wldnek_aver(0)',nlimps)
+        call write_title(44,'wldnek_aver(0)',nnlimi+nnstsi)
         call remove_small_values(nlimps, wldnek_aver, EPS60)
         call neutrs(44,wldnek_aver,1)
-        call write_title(44,'wldnep_aver(0)',nlimps)
+        call write_title(44,'wldnep_aver(0)',nnlimi+nnstsi)
         call remove_small_values(nlimps, wldnep_aver, EPS60)
         call neutrs(44,wldnep_aver,1)
-        call write_title(44,'wldna_aver(0)',nlimps*natmi)
+        call write_title(44,'wldna_aver(0)',(nnlimi+nnstsi)*natmi)
         call remove_small_values(nlimps*natmi, wldna_aver, EPS60)
         call neutrs(44,wldna_aver,natmi)
-        call write_title(44,'ewlda_aver(0)',nlimps*natmi)
+        call write_title(44,'ewlda_aver(0)',(nnlimi+nnstsi)*natmi)
         call remove_small_values(nlimps*natmi, ewlda_aver, EPS60)
         call neutrs(44,ewlda_aver,natmi)
-        call write_title(44,'wldnm_aver(0)',nlimps*nmoli)
+        call write_title(44,'wldnm_aver(0)',(nnlimi+nnstsi)*nmoli)
         call remove_small_values(nlimps*nmoli, wldnm_aver, EPS60)
         call neutrs(44,wldnm_aver,nmoli)
-        call write_title(44,'ewldm_aver(0)',nlimps*nmoli)
+        call write_title(44,'ewldm_aver(0)',(nnlimi+nnstsi)*nmoli)
         call remove_small_values(nlimps*nmoli, ewldm_aver, EPS60)
         call neutrs(44,ewldm_aver,nmoli)
-        call write_title(44,'wldra_aver(0)',nlimps*natmi)
+        call write_title(44,'wldra_aver(0)',(nnlimi+nnstsi)*natmi)
         call remove_small_values(nlimps*natmi, wldra_aver, EPS60)
         call neutrs(44,wldra_aver,natmi)
-        call write_title(44,'wldrm_aver(0)',nlimps*nmoli)
+        call write_title(44,'wldrm_aver(0)',(nnlimi+nnstsi)*nmoli)
         call remove_small_values(nlimps*nmoli, wldrm_aver, EPS60)
         call neutrs(44,wldrm_aver,nmoli)
-        call write_title(44,'wldpp_aver(0)',nlimps*nfla)
+        call write_title(44,'wldpp_aver(0)',(nnlimi+nnstsi)*nfla)
         call remove_small_values(nlimps*nfla, wldpp_aver, EPS60)
         call neutrs(44,wldpp_aver,nfla)
-        call write_title(44,'wldpa_aver(0)',nlimps*natmi)
+        call write_title(44,'wldpa_aver(0)',(nnlimi+nnstsi)*natmi)
         call remove_small_values(nlimps*natmi, wldpa_aver, EPS60)
         call neutrs(44,wldpa_aver,natmi)
-        call write_title(44,'wldpm_aver(0)',nlimps*nmoli)
+        call write_title(44,'wldpm_aver(0)',(nnlimi+nnstsi)*nmoli)
         call remove_small_values(nlimps*nmoli, wldpm_aver, EPS60)
         call neutrs(44,wldpm_aver,nmoli)
-        call write_title(44,'wldpeb_aver(0)',nlimps)
+        call write_title(44,'wldpeb_aver(0)',nnlimi+nnstsi)
         call remove_small_values(nlimps, wldpeb_aver, EPS60)
         call neutrs(44,wldpeb_aver,1)
-        call write_title(44,'wldspt_aver(0)',nlimps)
+        call write_title(44,'wldspt_aver(0)',nnlimi+nnstsi)
         call remove_small_values(nlimps, wldspt_aver, EPS60)
         call neutrs(44,wldspt_aver,1)
-        call write_title(44,'wldspta_aver(0)',nlimps*natmi)
+        call write_title(44,'wldspta_aver(0)',(nnlimi+nnstsi)*natmi)
         call remove_small_values(nlimps*natmi, wldspta_aver, EPS60)
         call neutrs(44,wldspta_aver,natmi)
-        call write_title(44,'wldsptm_aver(0)',nlimps*nmoli)
+        call write_title(44,'wldsptm_aver(0)',(nnlimi+nnstsi)*nmoli)
         call remove_small_values(nlimps*nmoli, wldsptm_aver, EPS60)
         call neutrs(44,wldsptm_aver,nmoli)
         k=0
@@ -554,7 +561,7 @@
         OPEN (UNIT=46,FILE=trim(FILENAME),ACCESS='SEQUENTIAL',FORM='FORMATTED')
         rewind (46)
 
-        write(46,'(i6,2x,i8,2x,a32)') ntrii, jvft46, get_Eir_hash()
+        write(46,'(i6,2x,i8,2x,a40)') ntrii, jvft46, get_Eir_hash()
         write(46,'(i4,2x,i4,2x,i4)') natmi, nmoli, nioni
         do jatm=1,natmi
           write(46,*) texts(jatm+nsph)
@@ -568,124 +575,124 @@
 
         if (lpdena) then
           call write_title(46,'pdena',ntrii*natmi)
-          write(46,'(6e15.7)') ((PDENA(i,j),j=1,ntrii),i=1,natmi)
+          write(46,'(1p,6e15.7)') ((PDENA(i,j),j=1,ntrii),i=1,natmi)
         else
           call write_title(46,'pdena (not computed)',ntrii)
-          write(46,'(6e15.7)') (PDENA(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (PDENA(1,j),j=1,ntrii)
         end if
         if (lpdenm) then
           call write_title(46,'pdenm',ntrii*nmoli)
-          write(46,'(6e15.7)') ((PDENM(i,j),j=1,ntrii),i=1,nmoli)
+          write(46,'(1p,6e15.7)') ((PDENM(i,j),j=1,ntrii),i=1,nmoli)
         else
           call write_title(46,'pdenm (not computed)',ntrii)
-          write(46,'(6e15.7)') (PDENM(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (PDENM(1,j),j=1,ntrii)
         end if
         if (lpdeni) then
           call write_title(46,'pdeni',ntrii*nioni)
-          write(46,'(6e15.7)') ((PDENI(i,j),j=1,ntrii),i=1,nioni)
+          write(46,'(1p,6e15.7)') ((PDENI(i,j),j=1,ntrii),i=1,nioni)
         else
           call write_title(46,'pdeni (not computed)',ntrii)
-          write(46,'(6e15.7)') (PDENI(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (PDENI(1,j),j=1,ntrii)
         end if
 
         if (ledena) then
           call write_title(46,'edena',ntrii*natmi)
-          write(46,'(6e15.7)') ((EDENA(i,j),j=1,ntrii),i=1,natmi)
+          write(46,'(1p,6e15.7)') ((EDENA(i,j),j=1,ntrii),i=1,natmi)
         else
           call write_title(46,'edena (not computed)',ntrii)
-          write(46,'(6e15.7)') (EDENA(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (EDENA(1,j),j=1,ntrii)
         end if
         if (ledenm) then
           call write_title(46,'edenm',ntrii*nmoli)
-          write(46,'(6e15.7)') ((EDENM(i,j),j=1,ntrii),i=1,nmoli)
+          write(46,'(1p,6e15.7)') ((EDENM(i,j),j=1,ntrii),i=1,nmoli)
         else
           call write_title(46,'edenm (not computed)',ntrii)
-          write(46,'(6e15.7)') (EDENM(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (EDENM(1,j),j=1,ntrii)
         end if
         if (ledeni) then
           call write_title(46,'edeni',ntrii*nioni)
-          write(46,'(6e15.7)') ((EDENI(i,j),j=1,ntrii),i=1,nioni)
+          write(46,'(1p,6e15.7)') ((EDENI(i,j),j=1,ntrii),i=1,nioni)
         else
           call write_title(46,'edeni (not computed)',ntrii)
-          write(46,'(6e15.7)') (EDENI(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (EDENI(1,j),j=1,ntrii)
         end if
 
         if (lvxdena) then
           call write_title(46,'vxdena',ntrii*natmi)
-          write(46,'(6e15.7)') ((VXDENA(i,j),j=1,ntrii),i=1,natmi)
+          write(46,'(1p,6e15.7)') ((VXDENA(i,j),j=1,ntrii),i=1,natmi)
         else
           call write_title(46,'vxdena (not computed)',ntrii)
-          write(46,'(6e15.7)') (VXDENA(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VXDENA(1,j),j=1,ntrii)
         end if
         if (lvxdenm) then
           call write_title(46,'vxdenm',ntrii*nmoli)
-          write(46,'(6e15.7)') ((VXDENM(i,j),j=1,ntrii),i=1,nmoli)
+          write(46,'(1p,6e15.7)') ((VXDENM(i,j),j=1,ntrii),i=1,nmoli)
         else
           call write_title(46,'vxdenm (not computed)',ntrii)
-          write(46,'(6e15.7)') (VXDENM(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VXDENM(1,j),j=1,ntrii)
         end if
         if (lvxdeni) then
           call write_title(46,'vxdeni',ntrii*nioni)
-          write(46,'(6e15.7)') ((VXDENI(i,j),j=1,ntrii),i=1,nioni)
+          write(46,'(1p,6e15.7)') ((VXDENI(i,j),j=1,ntrii),i=1,nioni)
         else
           call write_title(46,'vxdeni (not computed)',ntrii)
-          write(46,'(6e15.7)') (VXDENI(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VXDENI(1,j),j=1,ntrii)
         end if
 
         if (lvydena) then
           call write_title(46,'vydena',ntrii*natmi)
-          write(46,'(6e15.7)') ((VYDENA(i,j),j=1,ntrii),i=1,natmi)
+          write(46,'(1p,6e15.7)') ((VYDENA(i,j),j=1,ntrii),i=1,natmi)
         else
           call write_title(46,'vydena (not computed)',ntrii)
-          write(46,'(6e15.7)') (VYDENA(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VYDENA(1,j),j=1,ntrii)
         end if
         if (lvydenm) then
           call write_title(46,'vydenm',ntrii*nmoli)
-          write(46,'(6e15.7)') ((VYDENM(i,j),j=1,ntrii),i=1,nmoli)
+          write(46,'(1p,6e15.7)') ((VYDENM(i,j),j=1,ntrii),i=1,nmoli)
         else
           call write_title(46,'vydenm (not computed)',ntrii)
-          write(46,'(6e15.7)') (VYDENM(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VYDENM(1,j),j=1,ntrii)
         end if
         if (lvydeni) then
           call write_title(46,'vydeni',ntrii*nioni)
-          write(46,'(6e15.7)') ((VYDENI(i,j),j=1,ntrii),i=1,nioni)
+          write(46,'(1p,6e15.7)') ((VYDENI(i,j),j=1,ntrii),i=1,nioni)
         else
           call write_title(46,'vydeni (not computed)',ntrii)
-          write(46,'(6e15.7)') (VYDENI(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VYDENI(1,j),j=1,ntrii)
         end if
 
         if (lvzdena) then
           call write_title(46,'vzdena',ntrii*natmi)
-          write(46,'(6e15.7)') ((VZDENA(i,j),j=1,ntrii),i=1,natmi)
+          write(46,'(1p,6e15.7)') ((VZDENA(i,j),j=1,ntrii),i=1,natmi)
         else
           call write_title(46,'vzdena (not computed)',ntrii)
-          write(46,'(6e15.7)') (VZDENA(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VZDENA(1,j),j=1,ntrii)
         end if
         if (lvzdenm) then
           call write_title(46,'vzdenm',ntrii*nmoli)
-          write(46,'(6e15.7)') ((VZDENM(i,j),j=1,ntrii),i=1,nmoli)
+          write(46,'(1p,6e15.7)') ((VZDENM(i,j),j=1,ntrii),i=1,nmoli)
         else
           call write_title(46,'vzdenm (not computed)',ntrii)
-          write(46,'(6e15.7)') (VZDENM(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VZDENM(1,j),j=1,ntrii)
         end if
         if (lvzdeni) then
           call write_title(46,'vzdeni',ntrii*nioni)
-          write(46,'(6e15.7)') ((VZDENI(i,j),j=1,ntrii),i=1,nioni)
+          write(46,'(1p,6e15.7)') ((VZDENI(i,j),j=1,ntrii),i=1,nioni)
         else
           call write_title(46,'vzdeni (not computed)',ntrii)
-          write(46,'(6e15.7)') (VZDENI(1,j),j=1,ntrii)
+          write(46,'(1p,6e15.7)') (VZDENI(1,j),j=1,ntrii)
         endif
 
         call write_title(46,'volumes',ntrii)
-        write(46,'(6e15.7)') (VOL(j),j=1,ntrii)
+        write(46,'(1p,6e15.7)') (VOL(j),j=1,ntrii)
         call write_title(46,'pux',ntrii)
-        write(46,'(6e15.7)') (PUX(j),j=1,ntrii)
+        write(46,'(1p,6e15.7)') (PUX(j),j=1,ntrii)
         call write_title(46,'puy',ntrii)
-        write(46,'(6e15.7)') (PUY(j),j=1,ntrii)
+        write(46,'(1p,6e15.7)') (PUY(j),j=1,ntrii)
         call write_title(46,'pvx',ntrii)
-        write(46,'(6e15.7)') (PVX(j),j=1,ntrii)
+        write(46,'(1p,6e15.7)') (PVX(j),j=1,ntrii)
         call write_title(46,'pvy',ntrii)
-        write(46,'(6e15.7)') (PVY(j),j=1,ntrii)
+        write(46,'(1p,6e15.7)') (PVY(j),j=1,ntrii)
 
         rewind(46)
         close (46)
@@ -696,102 +703,102 @@
           write (iunout,*) 'Writing ',trim(filename)
           OPEN (UNIT=46,FILE=trim(filename),ACCESS='SEQUENTIAL',FORM='FORMATTED')
           rewind (46)
-          write(46,'(2x,i8,2x,a32)') jvft46, get_Eir_hash()
+          write(46,'(2x,i8,2x,a40)') jvft46, get_Eir_hash()
           write(46,'(e16.8)') aver_frac46
           write(46,'(i6)') ntrii
           if (lpdena) then
             call write_title(46,'pdena_aver',ntrii*natmi)
             call remove_small_values(ntrii*natmi, pdena_aver, EPS60)
-            write(46,'(6e15.7)') ((PDENA_aver(i,j),j=1,ntrii),i=1,natmi)
+            write(46,'(1p,6e15.7)') ((PDENA_aver(i,j),j=1,ntrii),i=1,natmi)
           else
             call write_title(46,'pdena (not computed)',ntrii)
             call remove_small_values(ntrii, pdena_aver, EPS60)
-            write(46,'(6e15.7)') (PDENA_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (PDENA_aver(1,j),j=1,ntrii)
           end if
           if (lpdenm) then
             call write_title(46,'pdenm_aver',ntrii*nmoli)
             call remove_small_values(ntrii*nmoli, pdenm_aver, EPS60)
-            write(46,'(6e15.7)') ((PDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
+            write(46,'(1p,6e15.7)') ((PDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
           else
             call write_title(46,'pdenm (not computed)',ntrii)
             call remove_small_values(ntrii, pdenm_aver, EPS60)
-            write(46,'(6e15.7)') (PDENM_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (PDENM_aver(1,j),j=1,ntrii)
           end if
 
           if (ledena) then
             call write_title(46,'edena_aver',ntrii*natmi)
             call remove_small_values(ntrii*natmi, edena_aver, EPS60)
-            write(46,'(6e15.7)') ((EDENA_aver(i,j),j=1,ntrii),i=1,natmi)
+            write(46,'(1p,6e15.7)') ((EDENA_aver(i,j),j=1,ntrii),i=1,natmi)
           else
             call write_title(46,'edena (not computed)',ntrii)
             call remove_small_values(ntrii, edena_aver, EPS60)
-            write(46,'(6e15.7)') (EDENA_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (EDENA_aver(1,j),j=1,ntrii)
           end if
           if (ledenm) then
             call write_title(46,'edenm_aver',ntrii*nmoli)
             call remove_small_values(ntrii*nmoli, edenm_aver, EPS60)
-            write(46,'(6e15.7)') ((EDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
+            write(46,'(1p,6e15.7)') ((EDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
           else
             call write_title(46,'edenm (not computed)',ntrii)
             call remove_small_values(ntrii, edenm_aver, EPS60)
-            write(46,'(6e15.7)') (EDENM_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (EDENM_aver(1,j),j=1,ntrii)
           end if
 
           if (lvxdena) then
             call write_title(46,'vxdena_aver',ntrii*natmi)
             call remove_small_values(ntrii*natmi, vxdena_aver, EPS60)
-            write(46,'(6e15.7)') ((VXDENA_aver(i,j),j=1,ntrii),i=1,natmi)
+            write(46,'(1p,6e15.7)') ((VXDENA_aver(i,j),j=1,ntrii),i=1,natmi)
           else
             call write_title(46,'vxdena (not computed)',ntrii)
             call remove_small_values(ntrii, vxdena_aver, EPS60)
-            write(46,'(6e15.7)') (VXDENA_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VXDENA_aver(1,j),j=1,ntrii)
           end if
           if (lvxdenm) then
             call write_title(46,'vxdenm_aver',ntrii*nmoli)
             call remove_small_values(ntrii*nmoli, vxdenm_aver, EPS60)
-            write(46,'(6e15.7)') ((VXDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
+            write(46,'(1p,6e15.7)') ((VXDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
           else
             call write_title(46,'vxdenm (not computed)',ntrii)
             call remove_small_values(ntrii, vxdenm_aver, EPS60)
-            write(46,'(6e15.7)') (VXDENM_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VXDENM_aver(1,j),j=1,ntrii)
           end if
 
           if (lvydena) then
             call write_title(46,'vydena_aver',ntrii*natmi)
             call remove_small_values(ntrii*natmi, vydena_aver, EPS60)
-            write(46,'(6e15.7)') ((VYDENA_aver(i,j),j=1,ntrii),i=1,natmi)
+            write(46,'(1p,6e15.7)') ((VYDENA_aver(i,j),j=1,ntrii),i=1,natmi)
           else
             call write_title(46,'vydena (not computed)',ntrii)
             call remove_small_values(ntrii, vydena_aver, EPS60)
-            write(46,'(6e15.7)') (VYDENA_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VYDENA_aver(1,j),j=1,ntrii)
           end if
           if (lvydenm) then
             call write_title(46,'vydenm_aver',ntrii*nmoli)
             call remove_small_values(ntrii*nmoli, vydenm_aver, EPS60)
-            write(46,'(6e15.7)') ((VYDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
+            write(46,'(1p,6e15.7)') ((VYDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
           else
             call write_title(46,'vydenm (not computed)',ntrii)
             call remove_small_values(ntrii, vydenm_aver, EPS60)
-            write(46,'(6e15.7)') (VYDENM_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VYDENM_aver(1,j),j=1,ntrii)
           end if
 
           if (lvzdena) then
             call write_title(46,'vzdena_aver',ntrii*natmi)
             call remove_small_values(ntrii*natmi, vzdena_aver, EPS60)
-            write(46,'(6e15.7)') ((VZDENA_aver(i,j),j=1,ntrii),i=1,natmi)
+            write(46,'(1p,6e15.7)') ((VZDENA_aver(i,j),j=1,ntrii),i=1,natmi)
           else
             call write_title(46,'vzdena (not computed)',ntrii)
             call remove_small_values(ntrii, vzdena_aver, EPS60)
-            write(46,'(6e15.7)') (VZDENA_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VZDENA_aver(1,j),j=1,ntrii)
           end if
           if (lvzdenm) then
             call write_title(46,'vzdenm_aver',ntrii*nmoli)
             call remove_small_values(ntrii*nmoli, vzdenm_aver, EPS60)
-            write(46,'(6e15.7)') ((VZDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
+            write(46,'(1p,6e15.7)') ((VZDENM_aver(i,j),j=1,ntrii),i=1,nmoli)
           else
             call write_title(46,'vzdenm (not computed)',ntrii)
             call remove_small_values(ntrii, vzdenm_aver, EPS60)
-            write(46,'(6e15.7)') (VZDENM_aver(1,j),j=1,ntrii)
+            write(46,'(1p,6e15.7)') (VZDENM_aver(1,j),j=1,ntrii)
           end if
           rewind(46)
           close (46)
@@ -880,9 +887,9 @@
       real(DP), intent(in) :: dummy(nlimps,*)
 
       do iif=1,ldmf
-        if(nlimi.gt.0) write(kard,'(5(1x,1e15.8))') &
+        if(nlimi.gt.0) write(kard,'(1p,5(1x,1e15.8))') &
                        (dummy(is,iif),is=1,nlimi)
-        if(nstsi.gt.0) write(kard,'(5(1x,1e15.8))') &
+        if(nstsi.gt.0) write(kard,'(1p,5(1x,1e15.8))') &
                        (dummy(is+nlim,iif),is=1,nstsi)
       enddo
       return
@@ -1098,7 +1105,9 @@
       subroutine eirene_extrab25_braeir_init(chemical_sputter_yield)
       implicit none
 #ifdef B25_EIRENE
+#ifndef DIMENSIONS_MODULE
 #include <DIMENSIONS.F>
+#endif
       real(dp), intent(in) :: chemical_sputter_yield(0:DEF_NLIM+DEF_NSTS)
 #else
       real(dp), intent(in) :: chemical_sputter_yield(0:nlim+nsts)
@@ -2013,7 +2022,9 @@
       implicit none
       integer, intent(in) :: n_spcsrf
 #ifdef B25_EIRENE
+#ifndef DIMENSIONS_MODULE
 #include <DIMENSIONS.F>
+#endif
       integer, intent(in) :: l_spcsrf(DEF_NLIM+DEF_NSTS), &
             i_spcsrf(DEF_NSPCSRFG), j_spcsrf(DEF_NSPCSRFG), &
             sps_sgrp(DEF_NSPCSRFG)
@@ -2146,6 +2157,7 @@
       subroutine eirene_extrab25_emissivity
       implicit none
       integer :: istr, i, j, iadv, icell, ncelc, ix, iy
+      real(dp) :: vl
       external :: eirene_emissivity, eirene_rstrt
 
       istr = 0
@@ -2204,10 +2216,11 @@
               ix=ixtri(ncelc)
               iy=iytri(ncelc)
               if(b2_cell(ix,iy)) then
+                vl=voltal(ncelc)/volcel(ix,iy)
                 if (j.ge.1 .and. j.le.2) then ! Atomic components
-                  emiss(ix,iy,1,1)=emiss(ix,iy,1,1)+addv(iadv,ncelc)*1.0d6
+                  emiss(ix,iy,1,1)=emiss(ix,iy,1,1)+addv(iadv,ncelc)*1.0d6*vl
                 else if (j.ge.3 .and. j.le.6) then ! Molecular components
-                  emissmol(ix,iy,1,1)=emissmol(ix,iy,1,1)+addv(iadv,ncelc)*1.0d6
+                  emissmol(ix,iy,1,1)=emissmol(ix,iy,1,1)+addv(iadv,ncelc)*1.0d6*vl
                 end if
               end if
             end do

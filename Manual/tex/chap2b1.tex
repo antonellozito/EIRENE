@@ -20,7 +20,8 @@ depending on the simulation model (drifts included or not, etc.).
 first card:  integer flags controlling global options for the entire run.
 
 \begin{lstlisting}
-      NPRLL  NMODE  NTCPU  NFILE  NITER0  NITER  NTIME0  NTIME
+      NPRLL  NMODE  NTCPU  NFILE  NITER0  NITER  NTIME0
+     .  NTIME NEVNTMAX NVNMXTR
 \end{lstlisting}
 
 next input line is only for EIRENE$_{2002}
@@ -48,7 +49,7 @@ This line was changed in EIRENE tag MsV-2023Mar-PBoernerUnified-beta to
       NLSCL NLTEST NLANA NLDRFT NLCRR
      .  NLERG NLIDENT NLONE NLMOVIE NLDFST
      .  NLRANMAR NLCASCAD NLOCTREE NLWRMSH NEXVS
-     .  NLTRIMESH NLSPCSCL NLSPCSCL_ON NLSOLEDGE
+     .  NLTRIMESH NLSPCSCL NLSPCSCL_ON NLSOLEDGE NLSPCSPT
 \end{lstlisting}
 
 Next input lines are only for EIRENE$_{2005}
@@ -154,7 +155,7 @@ There can be any number of these cards starting with character string
 
         = 0: Neither reading nor saving of data is done.
 
-        = JKLMN   (NFILE a 5 digit integer
+        = JKLMN   (NFILE is a 5 digit integer)
         \begin{description}
           \item [N = 1 ] EIRENE writes output data from this run into files FT10 and FT11
                 to save them for plot or printout options in this or in later 'read only' runs
@@ -180,7 +181,7 @@ There can be any number of these cards starting with character string
                 This option should be used if the geometry has not changed as compared to an
                 earlier run.
                 It reduces the CPU costs for the overhead.
-          \item [L = 1 ] EIRENE writes plasma data and atomic and molecular data (``A\&M
+          \item [L = 1 ] EIRENE writes plasma data and atomic and molecular data ("A\&M
                 data") into file FT13.
                 These data are output from subroutines PLASMA, XSECTA, XSECTM, XSECTI, XSECTP
                 in the initialization phase.
@@ -270,6 +271,12 @@ There can be any number of these cards starting with character string
         I.e., the census population then determines the initial condition for the
         distribution function $f(\underline{r},\underline{v}, i, t = t_0)$.
         The source strength FLUX is computed from that initial condition.
+  \item[NEVNTMAX] Limit of number of events allowed per individual particle history in thousands
+	(i.e. actual limit is NEVNTMAX $\times$ 1000).
+	If the limit is reached, the corresponding test particle history is stopped. To be
+	used with caution. If set to 0 (default), no limit is imposed.
+  \item[NVNMXTR] Number of time-steps for which coordinates of the particles stopped
+	due to imposed NEVENTMAX limit is written to the log-file. Optional. Default: 0
   \item[NOPTIM] Default: NRAD, = total number of grid cells
 
         (verify this default in case of older versions: there it may have been
@@ -414,6 +421,8 @@ version dependent.
         and calculate refined scaling factors
   \item[NLSPCSCL\_ON] apply the refined scaling factors
   \item[NLSOLEDGE] switch on use of FNUEQI\_SOL in FOLION and add contributions tally MIPL in FPKCOL
+  \item[NLSPCSPT] enable species specific surface averaged sputtering tallies,
+	otherwise only the type of incident particle is scored.
 \end{description}
 Optional input cards,
 for pathways to external databases.

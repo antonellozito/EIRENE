@@ -1,0 +1,20 @@
+# Test whether necessary variables are set
+LD_NAG ?= $(shell pkg-config openblas --libs)
+LD_GR  ?= -L${EBROOTGR}/lib -lgr
+LD_GKS ?= -L${GKSDIR}/lib -lGKS -lgfortran -lX11 -lXt
+GLI_HOME ?= ${EBROOTGLI}
+
+CPP       = -/lib/cpp -traditional
+NO_MPI   ?= true
+
+ifndef SOLPS_DEBUG
+FCOPTS    = -O2
+endif
+
+GKS       = ${LD_GR} ${LD_GKS}
+
+LDLIBS    = -L/usr/local/lib
+
+#!!!Local Variables:
+#!!! mode: Makefile
+#!!! End:

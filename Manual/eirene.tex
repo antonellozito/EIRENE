@@ -16,7 +16,7 @@
 \usepackage[%
   backend=biber,
   citestyle=numeric-comp,
-  firstinits=true,
+  giveninits=true,
   sorting=none,
   maxcitenames=99,
   maxbibnames=10,
@@ -27,7 +27,6 @@
 \usepackage[%
   bookmarks=true,
   bookmarksnumbered=true,
-  breaklinks=true,
   colorlinks=true
 ]{hyperref}
 \usepackage{cleveref}
@@ -58,6 +57,7 @@
 \DeclareSIUnit\atomicmassunit{AMU}
 \DeclareSIUnit\torr{Torr}
 \DeclareSIUnit\watt{watt}
+\DeclareSIUnit\bar{bar}
 
 \lstset{
   language=[77]Fortran
@@ -118,9 +118,9 @@
 
       {\textbf{(The manual version is synchronised with the code and licence (EPL) versions)\\}}
       \url{https://www.eirene.de/EPL}
-      
-      \vspace{0.75em} 
-      
+
+      \vspace{0.75em}
+
       {\textbf{Produced on \today\\}}
     \end{center}
 
@@ -128,15 +128,15 @@
 
       {\Large \textit{0riginal author:}\\
               \textbf{D.~Reiter}}
-          
-           \vspace{0.75em} 
-             
+
+           \vspace{0.75em}
+
       {\Large \textit{Current EIRENE-NGM contact:}\\
-      	      \textbf{D.V.~Borodin,}} \\
-      	      	      \url{https://www.eirene.de/Contact/contact.html}      
-            	      
-           \vspace{0.75em} 	        
-      
+              \textbf{D.V.~Borodin,}} \\
+                      \url{https://www.eirene.de/Contact/contact.html}
+
+           \vspace{0.75em}
+
        {\Large  \textbf{Institut f\"ur Energie- und Klimaforschung -- Plasmaphysik\\
                         Forschungszentrum J\"ulich GmbH\\
                         P.O.B.\ 1913\\
@@ -163,44 +163,44 @@
 
       \vspace{2.0cm}
 
-      The Greek author Hesiodos wrote a genealogy of the gods, The Theogony, in 
-      the 8th century B.C.. 
-      According to him, EIRENE and her sisters, Eunomia and Dike, were the daughters 
-      of Zeus and Themis. 
+      The Greek author Hesiodos wrote a genealogy of the gods, The Theogony, in
+      the 8th century B.C..
+      According to him, EIRENE and her sisters, Eunomia and Dike, were the daughters
+      of Zeus and Themis.
       These sisters were called the horae, the Greek word for the right time, hora.
     \end{center}
   \end{titlepage}
 
   \begin{abstract}\label{abstract}
-    The EIRENE neutral particle (incl.\ photons) transport code \cite{kn:Reiter92a} 
+    The EIRENE neutral particle (incl.\ photons) transport code \cite{kn:Reiter92a}
     is described.
     This code resorts to a combinatorial discretization of general 3 dimensional
-    computational domains. 
-    It is a multi-species code solving simultaneously a system of time dependent 
-    (optional) or stationary (default) linear or non-linear kinetic transport 
-    equations of almost arbitrary complexity. 
-    A rather crude model for transport of ionized particles in an externally 
-    specified magnetic field lines is also included. 
-    EIRENE is coupled to external databases for atomic and molecular data and for 
-    surface reflection data, and it calls various user supplied routines, e.g.\ 
-    for exchange of data with other (fluid-) transport codes. 
-    The main goal of code development was to provide a tool to investigate neutral 
-    gas transport in magnetically confined plasmas. 
-    But, due to its flexibility, it also can be used to solve more general linear 
-    kinetic transport equations, by applying a stochastic rather than a numerical 
+    computational domains.
+    It is a multi-species code solving simultaneously a system of time dependent
+    (optional) or stationary (default) linear or non-linear kinetic transport
+    equations of almost arbitrary complexity.
+    A rather crude model for transport of ionized particles in an externally
+    specified magnetic field lines is also included.
+    EIRENE is coupled to external databases for atomic and molecular data and for
+    surface reflection data, and it calls various user supplied routines, e.g.\
+    for exchange of data with other (fluid-) transport codes.
+    The main goal of code development was to provide a tool to investigate neutral
+    gas transport in magnetically confined plasmas.
+    But, due to its flexibility, it also can be used to solve more general linear
+    kinetic transport equations, by applying a stochastic rather than a numerical
     or analytical method of solution.
     In particular, options are retained to reduce the model equations to the
     theoretically important case of the one speed transport problem.
 
-    Major applications of EIRENE are in connection with plasma fluid codes, in 
+    Major applications of EIRENE are in connection with plasma fluid codes, in
     particular with the various versions of the B2 code \cite{kn:Braams}.
     The semi-implicit iterative coupling method of B2-EIRENE \cite{kn:Reiter91b},
-    \cite{kn:Reiter92b} and it's implementation (code segment: EIRCOP) are also 
+    \cite{kn:Reiter92b} and its implementation (code segment: EIRCOP) are also
     described.
-    Both, in its stand alone form and also non-linearly integrated into plasma 
-    fluid transport solvers the EIRENE code has become a widely spread 
+    Both, in its stand alone form and also non-linearly integrated into plasma
+    fluid transport solvers the EIRENE code has become a widely spread
     ''community code" since the nineties of the last century.
-    A short overall summary of the code package, including some historical notes, 
+    A short overall summary of the code package, including some historical notes,
     is given in \cite{kn:Reiter2004}.
   \end{abstract}
 

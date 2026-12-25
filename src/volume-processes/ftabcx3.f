@@ -44,6 +44,7 @@ cdr  hard-wired: cut-off (density) parameter for fits: 1e8. TO BE CHECKED WITH X
       TBCX=0.D0
 
       KK = NREACX(IRCX)
+cdr careful: modclf is only 1:nreac, not for minimal model reactions kk .lt.0
       MODC=EIRENE_IDEZ(MODCLF(KK),3,5)
 
 cdr  for electron density dependence in condensed rates, e.g. MAR, MAD
@@ -58,7 +59,8 @@ c
       if (modc.eq.1) then
 c  input parameters for rate_coeff: ln(Ti) only
         IFLG=0
-        TBCX = EIRENE_RATE_COEFF(KK,K,TII,0.0_DP,.TRUE.,IFLG)*
+        PLS=0._DP
+        TBCX = EIRENE_RATE_COEFF(KK,K,TII,PLS,.TRUE.,IFLG)*
      .         FACRCX(IRCX,1)
         IF (IFTFLG(KK,2) < 100) TBCX = TBCX*DIIN(IPLS,K)
 
@@ -66,7 +68,7 @@ c  input parameters for rate_coeff: ln(Ti) only
 
       elseif (modc.eq.3) then
 c  input parameters for rate_coeff: ln(Ti), ln(ne)
-c  isotopic shift included in TII  (hence: incorrectly also in Te)
+c  isotopic shift included in TII (hence: incorrectly also in Te)
         iflg=1
         TBCX = EIRENE_RATE_COEFF(KK,K,TII,PLS,.TRUE.,IFLG)*
      .       FACRCX(IRCX,1)

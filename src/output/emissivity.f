@@ -50,6 +50,7 @@ cdr  Write the newly defined tallies ADDV onto stream fort.10, fort.11, stratum 
       use eirmod_ctext
       use eirmod_coutau
       use eirmod_cspei
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_LINE, EIRENE_NCOUT_ROW
       use eirmod_ctrcei
       USE EIRMOD_CESTIM
       USE EIRMOD_CSDVI
@@ -60,14 +61,14 @@ cdr  Write the newly defined tallies ADDV onto stream fort.10, fort.11, stratum 
       integer, intent(in) :: istr, lstart, lend, icall
       integer :: i, j, k, iline,
      .           iads, iadv, isp(3), itp(3), iratio, irc,
-     .           irc_rat(2), icell, ncelc, ndens, idens, icount
+     .           irc_rat(2), icell, ncelc, ndens, idens
       real(dp) :: density(3), sigadd, add, powalf, powalfs,
      .            einstein, trans_en, DE, TE, TEF, DEF, popcf,
      .            EIRENE_OTHER_RATE_COEFF,
      .            ratio1, ratio2, fpop_esc
       REAL(DP) :: DUMMY(NRTAL)
       REAL(DP), ALLOCATABLE :: OUTAU(:)
-
+      logical :: lwrite
       CHARACTER(6) :: CISTRA
       character(len=80) :: ctest2
       EXTERNAL :: EIRENE_FTCRI, EIRENE_INTTAL, EIRENE_WRSTRT,
@@ -113,7 +114,7 @@ cdr run over components
         do j = 1, emis_lines(i)%num_compo
 cdr  iadv: tally number on ADDV
           iadv = emis_lines(i)%compo(j)%iadv
-cdr  irc:  emissivity line   reaction label, as read from block 4
+cdr  irc:  emissivity line reaction label, as read from block 4
 cdr        or set from default_emissivity.f
           irc  = emis_lines(i)%compo(j)%irc
 c
@@ -132,6 +133,7 @@ cdr run over contributions: density models, isotopes, QSS states
             irc_rat = emis_lines(i)%compo(j)%contrib(k)%irc_rat
 
             ndens = count(itp >= 0)
+            lwrite = .true.
 
 !  account for pop_esc
             fpop_esc = 1._dp
@@ -144,7 +146,6 @@ cdr  e.g. for both effective rate coefficients and line emission densities
               fpop_esc = reacdat(irc)%oth%crm%pop_esc
             end if
 
-            ICOUNT=0
             DO ICELL=1,NSBOX
 C
 C  LOCAL BACKGROUND DATA ARE IN CELL ICELL
@@ -178,7 +179,7 @@ C
                     density(idens) = dein(icell)
                   case default
                     density(idens) = 0._dp
-                    if (TRCSIG .AND. ICOUNT.EQ.0) then
+                    if (lwrite) then
                       write (iunout,*) ' ERROR IN EMISSIVITY'
                       write (iunout,*)
      .                  ' WRONG PARTICLE TYPE SPECIFIED FOR'
@@ -187,7 +188,7 @@ C
                       write (iunout,*) ' component ',j,
      .                   emis_lines(i)%compo(j)%compo_name
                       write (iunout,*) ' contribution ',k
-                      ICOUNT=1
+                      lwrite = .false.
                     end if
                 end select
               end do
@@ -248,6 +249,11 @@ cdr      to turn it into an intensive score: [...] per cm**3
           powalf = powalf * trans_en
           powalfs = powalfs + powalf
 
+          IF (ncAsk%TRCSIG .AND. ICALL.EQ.0)
+     .      CALL EIRENE_NCOUT_ROW(NCT_LINE,[REAL([ISTR,I,J,IADV],DP),
+     .        emis_lines(i)%einstein,emis_lines(i)%trans_en,
+     .        POWALF/TRANS_EN*ELCHA,POWALF],
+     .        emis_lines(i)%compo(j)%compo_name)
           if (TRCSIG .AND. ICALL.EQ.0)
      .      WRITE (iunout,'(A50,2ES16.7)') ' COUPL. TO ' //
      .                     TRIM(EMIS_LINES(I)%COMPO(J)%COMPO_NAME)
@@ -275,6 +281,10 @@ cdr  now sum over components: on tally ADDV(IADS)
 
         addv(iads,1:nsbox_tal) = addv(iads,1:nsbox_tal)
      .                           / voltal(1:nsbox_tal)
+        IF (ncAsk%TRCSIG .AND. ICALL.EQ.0)
+     .    CALL EIRENE_NCOUT_ROW(NCT_LINE,[REAL([ISTR,I,0,IADS],DP),
+     .      emis_lines(i)%einstein,emis_lines(i)%trans_en,
+     .      POWALFS/TRANS_EN*ELCHA,POWALFS],emis_lines(i)%line_name)
         IF (TRCSIG .AND. ICALL.EQ.0)
      .   WRITE (iunout,'(A50,2ES16.7)')
      .                  ' TOTAL FLUX (AMP) AND POWER (WATT) '
@@ -305,8 +315,8 @@ C  WRITE ON STREAM 10 DATA FOR STRATUM NO. ISTR
      .              NESTM1,NESTM2,NADSPC,
      .              ESTIMV,ESTIMS,ESTIML,
      .              NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .              NSIGI_SPC,TRCFLE)
+     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .              TRCFLE)
 C
 C  WRITE ON STREAM 11 (TOTALS, SUMMED OVER GRID) FOR STRATUM NO. ISTR
         IRC=2
@@ -314,7 +324,7 @@ C  WRITE ON STREAM 11 (TOTALS, SUMMED OVER GRID) FOR STRATUM NO. ISTR
         CALL EIRENE_WRITE_COUTAU (OUTAU, IUNOUT)
         WRITE (11+ifoff,REC=IRC) OUTAU
         DEALLOCATE (OUTAU)
-        IF (TRCFLE)   WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
+        IF (TRCFLE) WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
 
 C  WRITE ON STREAM 10 ONLY DATA FOR SUM OVER STRATA
       ELSEIF ((NFILEN.EQ.6.OR.NFILEN.EQ.7).AND.ISTR.EQ.0) THEN
@@ -323,8 +333,8 @@ C  WRITE ON STREAM 10 ONLY DATA FOR SUM OVER STRATA
      .              NESTM1,NESTM2,NADSPC,
      .              ESTIMV,ESTIMS,ESTIML,
      .              NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .              NSIGI_SPC,TRCFLE)
+     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .              TRCFLE)
 C
 C  WRITE ON STREAM 11 (TOTALS, SUMMED OVER GRID) ONLY DATA FOR SUM OVER STRATA
         IRC=2
@@ -332,7 +342,7 @@ C  WRITE ON STREAM 11 (TOTALS, SUMMED OVER GRID) ONLY DATA FOR SUM OVER STRATA
         CALL EIRENE_WRITE_COUTAU (OUTAU, IUNOUT)
         WRITE (11+ifoff,REC=IRC) OUTAU
         DEALLOCATE (OUTAU)
-        IF (TRCFLE)   WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
+        IF (TRCFLE) WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
       ENDIF
 C
       RETURN

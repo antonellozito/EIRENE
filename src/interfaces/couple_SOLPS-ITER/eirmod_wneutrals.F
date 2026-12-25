@@ -513,17 +513,17 @@ C     READ IN THE NUMBER OF TRIANGLES
             if (lpdena) dab2(ix,iy,jatm,1)=dab2(ix,iy,jatm,1)+
      &                         pdena(jatm,in)*1.0e6_dp*vl
 !   IYS 20.01.2017
-! rfluxa, pfluxa and tfluxa are cell-centered mass flux densities
-! converted from g*(cm/s)/cm^3 to kg*(m/s)/m^3
+! rfluxa, pfluxa and tfluxa are cell-centered particle flux densities
+! The Eirene momentum densities are converted from g*(cm/s)/cm^3 to kg*(m/s)/m^3
             if (LVXDENA.AND.LVYDENA) then
               rfluxa(ix,iy,jatm,1)=rfluxa(ix,iy,jatm,1)+
      &             (-VXDENA(jatm,in)*PUY(inc)+
      &               VYDENA(jatm,in)*PVY(inc))*
-     &          vl*10.0_dp/NMASSA(jatm)/AMUAKG
+     &          vl*10.0_dp/RMASSA(jatm)/AMUAKG
               pfluxa(ix,iy,jatm,1)=pfluxa(ix,iy,jatm,1)+
      &             (VXDENA(jatm,in)*PUX(inc)-
      &              VYDENA(jatm,in)*PVX(inc))*
-     &          vl*10.0_dp/NMASSA(jatm)/AMUAKG
+     &          vl*10.0_dp/RMASSA(jatm)/AMUAKG
             else if (laddv) then
              if(ia0+jatm.le.nadv)
      >        rfluxa(ix,iy,jatm,1)=rfluxa(ix,iy,jatm,1)+
@@ -533,7 +533,7 @@ C     READ IN THE NUMBER OF TRIANGLES
      &                                   addv(ia2+jatm,in)*1.0e4_dp
             end if
             if (LVZDENA) tfluxa(ix,iy,jatm,1)=tfluxa(ix,iy,jatm,1)+
-     &             VZDENA(jatm,in)*vl*10.0_dp/NMASSA(jatm)/AMUAKG
+     &             VZDENA(jatm,in)*vl*10.0_dp/RMASSA(jatm)/AMUAKG
 
 !   IYS 20.01.2017
 !   refluxa and pefluxa - energy flux density components -
@@ -565,18 +565,18 @@ C     READ IN THE NUMBER OF TRIANGLES
             if (lpdenm) dmb2(ix,iy,jmol,1)=dmb2(ix,iy,jmol,1)+
      &                         pdenm(jmol,in)*1.0e6_dp*vl
 !   IYS 20.01.2017
-! rfluxm, pfluxm and tfluxm are cell-centered mass flux densities
-! converted from g*(cm/s)/cm^3 to kg*(m/s)/m^3
+! rfluxm, pfluxm and tfluxm are cell-centered particle flux densities
+! The Eirene momentum densities are converted from g*(cm/s)/cm^3 to kg*(m/s)/m^3
             if (LVXDENM.AND.LVYDENM) then
               rfluxm(ix,iy,jmol,1)=rfluxm(ix,iy,jmol,1)+
      &             (-VXDENM(jmol,in)*PUY(inc)+
      &               VYDENM(jmol,in)*PVY(inc))*
-     &           vl*10.0_dp/NMASSM(jmol)/AMUAKG
+     &           vl*10.0_dp/RMASSM(jmol)/AMUAKG
 
               pfluxm(ix,iy,jmol,1)=pfluxm(ix,iy,jmol,1)+
      &             (VXDENM(jmol,in)*PUX(inc)-
      &              VYDENM(jmol,in)*PVX(inc))*
-     &           vl*10.0_dp/NMASSM(jmol)/AMUAKG
+     &           vl*10.0_dp/RMASSM(jmol)/AMUAKG
             else if (laddv) then
              if(ia0+natmi+jmol.le.nadv)
      >         rfluxm(ix,iy,jmol,1)=rfluxm(ix,iy,jmol,1)+
@@ -586,7 +586,7 @@ C     READ IN THE NUMBER OF TRIANGLES
      &                                 addv(ia2+natmi+jmol,in)*1.0e4_dp
             end if
             if (LVZDENM) tfluxm(ix,iy,jmol,1)=tfluxm(ix,iy,jmol,1)+
-     &             VZDENM(jmol,in)*vl*10.0_dp/NMASSM(jmol)/AMUAKG
+     &             VZDENM(jmol,in)*vl*10.0_dp/RMASSM(jmol)/AMUAKG
 
 !   IYS 20.01.2017
 !   refluxm and pefluxm - energy flux density components -
@@ -603,12 +603,12 @@ C     READ IN THE NUMBER OF TRIANGLES
             if (ledenm) tmb2(ix,iy,jmol,1)=tmb2(ix,iy,jmol,1)+
      &                      edenm(jmol,in)*vl
             if (lpmml) srcml(ix,iy,jmol,1)=srcml(ix,iy,jmol,1)+
-     &                      pmml(jmol,in)*vl
+     &                      pmml(jmol,in)*vol(in)*hlp_cnv
             !c*** Potential energy source related to hydrogen molecules
             !c*** for determining the radiation (W per cell)
             if (ncharm(jmol).eq.2 .and. lpmml)
      >       edissml(ix,iy,jmol,istra)=edissml(ix,iy,jmol,istra)+
-     &                      pmml(jmol,in)*vl*diss_pot_H2
+     &                      pmml(jmol,in)*vol(in)*diss_pot_H2
           endif
         end do
       end do
@@ -1299,7 +1299,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       integer, intent(in) :: istra
       integer, intent(in) :: rank
       integer :: ierr
-#if ( defined(USE_MPI) && !defined(GFORTRAN) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) )
       external :: mpi_send
 #endif
 
@@ -1436,7 +1436,7 @@ C     READ IN THE NUMBER OF TRIANGLES
       integer, intent(in) :: istra
       integer, intent(in) :: rank
       integer :: ierr
-#if ( defined(USE_MPI) && !defined(GFORTRAN) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) )
       external :: mpi_recv
 #endif
 
@@ -1573,7 +1573,7 @@ C     READ IN THE NUMBER OF TRIANGLES
      , ,only: my_pe, get_leader_comm
       implicit none
       integer :: comm, ierr
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_reduce
 #endif
 
@@ -2446,7 +2446,7 @@ C******************************************************************************
       REAL(DP),INTENT(IN) :: FSUM1,FSUM2
       CHARACTER(6),INTENT(IN) :: NAME
       INTEGER,INTENT(IN) :: IS,ISPC
-      REAL(DP) :: EPS=1e-12
+      REAL(DP) :: EPS=1.0e-8_DP
 
       IF( ABS(FSUM1-FSUM2).GT.EPS*ABS(FSUM1+FSUM2).AND.
      w   (ABS(FSUM1).GT.EPS.OR.ABS(FSUM2).GT.EPS) ) THEN

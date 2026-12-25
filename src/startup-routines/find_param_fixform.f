@@ -59,13 +59,16 @@ C
       USE EIRMOD_PARMMOD
       USE EIRMOD_COMUSR
       USE EIRMOD_COMSOU, ONLY: NSTRAI
+      USE EIRMOD_COMNNL, ONLY: NPRNLI
       USE EIRMOD_COMPRT, ONLY: IUNIN, IUNOUT
       USE EIRMOD_CLOGAU, ONLY: NLWRMSH, NLSPCSCL, NLSPCSCL_ON,
-     .                         NLSOLEDGE
+     .                         NLSOLEDGE, NLSPCSPT
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_LINE,
+     .                                EIRENE_NCOUT_EARLY
       USE EIRMOD_CTRCEI, ONLY: TRCAMD, TRCINT, NVOLPR, NSURPR,
      .                         EIRENE_ALLOC_CTRCEI
       USE EIRMOD_CINIT, ONLY: CASENAME, DBFNAME, DBHANDLE, NDBNAMES,
-     .                        INDPRO2_SAVE,
+     .                        INDPRO2_SAVE, INDSRC,
      .                        EIRENE_INIT_CINIT
       USE EIRMOD_JSON, ONLY : NOPTIM_IN, NRTAL_IN, NSMSTRA_IN,
      .                        INDPRO_IN, NSTRAI_IN, NTIME_IN,
@@ -74,12 +77,10 @@ C
 
       INTEGER :: INDGRD(3), INDPRO(12), IDUM(12)
       INTEGER :: IDUMMY(2), NDUMM1, NDUMM2
-      INTEGER, ALLOCATABLE :: INDSRC(:)
       INTEGER :: NFR, ISOR, NSRFSI, NRADD,
      .           NREACI,
      .           NSTSI, NLIMI, NVOLPL, NSP, ICO,
-     .           NPRNLI, NCHORI,
-     .           NCHENI, NSIGSI, ID, INDIM, NSIGVI,
+     .           NCHORI, NCHENI, NSIGSI, ID, INDIM, NSIGVI,
      .           NR1ST, NRSEP,
      .           NP1, NP2, NRKNOT, NRPLG, NPPLG,
      .           NTPER, NTTRA, NCOOR, NTET, NBMLT,
@@ -97,7 +98,8 @@ C
      .           I2, I3, IH, IANF, IFILE,
      .           ILINE, JCOMP, KCONTR, IREAC_ADD, IDUM1, IDUM2
       REAL(DP) :: SORIND, SORLIM, DUMM1, ROA, ZAA, ZZA, ZGA, YAA, YYA,
-     .            ZIA, YP, XP, YIA, YGA, RDUM1, RDUM2
+     .            ZIA, YP, XP, YIA, YGA,
+     .            AMPTS, RDUM1, RDUM2
       LOGICAL :: NLSCL, NLTEST, NLANA, NLDRFT, NLCRR, NLERG, NLIDENT,
      .           NLONE, NLMOVIE, LINCL45, NLCASCAD, NLDFST,
      .           NLRANMAR, NLOCTREE, NEXVS, NLTRIMESH
@@ -178,7 +180,6 @@ c  skip further comments in header
 c start browsing block 1
       WRITE (iunout,*) '*** 1. DATA FOR OPERATING MODE'
 
-
       READ (ZEILE,6666) NPRLL,NMODE,NTCPU,NFILE,NDUMM1,NITER,
      .                  NDUMM2,NTIME
       NTIME_IN=NTIME
@@ -206,54 +207,50 @@ C                                    OR =9  (FULL A&M STORAGE MODE, =DEFAULT)
       IF (NSTORAM < 9) NSTORAM = 0
       NOPTM1 = MAX(NOPTM1,1)
 C
-      call fix_logical_input(zeile,19)
+      call fix_logical_input(zeile,20)
       READ (ZEILE,6665) NLSCL,NLTEST,NLANA,NLDRFT,NLCRR,
      .                  NLERG,NLIDENT,NLONE,NLMOVIE,NLDFST,
      .                  NLRANMAR,NLCASCAD,NLOCTREE,NLWRMSH,NEXVS,
-     .                  NLTRIMESH,NLSPCSCL,NLSPCSCL_ON,NLSOLEDGE
+     .                  NLTRIMESH,NLSPCSCL,NLSPCSCL_ON,NLSOLEDGE,
+     .                  NLSPCSPT
 
       CALL EIRENE_INIT_CINIT
 
-cdr scan for optional CFILE lines: path to external database files
-cdr Parse input card for PATH = DBFNAME
-      READ (IUNIN,'(A420)') ZEILE    !dr  probably out
-      DO WHILE (ZEILE(1:1) .NE. '*') !dr  probably out
-cdr  I think this outer loop is unnecessary. Identical code in input.f, without it.
-        READ (IUNIN,'(A420)') ZEILE
-        IREAD=1
-        I1 = INDEX(ZEILE,'CFILE')
-        DO WHILE (I1 /= 0)
-          I2 = VERIFY(ZEILE(I1+5:),' ') + I1 + 4
-          I3 = SCAN(ZEILE(I2+1:),' ')
-          IH = MIN(I3,6)
-          HANDLE=REPEAT(' ',6)
-          HANDLE(1:IH) = ZEILE(I2:I2+IH-1)
+C  Scan optional CFILE cards containing external database paths.
+C  Parse the current card before advancing to avoid skipping the first.
+      READ (IUNIN,'(A420)') ZEILE
+      IREAD=1
+      I1 = INDEX(ZEILE,'CFILE')
+      DO WHILE (I1 /= 0)
+        I2 = VERIFY(ZEILE(I1+5:),' ') + I1 + 4
+        I3 = SCAN(ZEILE(I2+1:),' ')
+        IH = MIN(I3,6)
+        HANDLE=REPEAT(' ',6)
+        HANDLE(1:IH) = ZEILE(I2:I2+IH-1)
 c   cfile card found. Is this one of the permitted external files?
-          DO IFILE = 1,NDBNAMES
-            IF (INDEX(DBHANDLE(IFILE),HANDLE) /= 0) EXIT
-          END DO
-          IF (IFILE <= NDBNAMES) THEN
+        DO IFILE = 1,NDBNAMES
+          IF (INDEX(DBHANDLE(IFILE),HANDLE) /= 0) EXIT
+        END DO
+        IF (IFILE <= NDBNAMES) THEN
 c   yes, file type no 'ifile' as stored on dbhandle, in eirmod_cinit.
 c   currently: 16 types of files are recognized
-            IANF = I2+I3+VERIFY(ZEILE(I2+I3:),' ')-1
-            IEND = IANF+SCAN(ZEILE(IANF+1:),' ')-1
+          IANF = I2+I3+VERIFY(ZEILE(I2+I3:),' ')-1
+          IEND = IANF+SCAN(ZEILE(IANF+1:),' ')-1
 
-            DBFNAME(IFILE)(1:IEND-IANF+1) = ZEILE(IANF:IEND)
-            DBFNAME_IN(IFILE) = DBFNAME(IFILE)
-            CALL EIRENE_FILEPATH_USR(ZEILE,DBFNAME(IFILE),IANF,IEND)
+          DBFNAME(IFILE)(1:IEND-IANF+1) = ZEILE(IANF:IEND)
+          DBFNAME_IN(IFILE) = DBFNAME(IFILE)
+          CALL EIRENE_FILEPATH_USR(ZEILE,DBFNAME(IFILE),IANF,IEND)
 
-            WRITE (IUNOUT,*) 'PATH SET FOR FILE ',TRIM(HANDLE)
-            WRITE (IUNOUT,*) 'PATH = ',ZEILE(IANF:IEND)
-          ELSE
-            WRITE (IUNOUT,*) ' WRONG NAME FOR DATABASE ENTERED'
-            WRITE (IUNOUT,*) ' DATABASE DEFINITION FOR ',TRIM(HANDLE),
+          WRITE (IUNOUT,*) 'PATH SET FOR FILE ',TRIM(HANDLE)
+          WRITE (IUNOUT,*) 'PATH = ',ZEILE(IANF:IEND)
+        ELSE
+          WRITE (IUNOUT,*) ' WRONG NAME FOR DATABASE ENTERED'
+          WRITE (IUNOUT,*) ' DATABASE DEFINITION FOR ',TRIM(HANDLE),
      .                       ' IGNORED'
-          END IF
-          READ (IUNIN,'(A420)') ZEILE
-          I1 = INDEX(ZEILE,'CFILE')
-        END DO
-
-      END DO  !dr  unnecessary outer loop: probably out
+        END IF
+        READ (IUNIN,'(A420)') ZEILE
+        I1 = INDEX(ZEILE,'CFILE')
+      END DO
 C
 C
 C  READ DATA FOR STANDARD MESH, 200---299
@@ -446,8 +443,6 @@ C
         READ (IUNIN,'(A72)') ZEILE
       END DO
       READ(ZEILE,6666) NSTSI
-!PB   IF NTIME >=1 NSTSI IS INCREASED in BLOCK 12
-!PB   IF (NTIME.GE.1) NSTSI = NSTSI + 1
       NSTS = MAX(NSTS,NSTSI)
 
 C  FIND START OF NEXT INPUT BLOCK: 3B
@@ -679,11 +674,11 @@ cpb.......................................
       END DO
 
 C  FIND START OF NEXT INPUT BLOCK: 4D
+      WRITE (iunout,*)
+     .  '*** 4D. PHOTONS SPECIES CARDS, NPHOTI SPECIES '
       READ (IUNIN,'(A72)') ZEILE
       NPHOTI=0
       IF (ZEILE(1:3) == '***') GOTO 500
-      WRITE (iunout,*)
-     .  '*** 4D. PHOTONS SPECIES CARDS, NPHOTI SPECIES '
       READ (IUNIN,*) NPHOTI
       NPHOT = MAX(NPHOT,NPHOTI)
 
@@ -887,12 +882,13 @@ cpb  We imply implicitly that the numbering of step functions is in ascending or
         END DO
       END IF
 
-      READ (IUNIN,*)
+      READ (IUNIN,6664) RDUM1, AMPTS
+      IF(AMPTS.EQ.0.0_DP) AMPTS=1.0_DP
       DO ISTRA=1,NSTRAI
         IF (INDSRC(ISTRA) == 6) CYCLE
 C * ZEILE...: STRATUM NAME
         READ (IUNIN,'(A72)') ZEILE
-        WRITE (IUNOUT,'(A1,A72)') ' ',ZEILE
+        WRITE (IUNOUT,'(A1,A)') ' ',TRIM(ZEILE)
         READ (IUNIN,*)
         READ (IUNIN,*)
         READ (IUNIN,*)
@@ -921,7 +917,6 @@ cdr  here NSTEP is set to the largest step function number specified on SORIND
         READ (IUNIN,*)
 C
       END DO
-      DEALLOCATE (INDSRC)
       IF (NTIME.GE.1) NSTRAI = NSTRAI + 1
       NSTRA = MAX(NSTRA,NSTRAI)
 
@@ -1142,8 +1137,10 @@ C
 C  SKIP INPUT LINES, UNTIL INPUT BLOCK 12 STARTS
       READ (IUNIN,'(A72)') ZEILE
       DO WHILE (ZEILE(1:3) .NE. '***')
+        CALL EIRENE_NCOUT_LINE(ZEILE)
         READ (IUNIN,'(A72)') ZEILE
       END DO
+      CALL EIRENE_NCOUT_EARLY
 C
 C  READ DATA FOR DIAGNOSTIC MODULE  1200--1299
 C
@@ -1156,9 +1153,10 @@ C
 
 c  optional input cards: 'DEFINE_LINES'
 
-c  read up to NUM_LINES transitions (volumetric line emissions),
-c  Each LINE may consist of NUM_CONTRIB
-c  for different parent (donor) state components.
+c  read up to NUM_LINES transitions (volumetric line emissions).
+c  For each transition specify NUM_COMPO different parent (donor) state components.
+c  Each COMPONENT may consist of NUM_CONTRIB isotopic contributions
+
 c  Identify the block of LINES and COMPONENTS available in this run
 C  by an extra input card containing 'DEFINE_LINES'
       ULINE=ZEILE
@@ -1198,7 +1196,7 @@ c
                                            ! JCOMP for line ILINE
 c           write (iunout,*) 'num_contrib', num_contrib
             IREAC_ADD = IREAC_ADD + NUM_CONTRIB
-cdr  specify all required contributions explicitly.
+cdr  Specify all required contributions explicitly.
 cdr  In the old default this was automatically detected
 cdr     from mass and charge states/numbers of hydrogenic particles.
 cdr     And only one set of emission data for all contributions was used,
@@ -1252,7 +1250,10 @@ cdr this next condition for old default: better also check for nchtal=2 ??
         NUM_COMPO = 6
         MOD_ADDV = 0
         NADV=NADV +7
-! USE MAXIMUM POSSIBLE NUMBER OF CONTRIBUTIONS, AS NCHAR AND NCHRG ARE NOT YET AVAILABLE
+! USE MAXIMUM POSSIBLE NUMBER OF CONTRIBUTIONS.
+cdr MAY BE FAR TOO LARGE, AS NCHAR AND NCHRG ARE NOT YET AVAILABLE
+cdr tbd: check consequences for storage footprint
+cdr:  corrected in "emiss branch"
         NUM_CONTRIB = NATMI + NMOLI + 2*NMOLI + 2*NMOLI + 2*NMOLI +
      .                NPLSI
 
@@ -1280,8 +1281,28 @@ C
       READ (IUNIN,'(A72)') ZEILE
       call fix_integer_input(ZEILE,3)
       READ (ZEILE,'(12I6)') NPRNLI, NINITL_READ, NPRMUL
-      IF (NPRMUL > 1) NPRNLI = NPRNLI * NPRMUL
+      IF (NPRMUL > 1) THEN
+        NPRNLI = NPRNLI * NPRMUL
+cdr apply amplification factor for "large runs" also to census storage
+      ELSEIF (AMPTS.NE.1.0_DP) THEN
+        NPRNLI = INT(REAL(NPRNLI) * AMPTS)
+        WRITE (iunout,*)
+     .   ' CENSUS STORAGE NPRNLI ENHANCED BY FACTOR AMPTS ',AMPTS
+      ENDIF
       NPRNL = MAX(NPRNL,NPRNLI)
+
+      IF (NPRNL.LE.0.OR.NTIME.EQ.0) THEN
+C  TURN OFF TIME DEP MODE IF EITHER NTIME=0 OR NPRNL=0
+        IF (NPRNL.GT.0) THEN
+          WRITE (IUNOUT,*) 'TIME DEP. MODE TURNED OFF, BECAUSE NTIME=0'
+          NPRNLI=0
+          NPRNL=0
+        ENDIF
+        IF (NTIME.GT.0) THEN
+          WRITE (IUNOUT,*) 'TIME DEP. MODE TURNED OFF, BECAUSE NPRNL=0'
+          NTIME=0
+        ENDIF
+      ENDIF
 
 !PB if NTIME >= 1 NSTRAI has been increased already
 !PB therefore if NPRNLI <=0 reduce NSTRAI and NSTRA
@@ -1360,6 +1381,7 @@ C
         NCPVI=0
         CALL EIRENE_IF0PRM(IUNIN)
       ENDIF
+      DEALLOCATE (INDSRC)
 
 cdr  some parameters may have gotten changed in IF0PRM, case-specific
       NAIN = MAX(NAIN,NAINI)
@@ -1427,7 +1449,7 @@ c  statistical variances, covariances
 
       CALL EIRENE_LEER(1)
       WRITE (IUNOUT,*) 'MAX. NO. OF ATOMIC/MOLECULAR "REACTIONS"'
-      WRITE (iunout,'(a14,i8)') 'NREAC       = ',NREAC
+      WRITE (IUNOUT,'(a14,i8)') 'NREAC       = ',NREAC
       WRITE (IUNOUT,*) 'NREC,NREI,NRCX,NREL,NRPI: DETERMINED LATER'
       WRITE (IUNOUT,*) 'NRPH,NRBG,NROT          : DETERMINED LATER'
 C     WRITE (iunout,'(a14,i8)') 'NREC        = ',NREC

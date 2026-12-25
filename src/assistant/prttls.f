@@ -13,9 +13,12 @@ C  IFLAG= 2: ADDITIONALLY: 2D AVERAGES
 C  IFLAG= 3: ADDITIONALLY: 3D PROFILES
 C  IFLAG> 3: ONLY FULL PROFILES, NO AVERAGES
 C
-      USE EIRMOD_PRECISION
+C  IFILE> 0: WRITE FULL TALLY ONTO STREAM FORT.IFILE
+C
+      USE EIRMOD_PRECISION  ! istream(nstream)
       USE EIRMOD_PARMMOD
       USE EIRMOD_COMPRT, ONLY: IUNOUT
+      USE EIRMOD_CGRID, ONLY: LEVGEO
       IMPLICIT NONE
 
       CHARACTER(*), INTENT(IN) :: T1, T2, T3
@@ -31,17 +34,22 @@ C
       EXTERNAL :: EIRENE_LEER
 
       DATA TL/72*'='/
+C  ISTREAM: BLOCK A FEW RESERVED OUTPUT STREAMS.
       SAVE
 
       CALL EIRENE_LEER(3)
-      WRITE (iunout,*) TL
-      WRITE (iunout,*) TL
-      WRITE (iunout,*) 'TALLY:   ',T1
-      WRITE (iunout,*) 'SPECIES: ',T2
-      WRITE (iunout,*) 'UNITS:   ',T3
-      WRITE (iunout,*) TL
-      WRITE (iunout,*) TL
+      WRITE (iunout,'(72A1)') TL
+      WRITE (iunout,'(72A1)') TL
+      WRITE (iunout,'(A9,A72)') 'TALLY:   ',T1
+      WRITE (iunout,'(A9,A24)') 'SPECIES: ',T2
+      WRITE (iunout,'(A9,A24)') 'UNITS:   ',T3
+      WRITE (iunout,'(72A1)') TL
+      WRITE (iunout,'(72A1)') TL
       CALL EIRENE_LEER(1)
+
+C..................................................................
+C  WRITE ONTO STREAM "IFILE"
+
       IF (IFILE.GT.0) THEN
         DO IST=1,NSTREAM
           IF (IFILE.EQ.ISTREAM(IST)) GOTO 11111
@@ -55,6 +63,7 @@ C
         WRITE (IFILE,*) TL
         WRITE (IFILE,*) TL
         WRITE (IFILE,*) NR,NP,NT,NB,NTT
+
         DO IRAD=1,NTT,5
           WRITE (IFILE,5) (PROF(IR),IR=IRAD,MIN(IRAD+4,NTT))
         ENDDO
@@ -62,6 +71,10 @@ C
       ENDIF
 C
 11111 IF (IFLAG.LT.0) RETURN
+
+C...................................................................
+C  WRITING ONTO STREAM "IFILE" COMPLETED FOR THIS TALLY
+
 C  NCOL: NUMBER OF PRINTED DATA PER LINE, .LE.6
       NCOL=5
 C
@@ -118,7 +131,11 @@ C
             IP=IP+1
             IJ=IJ+1
             K(IP)=JP
-            H(IP)=PROF(IC)
+            IF (LEVGEO.LE.3) THEN
+              H(IP)=PROF(IC)
+            ELSE
+              H(IP)=PROF(IC-IP1+1)
+            ENDIF
             IF (IP.GE.NCOL) GOTO 223
   222     CONTINUE
   223     CONTINUE
@@ -146,7 +163,11 @@ C
             IR=IR+1
             IJ=IJ+1
             K(IR)=JR
-            H(IR)=PROF(IC)
+            IF (LEVGEO.LE.3) THEN
+              H(IR)=PROF(IC)
+            ELSE
+              H(IR)=PROF(IC-IR1+1)
+            ENDIF
             IF (IR.GE.NCOL) GOTO 334
   333     CONTINUE
   334     CONTINUE
@@ -174,7 +195,11 @@ C
             IR=IR+1
             IJ=IJ+1
             K(IR)=JR
-            H(IR)=PROF(IC)
+            IF (LEVGEO.LE.3) THEN
+              H(IR)=PROF(IC)
+            ELSE
+              H(IR)=PROF(IC-IR1+1)
+            ENDIF
             IF (IR.GE.NCOL) GOTO 445
   444     CONTINUE
   445     CONTINUE
@@ -207,7 +232,11 @@ C
           IR=IR+1
           IJ=IJ+1
           K(IR)=JR
-          H(IR)=PROF(IC)
+          IF (LEVGEO.LE.3) THEN
+            H(IR)=PROF(IC)
+          ELSE
+            H(IR)=PROF(IC-IR1+1)
+          ENDIF
           IF (IR.GE.NCOL) GOTO 1112
  1111   CONTINUE
  1112   CONTINUE
@@ -232,7 +261,11 @@ C
           IP=IP+1
           IJ=IJ+1
           K(IP)=JP
-          H(IP)=PROF(IC)
+          IF (LEVGEO.LE.3) THEN
+            H(IP)=PROF(IC)
+          ELSE
+            H(IP)=PROF(IC-IP1+1)
+          ENDIF
           IF (IP.GE.NCOL) GOTO 1223
  1222   CONTINUE
  1223   CONTINUE
@@ -257,7 +290,11 @@ C
           IT=IT+1
           IJ=IJ+1
           K(IT)=JT
-          H(IT)=PROF(IC)
+          IF (LEVGEO.LE.3) THEN
+            H(IT)=PROF(IC)
+          ELSE
+            H(IT)=PROF(IC-IT1+1)
+          ENDIF
           IF (IT.GE.NCOL) GOTO 1334
  1333   CONTINUE
  1334   CONTINUE
@@ -282,6 +319,7 @@ C
 C
     5 FORMAT (1X,5(1PE12.4,2X))
     6 FORMAT (1X,6(I6,2X,1PE12.4,2X))
+
     7 FORMAT (1X,'Y- OR POLOIDAL SEGMENT NUMBER ',I6)
    77 FORMAT (1X,'Z- OR TOROIDAL SEGMENT NUMBER ',I6)
   777 FORMAT (1X,'STANDARD MESH BLOCK NUMBER ',I6)

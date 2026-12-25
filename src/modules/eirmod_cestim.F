@@ -63,15 +63,19 @@ c  more recent tallies  63 --100
      R EGENA(:,:), EGENM(:,:), EGENI(:,:), EGENPH(:,:),
      R VGENA(:,:), VGENM(:,:), VGENI(:,:), VGENPH(:,:),
 cdr from bulk to test particles, i.e.: primary bulk losses.
-cdr PPPL (ok), MPPL (not available), EPPL (ok), EPEL (not available)
+cdr PPPL (ok), MPPL_VEC (not available), EPPL (ok), EPEL (not available)
      R PPAT(:,:),  PPML(:,:),  PPIO(:,:),  PPPHT(:,:), PPPL(:,:),
+cdr "direct" momentum source rates MPAT_VEC,..., MPPL_VEC etc:
+cdr  missing (strictly: not needed inside eirene).
+cdr These momentum tallies are currently available only in INFCOP: MPPL_COP,...
+cdr and only in closed analytic form, not their sampled tally counterparts.
      R EPAT(:),    EPML(:),    EPIO(:),    EPPHT(:),   EPPL(:,:),
 cdr test particle momentum density vectors (e.g. used for BGK iterations)
      R VXDENA(:,:), VXDENM(:,:), VXDENI(:,:), VXDENPH(:,:),
      R VYDENA(:,:), VYDENM(:,:), VYDENI(:,:), VYDENPH(:,:),
      R VZDENA(:,:), VZDENM(:,:), VZDENI(:,:), VZDENPH(:,:),
-cdr parallel (to B field) momentum sources/sinks, from test particles A,M,I,PH to bulk particles PL
-     R MAPL(:,:), MMPL(:,:), MIPL(:,:), MPHPL(:,:)
+cdr momentum sources/sinks, from test particles A,M,I,PH to bulk particles PL
+     R MAPL_VEC(:,:), MMPL_VEC(:,:), MIPL_VEC(:,:), MPHPL_VEC(:,:)
 
 cdr  begin threadprivate here
 
@@ -86,7 +90,7 @@ cdr               for unified treatment in subr. COLLIDE.f
      R EXPHT(:),  EXPL(:,:),
      R VXDENX(:), VYDENX(:), VZDENX(:),
      R PGENX(:),  EGENX(:),  VGENX(:),
-     R MXPL(:,:),
+     R MXPL_VEC(:,:),
      R RXEL(:,:)  ! I think this should also be a "reflexive" tally,
                   ! 1D rather 2D array
 
@@ -103,7 +107,7 @@ cdr MXX is not available (no global test particle momentum flux balances are don
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP  THREADPRIVATE(PDENX,EDENX,PXEL,PXAT,PXML,PXIO,PXPHT,PXPL,
 !$OMP& EXEL,EXAT,EXML,EXIO,EXPHT,EXPL,VXDENX,VYDENX,VZDENX,
-!$OMP& PGENX,EGENX,VGENX,MXPL,RXEL,PXX,EXX)
+!$OMP& PGENX,EGENX,VGENX,MXPL_VEC,RXEL,PXX,EXX)
 #endif
 
 C  NESTM2, REAL, SURFACE-AVERAGED TALLIES
@@ -188,6 +192,21 @@ C
 !$OMP& PRFAPHT2,PRFMPHT2,PRFIPHT2,PRFPHPHT2)
 #endif
 
+      REAL(DP), PUBLIC, POINTER ::
+     R SPTAAT2(:,:), SPTMAT2(:,:), SPTIAT2(:,:), SPTPHAT2(:,:),
+     R SPTPAT2(:,:), SPTAML2(:,:), SPTMML2(:,:), SPTIML2(:,:),
+     R SPTPHML2(:,:), SPTPML2(:,:), SPTAIO2(:,:), SPTMIO2(:,:),
+     R SPTIIO2(:,:), SPTPHIO2(:,:), SPTPIO2(:,:), SPTAPHT2(:,:),
+     R SPTMPHT2(:,:), SPTIPHT2(:,:), SPTPHPHT2(:,:), SPTPPHT2(:,:),
+     R SPTAPL2(:,:), SPTMPL2(:,:), SPTIPL2(:,:), SPTPHPL2(:,:),
+     R SPTPPL2(:,:)
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP  THREADPRIVATE(SPTAAT2,SPTMAT2,SPTIAT2,SPTPHAT2,SPTPAT2,SPTAML2,
+!$OMP& SPTMML2,SPTIML2,SPTPHML2,SPTPML2,SPTAIO2,SPTMIO2,SPTIIO2,
+!$OMP& SPTPHIO2,SPTPIO2,SPTAPHT2,SPTMPHT2,SPTIPHT2,SPTPHPHT2,SPTPPHT2,
+!$OMP& SPTAPL2,SPTMPL2,SPTIPL2,SPTPHPL2,SPTPPL2)
+#endif
+
 C  FROM HERE: NO POINTERS ?
       INTEGER, PUBLIC, ALLOCATABLE, SAVE ::
      I NFIRST(:), NADDV(:),
@@ -241,7 +260,7 @@ c  test particle flow velocity densities
      L LVYDENA, LVYDENM, LVYDENI, LVYDENPH,
      L LVZDENA, LVZDENM, LVZDENI, LVZDENPH,
 c  parallel (to B field) momentum source tallies
-     L LMAPL,  LMMPL,  LMIPL,  LMPHPL,
+     L LMAPL_VEC,  LMMPL_VEC,  LMIPL_VEC,  LMPHPL_VEC,
 c  radiation tallies
      L LRAEL,  LRMEL,  LRIEL
 cdr  ? next line: tbd.: also a pointer ?
@@ -256,7 +275,7 @@ c  POINTER FOR "A,M,I,PH"-UNIFIED SUBROUTINES
      L LEXEL,   LEXAT,   LEXML,   LEXIO, LEXPHT, LEXPL,
      L LVXDENX, LVYDENX, LVZDENX,
      L LPGENX,  LEGENX,  LVGENX,
-     L LMXPL,   LRXEL,   LPXX,    LEXX,
+     L LMXPL_VEC,   LRXEL,   LPXX,    LEXX,
      L LSCX
 
       INTEGER, PUBLIC, SAVE :: NDXX, NDXXA, NDXXE,
@@ -267,7 +286,7 @@ c  POINTER FOR "A,M,I,PH"-UNIFIED SUBROUTINES
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP  THREADPRIVATE(LPDENX,LEDENX,LPXEL,LPXAT,LPXML,LPXIO,LPXPHT,LPXPL,
 !$OMP& LEXEL,LEXAT,LEXML,LEXIO,LEXPHT,LEXPL,LVXDENX,LVYDENX,LVZDENX,
-!$OMP& LPGENX,LEGENX,LVGENX,LMXPL,LRXEL,
+!$OMP& LPGENX,LEGENX,LVGENX,LMXPL_VEC,LRXEL,
 !$OMP& LPXX,LEXX,LSCX,NDXX,NDXXA,NDXXE,NTS_PXATA,NTS_PXATE,NTS_PXMLA,
 !$OMP& NTS_PXMLE,NTS_PXIOA,NTS_PXIOE,NTS_PXPHA,NTS_PXPHE,
 !$OMP& NTS_PXPLA,NTS_PXPLE)
@@ -294,8 +313,10 @@ c  POINTER FOR "A,M,I,PH"-UNIFIED SUBROUTINES
      L LMSVXDENA, LMSVXDENM, LMSVXDENI, LMSVXDENPH,
      L LMSVYDENA, LMSVYDENM, LMSVYDENI, LMSVYDENPH,
      L LMSVZDENA, LMSVZDENM, LMSVZDENI, LMSVZDENPH,
-     L LMSMAPL,  LMSMMPL,  LMSMIPL,  LMSMPHPL,
+     L LMSMAPL_VEC,  LMSMMPL_VEC,  LMSMIPL_VEC,  LMSMPHPL_VEC,
      L LMSRAEL,  LMSRMEL,  LMSRIEL  !  ph tally still missing?
+cdr  ? next line: tbd.: also a pointer ?
+      LOGICAL, PUBLIC, TARGET, SAVE :: LMSRPHEL
 
 c  logical, for each surface-averaged tally, particle flux.
 c  either active tally (if true) or deactivated tally, no storage (if false)
@@ -966,25 +987,25 @@ cdr:  from recombination processes RC
       ELSE
         VZDENPH => CEMETERYV(0:0,:)
       END IF
-      IF (LMAPL) THEN
-        MAPL => ESTIMV(NADDV(97)+1:NADDV(98),:)
+      IF (LMAPL_VEC) THEN
+        MAPL_VEC => ESTIMV(NADDV(97)+1:NADDV(98),:)
       ELSE
-        MAPL => CEMETERYV(0:0,:)
+        MAPL_VEC => CEMETERYV(0:0,:)
       END IF
-      IF (LMMPL) THEN
-        MMPL => ESTIMV(NADDV(98)+1:NADDV(99),:)
+      IF (LMMPL_VEC) THEN
+        MMPL_VEC => ESTIMV(NADDV(98)+1:NADDV(99),:)
       ELSE
-        MMPL => CEMETERYV(0:0,:)
+        MMPL_VEC => CEMETERYV(0:0,:)
       END IF
-      IF (LMIPL) THEN
-        MIPL => ESTIMV(NADDV(99)+1:NADDV(100),:)
+      IF (LMIPL_VEC) THEN
+        MIPL_VEC => ESTIMV(NADDV(99)+1:NADDV(100),:)
       ELSE
-        MIPL => CEMETERYV(0:0,:)
+        MIPL_VEC => CEMETERYV(0:0,:)
       END IF
-      IF (LMPHPL) THEN
-        MPHPL => ESTIMV(NADDV(100)+1:NADDV(101),:)
+      IF (LMPHPL_VEC) THEN
+        MPHPL_VEC => ESTIMV(NADDV(100)+1:NADDV(101),:)
       ELSE
-        MPHPL => CEMETERYV(0:0,:)
+        MPHPL_VEC => CEMETERYV(0:0,:)
       END IF
       IF (LRAEL) THEN
         RAEL => ESTIMV(NADDV(101)+1:NADDV(102),:)
@@ -1559,7 +1580,6 @@ C
         NTS_PHPH=> NTSAR(19)
         NTS_PPH => NTSAR(20)
 
-
         NTWSAR = 0
         NTWS_AA  => NTWSAR(1)
         NTWS_AM  => NTWSAR(2)
@@ -1736,10 +1756,10 @@ cdr  default: no tallies turned off in input block 11
         LVZDENI  => LIVTALV(95)
         LVZDENPH => LIVTALV(96)
 
-        LMAPL    => LIVTALV(97)
-        LMMPL    => LIVTALV(98)
-        LMIPL    => LIVTALV(99)
-        LMPHPL   => LIVTALV(100)
+        LMAPL_VEC  => LIVTALV(97)
+        LMMPL_VEC  => LIVTALV(98)
+        LMIPL_VEC  => LIVTALV(99)
+        LMPHPL_VEC => LIVTALV(100)
 
         LRAEL    => LIVTALV(101)
         LRMEL    => LIVTALV(102)
@@ -1842,14 +1862,15 @@ cdr  default: no tallies turned off in input block 11
         LMSVZDENM  => LMISTALV(94)
         LMSVZDENI  => LMISTALV(95)
         LMSVZDENPH => LMISTALV(96)
-        LMSMAPL    => LMISTALV(97)
-        LMSMMPL    => LMISTALV(98)
-        LMSMIPL    => LMISTALV(99)
-        LMSMPHPL   => LMISTALV(100)
+        LMSMAPL_VEC  => LMISTALV(97)
+        LMSMMPL_VEC  => LMISTALV(98)
+        LMSMIPL_VEC  => LMISTALV(99)
+        LMSMPHPL_VEC => LMISTALV(100)
 
         LMSRAEL    => LMISTALV(101)
         LMSRMEL    => LMISTALV(102)
         LMSRIEL    => LMISTALV(103)
+        LMSRPHEL   = .FALSE.
 
 ! surface-averaged tallies
 
@@ -1905,29 +1926,29 @@ cdr  default: no tallies turned off in input block 11
         LEOTPL    => LIVTALS(50)
 C  SPUTTER TALLIES: 51 -- 75
         LSPTAAT   => LIVTALS(51)
-        LSPTAML   => LIVTALS(52)
-        LSPTAIO   => LIVTALS(53)
-        LSPTAPHT  => LIVTALS(54)
-        LSPTAPL   => LIVTALS(55)
-        LSPTMAT   => LIVTALS(56)
+        LSPTAML   => LIVTALS(56)
+        LSPTAIO   => LIVTALS(61)
+        LSPTAPHT  => LIVTALS(66)
+        LSPTAPL   => LIVTALS(71)
+        LSPTMAT   => LIVTALS(52)
         LSPTMML   => LIVTALS(57)
-        LSPTMIO   => LIVTALS(58)
-        LSPTMPHT  => LIVTALS(59)
-        LSPTMPL   => LIVTALS(60)
-        LSPTIAT   => LIVTALS(61)
-        LSPTIML   => LIVTALS(62)
+        LSPTMIO   => LIVTALS(62)
+        LSPTMPHT  => LIVTALS(67)
+        LSPTMPL   => LIVTALS(72)
+        LSPTIAT   => LIVTALS(53)
+        LSPTIML   => LIVTALS(58)
         LSPTIIO   => LIVTALS(63)
-        LSPTIPHT  => LIVTALS(64)
-        LSPTIPL   => LIVTALS(65)
-        LSPTPHAT  => LIVTALS(66)
-        LSPTPHML  => LIVTALS(67)
-        LSPTPHIO  => LIVTALS(68)
+        LSPTIPHT  => LIVTALS(68)
+        LSPTIPL   => LIVTALS(73)
+        LSPTPHAT  => LIVTALS(54)
+        LSPTPHML  => LIVTALS(59)
+        LSPTPHIO  => LIVTALS(64)
         LSPTPHPHT => LIVTALS(69)
-        LSPTPHPL  => LIVTALS(70)
-        LSPTPAT   => LIVTALS(71)
-        LSPTPML   => LIVTALS(72)
-        LSPTPIO   => LIVTALS(73)
-        LSPTPPHT  => LIVTALS(74)
+        LSPTPHPL  => LIVTALS(74)
+        LSPTPAT   => LIVTALS(55)
+        LSPTPML   => LIVTALS(60)
+        LSPTPIO   => LIVTALS(65)
+        LSPTPPHT  => LIVTALS(70)
         LSPTPPL   => LIVTALS(75)
         LSPTATOT  => LIVTALS(76)
         LSPTMTOT  => LIVTALS(77)
@@ -1993,29 +2014,29 @@ C
         LMSEOTPL    => LMISTALS(50)
 C  SPUTTER TALLIES: 51 -- 75
         LMSSPTAAT   => LMISTALS(51)
-        LMSSPTAML   => LMISTALS(52)
-        LMSSPTAIO   => LMISTALS(53)
-        LMSSPTAPHT  => LMISTALS(54)
-        LMSSPTAPL   => LMISTALS(55)
-        LMSSPTMAT   => LMISTALS(56)
+        LMSSPTAML   => LMISTALS(56)
+        LMSSPTAIO   => LMISTALS(61)
+        LMSSPTAPHT  => LMISTALS(66)
+        LMSSPTAPL   => LMISTALS(71)
+        LMSSPTMAT   => LMISTALS(52)
         LMSSPTMML   => LMISTALS(57)
-        LMSSPTMIO   => LMISTALS(58)
-        LMSSPTMPHT  => LMISTALS(59)
-        LMSSPTMPL   => LMISTALS(60)
-        LMSSPTIAT   => LMISTALS(61)
-        LMSSPTIML   => LMISTALS(62)
+        LMSSPTMIO   => LMISTALS(62)
+        LMSSPTMPHT  => LMISTALS(67)
+        LMSSPTMPL   => LMISTALS(72)
+        LMSSPTIAT   => LMISTALS(53)
+        LMSSPTIML   => LMISTALS(58)
         LMSSPTIIO   => LMISTALS(63)
-        LMSSPTIPHT  => LMISTALS(64)
-        LMSSPTIPL   => LMISTALS(65)
-        LMSSPTPHAT  => LMISTALS(66)
-        LMSSPTPHML  => LMISTALS(67)
-        LMSSPTPHIO  => LMISTALS(68)
+        LMSSPTIPHT  => LMISTALS(68)
+        LMSSPTIPL   => LMISTALS(73)
+        LMSSPTPHAT  => LMISTALS(54)
+        LMSSPTPHML  => LMISTALS(59)
+        LMSSPTPHIO  => LMISTALS(64)
         LMSSPTPHPHT => LMISTALS(69)
-        LMSSPTPHPL  => LMISTALS(70)
-        LMSSPTPAT   => LMISTALS(71)
-        LMSSPTPML   => LMISTALS(72)
-        LMSSPTPIO   => LMISTALS(73)
-        LMSSPTPPHT  => LMISTALS(74)
+        LMSSPTPHPL  => LMISTALS(74)
+        LMSSPTPAT   => LMISTALS(55)
+        LMSSPTPML   => LMISTALS(60)
+        LMSSPTPIO   => LMISTALS(65)
+        LMSSPTPPHT  => LMISTALS(70)
         LMSSPTPPL   => LMISTALS(75)
 C
         LMSSPTATOT  => LMISTALS(76)
@@ -2053,7 +2074,7 @@ C
       USE EIRMOD_MPI
       INTEGER, INTENT(IN) :: ME
       INTEGER :: IER, I, NSPS
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 

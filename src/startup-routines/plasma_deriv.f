@@ -111,6 +111,7 @@ c   LGVAC(...,0)     : background vacuum flag
       USE EIRMOD_COMPRT, ONLY: IUNOUT
       USE EIRMOD_CCONA
       USE EIRMOD_CLOGAU
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_PHASE
       USE EIRMOD_CTRCEI
       USE EIRMOD_CINIT
       USE EIRMOD_CPOLYG
@@ -138,17 +139,23 @@ c   LGVAC(...,0)     : background vacuum flag
      .            RC1MIN, RC1MAX, RC2MIN, RC2MAX,
      .            BXP, BYP, BNORM, TE, DE
       REAL(DP) :: FP1(6), FP2(6)
-      REAL(DP) :: BX, BY, BZ
+cdr  Cartesian (contravariant) components of
+cdr  parallel, grad-PSI and diamagn. B field, resp.
+      REAL(DP) :: BPAR(3), BPER(3), BCROSS(3)
       REAL(DP) :: tpb1, tpb2
       REAL(DP), ALLOCATABLE :: DEINTF(:), SUMNI(:), SUMMNI(:),
      .                         BASE_DENSITY(:), BASE_TEMP(:),
+     .                         BASE_VELOC(:,:),
      .                         TALLY(:)
       INTEGER :: IR, IN, IP, IPM, IPLS, IOLD, IRE,
      .           I, J, IAIN, ISPZ,
-     .           KK,
+     .           ICO, KK,
      .           IPLSTI, IPLSV, IOLDTI, IOLDV, IBS, IFLG,
      .           JFEX1MN, JFEX1MX, JFEX2MN, JFEX2MX,
      .           ITAL, K, NFTI, NFTE, JPLS, IRC
+cdr june 23: testing b_perp via input, rather than default
+      real(dp) :: bxpp,bypp,bpp,dist1,dist2
+      integer  :: ico1,ico2
       EXTERNAL :: EIRENE_RATE_COEFF, EIRENE_OTHER_RATE_COEFF,
      .            EIRENE_VDION
 
@@ -226,7 +233,7 @@ cdr to be checked first: allocated: plasma_bckgrnd, and: associated: diintf
             IF (any(diintf(iold,:).ne. 0._DP))  then
 
               IF (NLMLTI) THEN
-                TIIN(IPLSTI,:)=TIINTF(IOLDTI,:)
+                TIIN(IPLSTI,:)=MAX(TVAC,TIINTF(IOLDTI,:))
 CDR           ELSE
 CDR   in single TI cases: all TIIN(IPLS,:) are the same, and == TIIN(1,:)
               ENDIF
@@ -260,13 +267,14 @@ cdr         itold=?                         ! type
 
             ALLOCATE (BASE_DENSITY(NRAD))
             ALLOCATE (BASE_TEMP(NRAD))
+            ALLOCATE (BASE_VELOC(3,NRAD))
 
-            CALL EIRENE_GET_BASE_DENSITY(1)
+            CALL EIRENE_GET_BASE_PARAMETERS(1)
 
             DIIN(IPLS,1:NSBOX)=MAX(DVAC,BASE_DENSITY(1:NSBOX))
 
             IF (NLMLTI) THEN
-              TIIN(IPLSTI,:)=BASE_TEMP(:)
+              TIIN(IPLSTI,:)=MAX(TVAC,BASE_TEMP(:))
 cdr ???     ELSE
             ENDIF
             IF (NLMLV) THEN
@@ -279,6 +287,7 @@ cdr ???     ELSE
 
             DEALLOCATE (BASE_DENSITY)
             DEALLOCATE (BASE_TEMP)
+            DEALLOCATE (BASE_VELOC)
 
             IF ((ICALL > 0) .AND. (NBACK_SPEC > 0)) THEN
               FOUND = .TRUE.
@@ -320,8 +329,9 @@ c           ITOLD=TDMPAR(IPLS)%TDM%ITP(1) =4,  hard-wired
 
             ALLOCATE (BASE_DENSITY(NRAD))
             ALLOCATE (BASE_TEMP(NRAD))
+            ALLOCATE (BASE_VELOC(3,NRAD))
 
-            CALL EIRENE_GET_BASE_DENSITY(1)
+            CALL EIRENE_GET_BASE_PARAMETERS(1)
 
             DO IR=1,NSBOX
               IF (NLMLTI) TIIN(IPLSTI,IR)=MAX(TVAC,BASE_TEMP(IR)*
@@ -337,6 +347,7 @@ c           ITOLD=TDMPAR(IPLS)%TDM%ITP(1) =4,  hard-wired
 
             DEALLOCATE (BASE_DENSITY)
             DEALLOCATE (BASE_TEMP)
+            DEALLOCATE (BASE_VELOC)
 
           CASE ('BOLTZMANN')
             IOLD=TDMPAR(IPLS)%TDM%ISP(1)
@@ -345,8 +356,9 @@ c           ITOLD=TDMPAR(IPLS)%TDM%ITP(1) =4,  hard-wired
 
             ALLOCATE (BASE_DENSITY(NRAD))
             ALLOCATE (BASE_TEMP(NRAD))
+            ALLOCATE (BASE_VELOC(3,NRAD))
 
-            CALL EIRENE_GET_BASE_DENSITY(1)
+            CALL EIRENE_GET_BASE_PARAMETERS(1)
 
             IF (NLMLTI) THEN
               TIIN(IPLSTI,:)=BASE_TEMP(:)
@@ -386,6 +398,7 @@ CDR  ??
             ENDDO
             DEALLOCATE (BASE_DENSITY)
             DEALLOCATE (BASE_TEMP)
+            DEALLOCATE (BASE_VELOC)
 
           CASE ('PLANCK')
 cdr  use planck function, grey body: const. emissivity factor
@@ -393,7 +406,11 @@ cdr  and set "grey" photon density here
             IOLD=TDMPAR(IPLS)%TDM%ISP(1)
             IOLDTI=MPLSTI(IOLD)
 
+            ALLOCATE (BASE_DENSITY(NRAD))
             ALLOCATE (BASE_TEMP(NRAD))
+            ALLOCATE (BASE_VELOC(3,NRAD))
+
+            CALL EIRENE_GET_BASE_PARAMETERS(1)
 
             IF (NLMLTI) TIIN(IPLSTI,:)=BASE_TEMP(:)
 
@@ -402,7 +419,9 @@ cdr  and set "grey" photon density here
             DO IR=1,NSBOX
             ENDDO
 
+            DEALLOCATE (BASE_DENSITY)
             DEALLOCATE (BASE_TEMP)
+            DEALLOCATE (BASE_VELOC)
 c         CASE DEFAULT
 c
         END SELECT
@@ -446,6 +465,7 @@ cdr  ipls       :  set below, after special "density models" are done.
       END DO
 
       tpb2 = EIRENE_second_own()
+      CALL EIRENE_NCOUT_PHASE('log values',tpb2-tpb1)
       IF (TRCTIM) write (iunout,*) ' CPU time for log values ',tpb2-tpb1
       tpb1 = tpb2
 c.....................................................................
@@ -457,6 +477,7 @@ C   COLRAD
 C
       ALLOCATE (BASE_DENSITY(NRAD))
       ALLOCATE (BASE_TEMP(NRAD))
+      ALLOCATE (BASE_VELOC(3,NRAD))
 
       DO JPLS=1,NPLSI
         IPLS=JPLS
@@ -486,7 +507,7 @@ cdr  The balance: n_iold * gain  = n_ipls * loss  provides density n_ipls
           IOLDTI=MPLSTI(IOLD)
           IOLDV=MPLSV(IOLD)
 
-          CALL EIRENE_GET_BASE_DENSITY(1)
+          CALL EIRENE_GET_BASE_PARAMETERS(1)
 
           IF (NLMLTI) TIIN(IPLSTI,:)=BASE_TEMP(:)
 cdr  why not: =TIIN(IOLDTI,:) ?
@@ -537,6 +558,7 @@ cdr  if so, why in corona part?
 c...............................................................corona: done
 
           tpb2 = EIRENE_second_own()
+          CALL EIRENE_NCOUT_PHASE('corona',tpb2-tpb1,ipls)
           IF (TRCTIM)
      .     write (iunout,*) ' CPU time for corona ',ipls,tpb2-tpb1
           tpb1 = tpb2
@@ -577,7 +599,7 @@ c  sum up contributions coupled to one or more (NRE) base-species
             IOLDTI=MPLSTI(IOLD)
             IOLDV=MPLSV(IOLD)
 c           write (iunout,*) 'test colrad ',iold,ioldti,ioldv
-            CALL EIRENE_GET_BASE_DENSITY(IRE)
+            CALL EIRENE_GET_BASE_PARAMETERS(IRE)
 
 c  temperature and density dependence in reduced population coefficient
 cdr  Jan 2019: generalized from SELECT CASE (ISW): AMJUEL H.11, H.12
@@ -595,7 +617,6 @@ cdr nsbox rather than nsurf? Otherwise this will not work in additional cells
               TEF=max(-2.3_DP,LOG(TE)) ! cut off at 0.1 eV
 
               RCOLRAD=EIRENE_OTHER_RATE_COEFF(IRC,IR,TEF,DEF,.TRUE.,1)
-
               DIIN(IPLS,IR)=DIIN(IPLS,IR)+BASE_DENSITY(IR)*RCOLRAD
               if (nlmlti) then
                 TIIN(IPLSTI,IR)=TIIN(IPLSTI,IR)+
@@ -670,6 +691,7 @@ c .................................................................colrad done
         END SELECT ! density model
 
         tpb2 = EIRENE_second_own()
+        CALL EIRENE_NCOUT_PHASE('colrad',tpb2-tpb1,ipls)
         IF (TRCTIM)
      .   write (iunout,*) ' CPU time for colrad ',ipls,tpb2-tpb1
         tpb1 = tpb2
@@ -682,17 +704,19 @@ c .................................................................colrad done
       END IF
       DEALLOCATE (BASE_DENSITY)
       DEALLOCATE (BASE_TEMP)
+      DEALLOCATE (BASE_VELOC)
 
       NBACK_SPEC = IBS
 
       tpb2 = EIRENE_second_own()
+      CALL EIRENE_NCOUT_PHASE('density models',tpb2-tpb1)
       IF (TRCTIM)
      . write (iunout,*) ' CPU time for density models ',tpb2-tpb1
       tpb1 = tpb2
 C
 C  SPECIAL PLASMA BACKGROUND MODELS DONE
 C
-C  NEXT: SET SOME "DERIVED" FIELDS: EDRIFT, BPERP, BVIN, PARMOM,
+C  NEXT: SET SOME "DERIVED" FIELDS: EDRIFT, BPERP, BV_VEC, PMOM_VEC,
 C                                   LGVAC, TIINL, DIINL, ZT1, ZRG
 
 C  SET DRIFT ENERGY (EV)
@@ -700,22 +724,17 @@ C  SET DRIFT ENERGY (EV)
         DO J=1,NSBOX
           DO IPLS=1,NPLSI
             IPLSV=MPLSV(IPLS)
-            IF (NLDRFT) THEN
-C
-              IF (INDPRO(4) == 8) THEN
-                IF(IPLS.EQ.1) THEN
-                  EDRIFT(IPLS,J)=CVRSSP(IPLS)*EIRENE_VDION(J)**2
-                ELSE
-C                 WRITE(iunout,*)'WARNING PLASMA_DERIV: IPLS>1 NO DRIFT!'
-                  EDRIFT(IPLS,J)=0._DP
-                END IF
+            IF (INDPRO(4) == 8) THEN
+              IF(IPLS.EQ.1) THEN
+                EDRIFT(IPLS,J)=CVRSSP(IPLS)*EIRENE_VDION(J)**2
               ELSE
-                EDRIFT(IPLS,J)=CVRSSP(IPLS)*
-     .              (VXIN(IPLSV,J)**2+VYIN(IPLSV,J)**2+VZIN(IPLSV,J)**2)
+C               WRITE(iunout,*)'WARNING PLASMA_DERIV: IPLS>1 NO DRIFT!'
+                EDRIFT(IPLS,J)=0._DP
               END IF
             ELSE
-              EDRIFT(IPLS,J)=0._DP
-            ENDIF
+              EDRIFT(IPLS,J)=CVRSSP(IPLS)*
+     .              (VXIN(IPLSV,J)**2+VYIN(IPLSV,J)**2+VZIN(IPLSV,J)**2)
+            END IF
           END DO
         END DO
       ELSEIF (LEDRIFT .AND. .NOT. NLDRFT) THEN
@@ -728,9 +747,28 @@ C      B_PAR IS ALREADY GIVEN AS INPUT TALLY BXIN,BYIN,BZIN
 C
 c  IF BXIN AND BYIN ARE NOT AVAILABLE: ALSO: LBXPERP=LBYPERP=.FALSE.
 
+cdr note: by default: lbxperp = lbyperp = false.
+cdr       These "derived tallies" must be turned on explicitly,
+cdr       at the end of input block 5, "optional" tallies.
+cdr       Otherwise the perp and
+cdr       diamagn. components of BV and PMOM are zero.
+cdr probably these default settings need to be revised?
+cdr June 23: Done: LBXPERP = LBYPERP = TRUE by default now.
+cdr          SETPRM_INTAL modified accordingly for tallies -16 and -17
+
       IF (LBXPERP .AND. LBYPERP) THEN
 
+       ico1=0
+       ico2=0
        DO J=1,NSBOX
+cdr  lets see if these are already set:
+        bxpp=bxperp(j)
+        bypp=byperp(j)
+        bpp=sqrt(bxperp(j)**2+byperp(j)**2)
+        if (bpp .gt. eps5) then
+c         write (iunout,*) 'b_perp already available ,j ',bpp,j
+          ico1=ico1+1
+        endif
 
         IF (ABS(BXIN(J)) > EPS10) THEN
            BYP = 1._DP
@@ -750,11 +788,35 @@ C  (this coincides with the z-component of B_DIA being > 0)
            BYP = -BYP
         END IF
 C  NORMALIZE
-        BNORM=SQRT(BXP*BXP+BYP*BYP)+EPS60
-        BXPERP(J)=BXP/BNORM
-        BYPERP(J)=BYP/BNORM
+        BNORM=SQRT(BXP*BXP+BYP*BYP)
+        if (bnorm.gt.eps60) then
+          BXP=BXP/BNORM
+          BYP=BYP/BNORM
+        endif
+cdr   and... bzperp(j)=0, by construction in 2D symmetric cases
 
+        if (bpp .ne. 0.0) then
+cdr compare with default
+          dist1=(bxpp-bxp)**2 + (bypp-byp)**2
+cdr  try opposite sign
+          dist2=(bxpp+bxp)**2 + (bypp+byp)**2
+          if (dist1 .gt. eps5 .and. dist2 .gt. eps5) then
+            write (iunout,*) 'j available but different',j,dist1,dist2
+          elseif (dist1 .gt. eps5) then
+c           write (iunout,*) 'j available but different sign',j
+            ico2=ico2+1
+          endif
+cdr  use the B_PERP transferred from outside, rather than the default
+          bxperp(j)=bxpp
+          byperp(j)=bypp
+        else
+cdr  use the default setting
+          bxperp(j)=bxp
+          byperp(j)=byp
+        endif
        END DO  ! NSBOX
+       write (iunout,*) 'B_PERP available in ICO1 cells ',ico1,nsbox
+       write (iunout,*) 'B_PERP sign changed in ICO2 cells ',ico2
       END IF
 
       DO 5103 J=1,NSBOX
@@ -800,28 +862,69 @@ C  FACTOR FOR ROOT MEAN SQUARE SPEED
         IPLSTI=MPLSTI(IPLS)
         IPLSV=MPLSV(IPLS)
 
-        IF (LBVIN) BVIN(IPLSV,:)=0._DP
-        IF (LPARMOM) PARMOM(IPLS,:)=0._DP
+        IF (LBV_VEC) THEN
+cdr  tally -23, 1:3*nplsv
+          DO ICO=0,2
+            KK=ICO*NPLSV
+            BV_VEC(KK+IPLSV,:)=0._DP
+          ENDDO
+        ENDIF
+        IF (LPMOM_VEC) THEN
+cdr   tally -24, 1:3*npls
+          DO ICO=0,2
+            KK=ICO*NPLS
+            PMOM_VEC(KK+IPLS,:)=0._DP
+          ENDDO
+        ENDIF
 
         DO J=1,NSBOX
           ZTII=MAX(TVAC,MIN(TIIN(IPLSTI,J),1.E10_DP))
           TIINL(IPLSTI,J)=LOG(ZTII)
-          bx=0._dp
-          by=0._dp
-          bz=1._dp
-          if (lbxin) bx=bxin(j)
-          if (lbyin) by=byin(j)
-          if (lbzin) bz=bzin(j)
-          IF (LBVIN) 
-     .      BVIN(IPLSV,J)=BX*VXIN(IPLSV,J)+
-     .                    BY*VYIN(IPLSV,J)+
-     .                    BZ*VZIN(IPLSV,J)
-!PB  changed due to problem with gfortran 9 compiler
-!     IF (LPARMOM.AND.LBVIN)
-!     .      PARMOM(IPLS,J)=BVIN(IPLSV,J)*SIGN(1._DP,BVIN(IPLSV,J))*
-!     .                     AMUA*RMASSP(IPLS)
-          IF (LPARMOM.AND.LBVIN)
-     .      PARMOM(IPLS,J)=ABS(BVIN(IPLSV,J))*AMUA*RMASSP(IPLS)
+CDR  BPAR: PARALLEL COMPONENT UNIT VECTOR, DEFAULT: Z COORDINATE ONLY
+          bpar(1)=0._dp
+          bpar(2)=0._dp
+          bpar(3)=1._dp
+          if (lbxin) bpar(1)=bxin(j)
+          if (lbyin) bpar(2)=byin(j)
+          if (lbzin) bpar(3)=bzin(j)
+          IF (LBV_VEC)
+     .      BV_VEC(IPLSV,J)=Bpar(1)*VXIN(IPLSV,J)+
+     .                      Bpar(2)*VYIN(IPLSV,J)+
+     .                      Bpar(3)*VZIN(IPLSV,J)
+          IF (LPMOM_VEC.AND.LBV_VEC)
+     .      PMOM_VEC(IPLS,J)=BV_VEC(IPLSV,J)*
+     .                       AMUA*RMASSP(IPLS)
+
+CDR  BPER: PERP COMPONENT, GRAD PSI, DEFAULT: 0
+cdr  PSI function input tally is not fully ready, I believe.
+cdr  So I use input tallies bxperp,byperp.  Needs to be checked.
+          bper(1)=0._dp
+          bper(2)=0._dp
+          bper(3)=0._dp
+          if (lbxperp) bper(1)=bxperp(j)
+          if (lbyperp) bper(2)=byperp(j)
+          IF (LBV_VEC)
+     .      BV_VEC(NPLSV+IPLSV,J)=Bper(1)*VXIN(IPLSV,J)+
+     .                            Bper(2)*VYIN(IPLSV,J)+
+     .                            Bper(3)*VZIN(IPLSV,J)
+          IF (LPMOM_VEC.AND.LBV_VEC)
+     .      PMOM_VEC(NPLS+IPLS,J)=BV_VEC(NPLSV+IPLSV,J)*
+     .                            AMUA*RMASSP(IPLS)
+
+CDR  DIAMAGN. COMPONENT (B X GRAD PSI), DEFAULT: 0
+          bcross(1)=0._dp
+          bcross(2)=0._dp
+          bcross(3)=0._dp
+          bcross(1) = bpar(2)*bper(3) - bpar(3)*bper(2)
+          bcross(2) =-bpar(3)*bper(1) + bpar(1)*bper(3)
+          bcross(3) = bpar(1)*bper(2) - bpar(2)*bper(1)
+          IF (LBV_VEC)
+     .      BV_VEC(2*NPLSV+IPLSV,J)=BCROSS(1)*VXIN(IPLSV,J)+
+     .                              BCROSS(2)*VYIN(IPLSV,J)+
+     .                              BCROSS(3)*VZIN(IPLSV,J)
+          IF (LPMOM_VEC.AND.LBV_VEC)
+     .      PMOM_VEC(2*NPLS+IPLS,J)=BV_VEC(2*NPLSV+IPLSV,J)*
+     .                              AMUA*RMASSP(IPLS)
 
 C
 C  ZT1: FOR "EFFECTIVE" PLASMA PARTICLE VELOCITY IN CROSS-SECTIONS
@@ -870,9 +973,14 @@ C
          call eirene_cell_to_corner(EDRIFT(ipls,:),EDRIFTCORNER(:,ipls))
         ENDDO
       ENDIF
-      IF (LPARMOMSMO) THEN
+      IF (LPMOM_VECSMO) THEN
         do ipls = 1, npls
-         call eirene_cell_to_corner(PARMOM(ipls,:),PARMOMCORNER(:,ipls))
+         call eirene_cell_to_corner(PMOM_VEC(ipls,:),
+     .          PMOM_VECCORNER(:,ipls))
+         call eirene_cell_to_corner(PMOM_VEC(npls+ipls,:),
+     .          PMOM_VECCORNER(:,npls+ipls))
+         call eirene_cell_to_corner(PMOM_VEC(2*npls+ipls,:),
+     .          PMOM_VECCORNER(:,2*npls+ipls))
         end do
       ENDIF
 
@@ -884,8 +992,14 @@ C
      .     call eirene_cell_to_corner(VYIN(iplsv,:),VYINCORNER(:,iplsv))
           if (lvzsmo)
      .     call eirene_cell_to_corner(VZIN(iplsv,:),VZINCORNER(:,iplsv))
-          if (lbvsmo)
-     .     call eirene_cell_to_corner(BVIN(iplsv,:),BVINCORNER(:,iplsv))
+          if (lbv_vecsmo) THEN
+            call eirene_cell_to_corner(BV_VEC(iplsv,:),
+     .          BV_VECCORNER(:,iplsv))
+            call eirene_cell_to_corner(BV_VEC(nplsv+iplsv,:),
+     .          BV_VECCORNER(:,nplsv+iplsv))
+            call eirene_cell_to_corner(BV_VEC(2*nplsv+iplsv,:),
+     .          BV_VECCORNER(:,2*nplsv+iplsv))
+          ENDIF
         end do
       END IF
 
@@ -1005,13 +1119,13 @@ cdr         and particle density, ignoring flow velocities.
 cdr Also called with ICALL=0, then uses background field tallies,
 cdr e.g., for COLRAD model with coupling to continuum.
 
-      SUBROUTINE EIRENE_GET_BASE_DENSITY(IRE)
+      SUBROUTINE EIRENE_GET_BASE_PARAMETERS(IRE)
 c  input: ire: number of density that contributes to the
 c              evaluation of the expression for the selected species
 c              ipls with special density/temperature option
 c         ipls:
 c         icall:
-c  output: base_density, base_temp (missing: base_drift?)
+c  output: base_density, base_temp (missing: base_veloc)
 c
       INTEGER, INTENT(IN) :: IRE
       INTEGER :: IG, IT, ISTRA, ITYP
@@ -1019,8 +1133,12 @@ c
 
       BASE_DENSITY = 0._DP
       BASE_TEMP = 0._DP
+      BASE_VELOC = 0._DP
 
+cdr fix ph1: moved here, because needed also for icall=0
+      ISTRA = TDMPAR(IPLS)%TDM%ISTR(IRE)
       ITYP  = TDMPAR(IPLS)%TDM%ITP(IRE)
+c     write (iunout,*) 'base_parameters',istra,ityp,ire
 
       IF (ICALL > 0) THEN
 
@@ -1031,7 +1149,6 @@ cdr  Particle densities, energy densities and momentum densities
 cdr  would suffice. No need to read entire fort.10, fort.11
 cdr  for this stratum.
 
-        ISTRA = TDMPAR(IPLS)%TDM%ISTR(IRE)
         IF (ISTRA.EQ.IESTR.OR.ITYP.EQ.4) THEN
 C  NOTHING TO BE DONE
         ELSEIF ((NFILEN.EQ.1.OR.NFILEN.EQ.2).OR.
@@ -1042,8 +1159,8 @@ C  NOTHING TO BE DONE
      .               NESTM1,NESTM2,NADSPC,
      .               ESTIMV,ESTIMS,ESTIML,
      .               NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .               NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .               NSIGI_SPC,TRCFLE)
+     .               NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .               TRCFLE)
           IF (NLSYMP(ISTRA).OR.NLSYMT(ISTRA)) THEN
             CALL EIRENE_SYMET(ESTIMV,NVOLTL,NRTAL,NR1TAL,NP2TAL,NT3TAL,
      .                 NLSYMP(ISTRA),NLSYMT(ISTRA))
@@ -1117,7 +1234,7 @@ cdr  bulk particles
         CALL EIRENE_EXIT_OWN(1)
       END SELECT
 
-      END SUBROUTINE EIRENE_GET_BASE_DENSITY
+      END SUBROUTINE EIRENE_GET_BASE_PARAMETERS
 
 
 

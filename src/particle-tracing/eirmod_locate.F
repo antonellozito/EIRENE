@@ -14,6 +14,10 @@ c  eirene_locat2:  deallocate temporary arrays
       USE EIRMOD_CGRID
       USE EIRMOD_CSPEZ
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SOURCE, NCT_RANGE,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_TRACK
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_CTETRA
@@ -328,6 +332,14 @@ C
         WRITE (iunout,*) 'WARNING: NEMOD1=1: NEW MEANING:'
         WRITE (iunout,*) '                   MONOENERGETIC SOURCE'
       ENDIF
+      IF (ncAsk%TRCSOU) THEN
+        CALL EIRENE_NCOUT_ROW(NCT_SOURCE,
+     .    [REAL([ISTRA,NEMOD1,NEMOD2,NEMOD3],DP),SNORM])
+        DO I=1,NSRFSI(ISTRA)
+          CALL EIRENE_NCOUT_ROWI(NCT_RANGE,
+     .      [ISTRA,I,IICSOR(I),ITISOR(I),IFPSOR(I),IUPSOR(I)])
+        END DO
+      ENDIF
       IF (TRCSOU) THEN
         WRITE (iunout,*) 'NEMOD1,NEMOD2,NEMOD3 ',NEMOD1,NEMOD2,NEMOD3
         WRITE (iunout,*) 'SNORM  ',SNORM
@@ -471,7 +483,7 @@ C   LABELS  11---20
 C   AT PRESENT: ONLY ONE SUBSTRATUM
         ISECT=1
 C
-        IF (NTIME.GT.0.AND.NPTST.GE.0.) THEN
+        IF (NTIME.GT.0.AND.NPTST.GE.0) THEN
 C   RANDOM SEARCH IN RPARTW ARRAY: "bootstrapping"
           A=RANF_EIRENE()*RPARTW(IPRNL)
 C   BINARY SEARCH
@@ -524,7 +536,7 @@ C  IGNORE THE STORED WEIGHT = RPARTC(9,IMP) OF THE SAMPLED PARTICLE,
 C  BECAUSE THIS WEIGHT HAS ALREADY BEEN TAKEN INTO ACCOUNT
 C  IN THE SAMPLING (BOOTSTRAPPING) DISTRIBUTION
 C
-        IF (NTIME.GT.0.AND.NPTST.GE.0.) THEN
+        IF (NTIME.GT.0.AND.NPTST.GE.0) THEN
           WEIGHT=1.D0
         ENDIF
 
@@ -840,7 +852,7 @@ C  SUBSTRATA OF VOLUME SOURCE: IVOLM
    72     CONTINUE
         ENDIF
         ISECT=IVOLM
-        CALL EIRENE_SAMVL1(IVOLM,
+        CALL EIRENE_SAMVL1(ISTRA,IVOLM,
      .              TIWL,TEWL,DIWL,VXWL,VYWL,VZWL,EFWL,SHWL,ZIWL,
      .              WEISPZ)
         IF (.NOT.LGPART) RETURN
@@ -1304,6 +1316,7 @@ C           E0_MEAN=1.5*TIWD+0.
           ENDIF
 C
           ITYP_OLD=1
+          IOLD = IATM
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
@@ -1396,6 +1409,7 @@ C
           ENDIF
 C
           ITYP_OLD=2
+          IOLD = IMOL
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
@@ -1532,6 +1546,7 @@ C
           ENDIF
 C
           ITYP_OLD=3
+          IOLD = IION
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
@@ -1551,6 +1566,7 @@ C
 !$OMP END CRITICAL
 #endif
           ENDIF
+
         CASE (4)
 C
 C  PRIMARY BULK IONS?   500  ---  599
@@ -1754,6 +1770,7 @@ C
 C
             NLSPUT=.FALSE.
             ITYP_OLD = 4
+            IOLD = IPLS
 
 csw 10jan2011
 CVK       IF (ILSPT(MSURF).NE.0) THEN
@@ -1800,6 +1817,7 @@ C                                  FOR INCICENT BULK IONS
 C  NOW MOVED TO SUBROUTINE EIRENE_UPDATE_SPTFLX, CALLED SEPARATELY
 C  FOR PHYSICAL AND CHEMICAL SPUTTERING RESP.
               ITYP_OLD  = 4
+              IOLD = IPLS
               IGASP_OLD = ISRS(ISPZ,MSURF)
               IGASC_OLD = ISRC(ISPZ,MSURF)
 
@@ -1809,9 +1827,11 @@ C   update total sputter fluxes for those cases in which sputtered particle spec
 C   (e.g. if target material is not an eirene test particle in this run)
 
                 IF (WGHTSP.GT.0.AND.ISSPTP.EQ.0)
-     .            CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSP,1)
+     .            CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,
+     .                                       WGHTSP,1)
                 IF (WGHTSC.GT.0..AND.ISSPTC.EQ.0)
-     .            CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSC*YSPTWL,1)
+     .            CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,
+     .                                       WGHTSC*YSPTWL,1)
 C
               ENDIF
             ENDIF
@@ -1839,6 +1859,8 @@ C
 
 C.....................................................................
 C
+              IF (NLTRC.AND.ncAsk%TRCHST)
+     .          CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,24,YIELD1)
               IF (NLTRC.AND.TRCHST) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -1856,7 +1878,7 @@ C
 C
 cdr  species index of physically sputtered particle is known.
 cdr  update total and sputtered species-resolved sputtered fluxes
-              CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSP,2)
+              CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSP,2)
 C
               IF (NADSI.GE.1) CALL EIRENE_UPSUSR(WGHTSP,2)
               IF (NADSPC_S.GE.1) CALL EIRENE_UPDATE_SPECTRUM(WGHTSP,2,0)
@@ -1950,6 +1972,8 @@ C  SCORE ALL RELEVANT TALLIES
 C
 C.....................................................................
 C
+              IF (NLTRC.AND.ncAsk%TRCHST)
+     .          CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,25,YIELD2)
               IF (NLTRC.AND.TRCHST) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -1968,7 +1992,7 @@ C
 cdr  species index of chemically sputtered particle is known.
 cdr  update total and sputtered species-resolved sputtered fluxes
 
-              CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSC*YSPTWL,2)
+              CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSC*YSPTWL,2)
               IF (NADSI.GE.1) CALL EIRENE_UPSUSR(WGHTSC*YSPTWL,2)
               IF (NADSPC_S.GE.1)
      .         CALL EIRENE_UPDATE_SPECTRUM(WGHTSC*YSPTWL,2,0)
@@ -2065,6 +2089,8 @@ C
      .                   ISRF(ISPZ,MSURF),ISRT(ISPZ,MSURF))
             ISPZ=ISPEZ(ITYP,IPHOT,IATM,IMOL,IION,IPLS)
 C
+            IF (NLTRC.AND.ncAsk%TRCHST)
+     .        CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,MERGE(22,23,LGPART))
             IF (NLTRC.AND.TRCHST) THEN
 cym
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
@@ -2380,6 +2406,8 @@ c           IF (NLTRC) CALL EIRENE_CHCTRC(X0,Y0,Z0,0,1)
 
 c  parts for plotting emission spectrum removed from here --> development branch
 
+            IF (NLTRC.AND.ncAsk%TRCHST)
+     .        CALL EIRENE_NCOUT_TRACK(X0,Y0,Z0,26)
             IF (NLTRC.AND.TRCHST) THEN
               WRITE (iunout,*) 'AFTER RECOMBINATION:'
               CALL EIRENE_MASJ6
@@ -2416,7 +2444,7 @@ C  VOLUME TALLIES FOR TEST SECONDARIES FROM INITIAL BULK PARTICLES
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 EPAT(NCELLT)=EPAT(NCELLT)+E0*WEIGHT
+                EPAT(NCELLT)=EPAT(NCELLT)+E0*WEIGHT
               ENDIF
               LAST_EVENT%ISPEZ = IATM
             CASE (2)
@@ -2425,13 +2453,13 @@ C  VOLUME TALLIES FOR TEST SECONDARIES FROM INITIAL BULK PARTICLES
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 PPML(IMOL,NCELLT)=PPML(IMOL,NCELLT)+WEIGHT
+                PPML(IMOL,NCELLT)=PPML(IMOL,NCELLT)+WEIGHT
               ENDIF
               IF (LEPML) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 EPML(NCELLT)=EPML(NCELLT)+E0*WEIGHT
+                EPML(NCELLT)=EPML(NCELLT)+E0*WEIGHT
               ENDIF
               LAST_EVENT%ISPEZ = IMOL
             CASE (3)
@@ -2440,13 +2468,13 @@ C  VOLUME TALLIES FOR TEST SECONDARIES FROM INITIAL BULK PARTICLES
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 PPIO(IION,NCELLT)=PPIO(IION,NCELLT)+WEIGHT
+                PPIO(IION,NCELLT)=PPIO(IION,NCELLT)+WEIGHT
               ENDIF
               IF (LEPIO) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 EPIO(NCELLT)=EPIO(NCELLT)+E0*WEIGHT
+                EPIO(NCELLT)=EPIO(NCELLT)+E0*WEIGHT
               ENDIF
               LAST_EVENT%ISPEZ = IION
             CASE (0)
@@ -2455,13 +2483,13 @@ C  VOLUME TALLIES FOR TEST SECONDARIES FROM INITIAL BULK PARTICLES
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 PPPHT(IPHOT,NCELLT)=PPPHT(IPHOT,NCELLT)+WEIGHT
+                PPPHT(IPHOT,NCELLT)=PPPHT(IPHOT,NCELLT)+WEIGHT
               ENDIF
               IF (LEPPHT) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-                 EPPHT(NCELLT)=EPPHT(NCELLT)+E0*WEIGHT
+                EPPHT(NCELLT)=EPPHT(NCELLT)+E0*WEIGHT
               ENDIF
               LAST_EVENT%ISPEZ = IPHOT
           END SELECT
@@ -2484,11 +2512,11 @@ C  TALLIES FOR BULK-SECONDARIES (IF ANY)
             ENDIF
           ELSEIF (ITYP_B2.EQ.4) THEN
             LOGPLS(IPLS_B2,ISTRA)=.TRUE.
-            IF (LPPPL)THEN
+            IF (LPPPL) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
 #endif
-               PPPL(IPLS_B2,NCELLT)=PPPL(IPLS_B2,NCELLT)+
+              PPPL(IPLS_B2,NCELLT)=PPPL(IPLS_B2,NCELLT)+
      .                                      WEIGHT_B2
             ENDIF
             IF (LEPPL) THEN

@@ -1,8 +1,8 @@
 \section{Data for numerical and graphical Output} \label{sec2.11}
 
-\textbf{General remarks} 
+\textbf{General remarks}
 
-\medskip 
+\medskip
 
 The input flags in this block control all the numerical and graphical output of
 an EIRENE run.
@@ -68,9 +68,9 @@ ITALI=13 in \cref{tab1}).
 
 \medskip
 
-\textbf{The Input Block} 
+\textbf{The Input Block}
 
-\medskip 
+\medskip
 
 \begin{lstlisting}
 * 11 Data for numerical and graphical output
@@ -91,7 +91,7 @@ ITALI=13 in \cref{tab1}).
         NSRF NPRTLS(J) NFLAGS(J) NSPEZS(J,1) NSPEZS(J,2)
      .    NTLSFL(J)
   102 CONTINUE
-\end{lstlisting} 
+\end{lstlisting}
 
 optional: unless block 11B starts:
 
@@ -113,11 +113,11 @@ C (12 values per card, FORMAT 12I6)
       NPLINR NPLOTR NPLDLR NPLINP NPLOTP NPLDLP NPLINT NPLOTT
      .  NPLDLT
       DO 1140 J=1,5
-        PL3A(J) TEXTLA(J) IPLTA(J) 
+        PL3A(J) TEXTLA(J) IPLTA(J)
      .    (IPLAA(J,I) IPLEA(J,I) I=1,IPLTA(J))
  1140 CONTINUE
       DO 1141 J=1,3
-        PL3S(J) TEXTLS(J) IPLTS(J) 
+        PL3S(J) TEXTLS(J) IPLTS(J)
      .    (IPLAS(J,I) IPLES(J,I) I=1,IPLTS(J))
  1141 CONTINUE
       CH2MX  CH2MY         CH2X0  CH2Y0  CH2Z0
@@ -128,11 +128,11 @@ C (12 values per card, FORMAT 12I6)
       NVOLPL
       PLTSRC(J), J= 0, NSTRAI
       DO 116 N=1,NVOLPL
-C optional: one text card starting with *... to label the 
+C optional: one text card starting with *... to label the
 C           plot
         NSPTAL(N)
         PLTL2D(N) PLTL3D(N) PLTLLG(N) PLTLER(N)
-        TALZMI(N) TALZMA(N) TALXMI(N) TALXMA(N) TALYMI(N) 
+        TALZMI(N) TALZMA(N) TALXMI(N) TALXMA(N) TALYMI(N)
      .    TALYMA(N)
         IF (PLTL2D(NTL)) THEN
           LHIST2(N) LSMOT2(N)
@@ -155,11 +155,17 @@ C           plot
   116 CONTINUE
 \end{lstlisting}
 
+\begin{lstlisting}
+* 11C Results in netCDF files (optional)
+NETCDF_OUTPUT     0
+NETCDF_APPEND     0
+\end{lstlisting}
+
 \medskip
 
 \textbf{Meaning of the Input Variables for numerical and graphical Output}
 
-\medskip 
+\medskip
 
 \textsl{* 11A.
   Block for numerical output written on unit 6}
@@ -187,7 +193,7 @@ C           plot
   \item[TRCFLE] Trace-back from subroutines WRSTRT, WRGEOM, WRPLAS (writing on
         and reading from the dump files FT10, FT11, FT12, FT13 etc.
   \item[TRCAMD]
-        Trace-back from atomic and molecular data routines 
+        Trace-back from atomic and molecular data routines
 
         XSECTA, XSECTM, XSECTI
   \item[TRCINT] Trace back from user specified interfacing
@@ -229,9 +235,9 @@ C           plot
         etc., mostly for testing ``correlated sampling'' options (flag: NLCRR).
   \item[TRCHKTIM] printout of CPU usage during particle tracing and scoring
         (excluding overhead), separated by particle type, species and strata.
-  \item[TRCSCL] test output of quantities entering the species specific 
+  \item[TRCSCL] test output of quantities entering the species specific
         scaling procedure
-  \item[TRCSRC(ISTRA), ISTRA = 0, NSTRAI] ~ 
+  \item[TRCSRC(ISTRA), ISTRA = 0, NSTRAI] ~
 
         The selected global, volumetric and surface crossing tallies are printed for
         those strata for which TRCSTR(ISTRA) = .TRUE..
@@ -244,15 +250,15 @@ C           plot
         sum over strata) is available.
   \item[NVOLPR] Total number of volume averaged tallies to be printed.
   \item[NSPCPR] Flag for printout of surface or cell based spectra (defined in
-        input block 10F) If NSPCPR $> 0$: spectra are printed on output stream 
+        input block 10F) If NSPCPR $> 0$: spectra are printed on output stream
         fort.(20+ioff), name: spectra.out
   \item[NPRTLV] Index of the tally to be printed
         (first column in \cref{tab1} or \cref{tab2}).
         If the tally has a species index, it is printed for all species, for which the
         integral of the tally over the computational area is nonzero.
-        Otherwise the statement 
+        Otherwise the statement
 
-        ZERO INTEGRAL FOR SPECIES ISPZ = \dots 
+        ZERO INTEGRAL FOR SPECIES ISPZ = \dots
 
         is printed below the header for this tally.
         The term ``species index" is used here in a more general sense	for the first
@@ -281,7 +287,7 @@ C           plot
   \item[NSPEZV] If NSPEZV(\dots, 1) $\ne
           0$, then this tally is printed only for the species index range:
 
-        $I1 = NSPEZV(\dots,1)$ to $I2 = MAX(I1,NSPEZV(\dots,2))$, 
+        $I1 = NSPEZV(\dots,1)$ to $I2 = MAX(I1,NSPEZV(\dots,2))$,
 
         rather than for all species relevant for the specified tally.
   \item[NTLVFL] In addition to the standard output stream fort.IUNOUT, this tally
@@ -317,7 +323,7 @@ numbers) are selected here by input flag NSRF.
         triggers the production of a additional table holding information about
         the spatially resolved surface namely start and end points of the triangle
         edges forming the surface, the arc length along the surface and the values
-        of the surface tally for the requested species. 
+        of the surface tally for the requested species.
       \item[NTLSFL(J)] The spatially resolved tallies (if any) including the newly provided
         table (see above) and/or the flux energy spectra (if any, see input block 10F)
         are printed on additional output stream fort.NTLSFL(J) for this surface.
@@ -339,7 +345,7 @@ activated and deactivated tallies.
   \item[NTLSOUT] to be written
 \end{description}
 
-\textsl{* 11B.1 Data for 2D plot of geometry} 
+\textsl{* 11B.1 Data for 2D plot of geometry}
 
 \begin{description}
   \item[PL1ST] plot the x- (radial) standard grid surfaces
@@ -398,25 +404,25 @@ activated and deactivated tallies.
   \item[CH2Y0] vertical co-ordinate of midpoint of 2D plot window
         (\si{\centi\metre}).
   \item[CH2Z0] distance CONST of plotting plane to origin.
-  \item[NPLINR NPLOTR NPLDLR] ~ 
+  \item[NPLINR NPLOTR NPLDLR] ~
 
-        radial standard surfaces with labels 
+        radial standard surfaces with labels
 
-        IR1ST = NPLINR, NPLOTR, NPLDLR 
-
-        are plotted.
-  \item[NPLINP NPLOTP NPLDLP] ~ 
-
-        poloidal standard surfaces with labels 
-
-        IP2ND= NPLINP, NPLOTP, NPLDLP 
+        IR1ST = NPLINR, NPLOTR, NPLDLR
 
         are plotted.
-  \item[NPLINT NPLOTT NPLDLT] ~ 
+  \item[NPLINP NPLOTP NPLDLP] ~
 
-        toroidal standard surfaces with labels 
+        poloidal standard surfaces with labels
 
-        IT3RD= NPLINT, NPLOTT, NPLDLT 
+        IP2ND= NPLINP, NPLOTP, NPLDLP
+
+        are plotted.
+  \item[NPLINT NPLOTT NPLDLT] ~
+
+        toroidal standard surfaces with labels
+
+        IT3RD= NPLINT, NPLOTT, NPLDLT
 
         are plotted.
 \end{description}
@@ -437,7 +443,7 @@ activated and deactivated tallies.
   \item[CH3Z0]
         z-co-ordinate of midpoint of plot-chamber in user co-ordinates, 3D geometry
         plot only
-  \item[ANGLE1, ANGLE2] ~ 
+  \item[ANGLE1, ANGLE2] ~
 
         First and second viewing angle for 3D geometry plot
 \end{description}
@@ -456,7 +462,7 @@ all (i.e NLIMI) additional surfaces.
         onto plot, characterizing this group of additional surfaces
   \item[IPLTA] number
         of different subgroups of additional surfaces comprising this group
-  \item[IPLAA, IPLEA] ~ 
+  \item[IPLAA, IPLEA] ~
 
         each \hfill subgroup \hfill consists \hfill of \hfill additional \hfill
         surfaces \hfill ranging \hfill from \hfill no.
@@ -480,7 +486,7 @@ interval of standard surface labeling indices ISURF, from the full range of all
         2D or 3D plot
   \item[I2TRC] Number of last particle history to be traced in
         printout and/or 2D or 3D plot
-  \item[ISYPLT(J), J = 1, 8] ~ 
+  \item[ISYPLT(J), J = 1, 8] ~
 
         Indices to plot symbols along the particle tracks for different events.
         Up to 8 different events can be picked in any order in the array ISYPLT.
@@ -528,7 +534,7 @@ interval of standard surface labeling indices ISURF, from the full range of all
         \end{description}
 \end{description}
 
-\textsl{* 11B3 Graphical output of volume averaged tallies} 
+\textsl{* 11B3 Graphical output of volume averaged tallies}
 
 \begin{description}
   \item[NVOLPL] Total number of pictures from volume averaged
@@ -585,7 +591,7 @@ radial (x-) grid does not exist for the curve to be plotted.
 No interpolation to a ``true" radial (x-) grid is involved, so the resulting
 curves may change shape on the plot depending on options chosen here.
 \begin{description}
-  \item[TALXMI $\neq$ TALXMA] ~ 
+  \item[TALXMI $\neq$ TALXMA] ~
 
         if TALXMI $<$ TALXMA, then a grid equidistant on a linear scale is used, TALXMI
         is then the minimum abscissa value for the plot, TALXMA is then the maximum
@@ -658,3 +664,184 @@ The following input variables are needed only if PLTL3D = TRUE
   \item[FCABS1]
   \item[FCABS2]
 \end{description}
+
+\subsection{Results in netCDF files} \label{sec2.11c}
+
+\textsl{* 11C.
+  Everything that is requested in sub-block 11A can also be written into netCDF files}
+
+The two lines are the last ones of this input block (after sub-block 11B, before
+the line \texttt{*** 12}), in any order. Each of them can be left out.
+They consist of the name, one or more blanks and the value.
+In JSON input they are the keys NETCDF\_OUTPUT and NETCDF\_APPEND of the
+object OUTPUT.
+
+\begin{description}
+  \item[NETCDF\_OUTPUT] ~
+        \begin{description}
+          \item[$=0$] printout as text only (default)
+          \item[$=1$] netCDF files only: the results requested in this input
+                block are not printed. Messages, warnings, errors and everything
+                that EIRENE prints without a request in this block stay in the
+                text.
+          \item[$=2$] both
+        \end{description}
+        If the code was built without netCDF (\cref{sec:netcdf}, preprocessor flag
+        NO\_CDF), a warning is printed and the text is written as with 0.
+  \item[NETCDF\_APPEND] Only for the time dependent mode (NTIME $\ge 1$ in input
+        block 1 and NPRNLI $> 0$ in input block 13).
+        \begin{description}
+          \item[$=0$] the files contain the last time step: each time step
+                overwrites the previous one (default)
+          \item[$=1$] each time step is added to the same files, along the
+                dimension \texttt{time}. The first time step of a run of the
+                program starts new files. The size of the files grows with each
+                step.
+        \end{description}
+        In stationary mode each call of EIRENE overwrites the files of the
+        previous call, also with NETCDF\_APPEND $=1$ (a message is printed).
+\end{description}
+
+Any other value stops the code with a message.
+
+These lines do not change what is calculated, nor which results are selected:
+the switches TRC\dots, the strata TRCSRC, the tallies NPRTLV, the surfaces NSRF
+and NSPCPR decide on the content of the files in the same way as on the
+printout. The level of printout NFLAGV, NFLAGS only decides whether the profile
+is written ($\ge 0$, always with the full resolution) or only the integrals
+($-1$). The output streams NTLVFL and NTLSFL concern the text only. A file is
+only written if something is requested for it:
+
+\begin{center}
+  \begin{tabular}{ | p{5.2cm} | p{4.6cm} | p{5cm} | }
+    \hline
+    file &
+    \raggedright content &
+    \raggedright requested by \tabularnewline
+    \hline
+    eirene\_summary.nc &
+    \raggedright sources of the strata, number of histories, influx,
+    lost particles, pumped fluxes &
+    \raggedright TRCSRC \tabularnewline
+    \hline
+    eirene\_balances.nc &
+    \raggedright global particle and energy balances &
+    \raggedright TRCBLA, TRCBLM,
+    TRCBLI, TRCBLPH, TRCBLP, TRCBLE \tabularnewline
+    \hline
+    eirene\_volume.nc &
+    \raggedright volume averaged tallies, input tallies, standard
+    deviations, cells of the grid &
+    \raggedright NVOLPR \tabularnewline
+    \hline
+    eirene\_surfaces.nc &
+    \raggedright surface averaged tallies, also along the surfaces &
+    \raggedright NSURPR \tabularnewline
+    \hline
+    eirene\_spectra.nc &
+    \raggedright energy spectra of input block 10F &
+    \raggedright NSPCPR \tabularnewline
+    \hline
+    eirene\_trajectories.nc &
+    \raggedright events along the histories I1TRC to I2TRC &
+    \raggedright TRCHST \tabularnewline
+    \hline
+    eirene\_setup.nc &
+    \raggedright grid, surfaces, reflection and atomic data, list of
+    tallies; written once, at the first call &
+    \raggedright TRCGRD, TRCSUR, TRCREF, TRCAMD,
+    TRCTAL, TRCNAL, TRCINT \tabularnewline
+    \hline
+    eirene\_diagnostics.nc &
+    \raggedright diagnostics of the run &
+    \raggedright TRCSOU, TRCRNF, TRCLST,
+    TRCCEN, TRCTIM, TRCHKTIM, TRCREC, TRCSCL, TRCMOD, TRCSIG, TRCINT \tabularnewline
+    \hline
+  \end{tabular}
+\end{center}
+
+TRCPLT and TRCFLE only print messages; TRCOCT prints nothing.
+TRCINT is written only by interfaces to plasma codes that support it
+(couple\_SOLPS\_WG), otherwise it is printed as before.
+The volumes found with the option NLERG (input block 1) are only printed.
+As for the printout, tallies and spectra of single strata need the data of the
+strata on file (NFILE-N $=1,2$ in input block 1), otherwise they are given for the
+sum over strata only.
+With several internal iterations (NITER $> 1$) the files contain the last one,
+with the exception of the tables described below.
+A file that is no longer requested is not deleted: the variables
+\texttt{date}, \texttt{eirene\_call} and \texttt{time\_step} of each file tell
+when it was written.
+If a file cannot be written, a warning with the reason is printed and the run
+continues.
+
+\textbf{Structure of the files.}
+The format is netCDF-4, all real numbers are double precision. The variables have
+the names of the tallies in \cref{tab1,tab2,tab3,tab3a}, each with the attributes
+\texttt{long\_name} and \texttt{units}. The units are those of the printout
+(cm, eV, amp, watt).
+\begin{itemize}
+  \item Dimension \texttt{stratum}: index 0 is the sum over strata, index
+        $i$ (counted from 0) is stratum $i$.
+  \item Dimensions \texttt{atom}, \texttt{molecule}, \texttt{test\_ion},
+        \texttt{bulk\_ion}, \texttt{photon}, \texttt{species} (all types, one
+        after the other): index 0 is the sum over the species, index $i$ is
+        species $i$. The names are in the variables \texttt{atom\_name},
+        \dots
+  \item Tallies that are also resolved by the species of the incident or
+        colliding particle have a second variable \texttt{\dots\_by\_source}
+        with the additional dimension \texttt{from\_atom}, \dots
+        Only the sum of the sputter tallies is rescaled with the factors
+        FASCL, FMSCL, \dots\ (TRCSCL), not their parts by source, as in the
+        printout.
+  \item Suffixes: \texttt{\_total} integral over the volume, \texttt{\_mean} mean
+        value, \texttt{\_std} relative standard deviation in \%,
+        \texttt{\_segments} profile along a surface.
+  \item Dimension \texttt{surface}: the variable \texttt{surface} is the number
+        of the surface as in the input, positive for additional surfaces,
+        negative for non-default standard surfaces.
+  \item The volume tallies are given on the cells of the tally grid
+        (\texttt{tally\_cell}), which can be coarser than the grid of the geometry
+        (\texttt{cell}). The variable \texttt{cell\_tally\_cell} is the number
+        (counted from 1) of the tally cell of each cell, 0 if there is none.
+        \texttt{cell\_type} and \texttt{tally\_cell\_type} tell the cells of the
+        grid (1) and the additional cells (2) from the places that are not
+        cells (0). One of these places can hold the mean value together with
+        the volume of the whole grid: sums over the volume must only use the
+        places with \texttt{tally\_cell\_type} $> 0$.
+  \item Spectra: the first and the last bin hold what is below and above the
+        energy range. They are divided by the width up to the lowest and the
+        highest energy that occurred, which is not in the file. The content of
+        both together is the integral \texttt{SPCS} minus the sum over the
+        other bins (value times width).
+  \item Input tallies are given on the cells of the grid, and with the suffix
+        \texttt{\_coarse} as averages on the tally grid, as in the printout.
+  \item Tables have one row per entry. Each column is a variable with the name of
+        the table in front, the dimension is the name of the table with
+        \texttt{\_row}. The global attribute \texttt{table\_}\textit{name}
+        describes the table. The columns \texttt{\dots\_time\_step} and
+        \texttt{\dots\_iteration} are the time step and the internal
+        iteration of the row.
+  \item Numbers that were not requested or are not available have the
+        fill value of netCDF. Tallies that are switched off have no variable,
+        but a global attribute \texttt{not\_available\_}\textit{name}.
+  \item With NETCDF\_APPEND $=1$ the results have \texttt{time} as the first
+        dimension; \texttt{time\_step}, \texttt{time\_start} and
+        \texttt{time\_end} describe each step. Tables have no such dimension, the
+        rows of all time steps follow each other.
+  \item With OpenMP the standard deviations are not calculated and hence missing.
+\end{itemize}
+
+Example (Python): density of the atom species 1, sum over strata, on the cells of
+the grid.
+\begin{lstlisting}[language=Python,columns=fullflexible]
+import numpy as np
+from netCDF4 import Dataset
+d = Dataset('eirene_volume.nc')
+n = d['PDENA'][0, 1, :].filled(np.nan)     # stratum 0, atom 1
+m = d['cell_tally_cell'][:]                # from 1, 0: no tally cell
+ok = (d['cell_type'][:] == 1) & (m > 0)
+dens = np.full(m.size, np.nan)
+dens[ok] = n[m[ok] - 1]                    # cm**-3
+x, y = d['cell_x'][:], d['cell_y'][:]      # centres of the cells, cm
+\end{lstlisting}

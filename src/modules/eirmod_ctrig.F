@@ -30,6 +30,9 @@ CVK TO HAVE CORRECT SIGNS FOR PARTICLES CROSSING TRANSPARENT NDS
       INTEGER, ALLOCATABLE, SAVE, PUBLIC :: INMTINSS(:,:)         !VK
 cdr
 
+CPB ARRAY HOLDING THE FACE NUMBERS OF CELLS IN B2.5
+      INTEGER, ALLOCATABLE, SAVE, PUBLIC :: IFCTRI(:,:)
+
       INTEGER, PUBLIC, SAVE ::
      I NRKNOT, NTRII, NCTRIG, MCTRIG
 
@@ -64,7 +67,7 @@ cdr
       IF (ALLOCATED(XTRIAN)) RETURN
 
       NCTRIG = 2*NKNOTS+4*3*NTRIS
-      MCTRIG = (7*3+2+N3RD)*NTRIS+2
+      MCTRIG = (8*3+2+N3RD)*NTRIS+2
 
       ALLOCATE (XTRIAN(NKNOTS))
       ALLOCATE (YTRIAN(NKNOTS))
@@ -83,6 +86,7 @@ cdr
       ALLOCATE (IREVERS(3,NTRIS))
       ALLOCATE (INMTI3(NTRIS,N3RD))
       ALLOCATE (INMTINSS(3,NTRIS)) !VK
+      ALLOCATE (IFCTRI(3,NTRIS)) !PB
 
       ALLOCATE (SURF_TRIAN(NLIMPS))
       ALLOCATE (SURF_TRIAN_ORDERED(NLIMPS))
@@ -120,6 +124,7 @@ cdr
       DEALLOCATE (IREVERS)
       DEALLOCATE (INMTI3)
       DEALLOCATE (INMTINSS)
+      DEALLOCATE (IFCTRI)
 
       DO I=1, NLIMPS
         IF (SURF_TRIAN(I)%NUMTR > 0) THEN
@@ -174,6 +179,7 @@ cdr
       IREVERS = 1
       INMTI3 = 0
       INMTINSS = 1  !VK
+      IFCTRI = 0  !PB
 
       SURF_TRIAN(:)%NUMTR = 0
       SURF_TRIAN(:)%LSPLIT = .FALSE.
@@ -193,7 +199,7 @@ cdr
         NULLIFY (SURF_TRIAN_ORDERED(I)%ITRISI)
         NULLIFY (SURF_TRIAN_ORDERED(I)%BGLT)
       END DO
-      IF (SIZE(SURF_TRIAN_ORDERED) > 0) 
+      IF (SIZE(SURF_TRIAN_ORDERED) > 0)
      .  NULLIFY (SURF_TRIAN_ORDERED(1)%BGLT)
 
       RETURN
@@ -204,7 +210,7 @@ cdr
       USE EIRMOD_MPI
       INTEGER, INTENT(IN) :: ME
       INTEGER :: IER, I, NMT
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 
@@ -237,6 +243,8 @@ cdr
      &                MPI_COMM_WORLD, ier)
       CALL MPI_BCAST (IYTRI, NTRIS, MPI_INTEGER, 0,
      &                MPI_COMM_WORLD, ier)
+      CALL MPI_BCAST (IFCTRI,3*NTRIS,MPI_INTEGER,0,MPI_COMM_WORLD,
+     &                ier)
 
 !+++++++++++ In this block dynamical structures are processed with care
 !+++++++++++ IYS 27.02.2015

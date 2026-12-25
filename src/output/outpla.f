@@ -19,16 +19,15 @@ cdr             prttal and prtvol are largely identical, remove one ?
 cdr oct 18    : all input tallies selectable, also derived tallies.
 cdr             also: gradient tallies of input tallies: currently no. 31--120
 cdr may 19    : remove NF=NFRSTP(ITAL) (unused, meaning ?), comments...
-cdr jan 22    : bug fix: missing weighting function for PARMOM tally added
+cdr jan 22    : bug fix: missing weighting function for PMOM_VEC tally added
 cdr             as long as fine-grid data are identical to coarse grid
 cdr             data, as e.g. in B2.5 interfaces, this bug made no difference.
 cdr mar 23    : account for bgk virt. species as if they were "densmodel" species
-
 C
       SUBROUTINE EIRENE_OUTPLA(ICAL)
 C  This routine prints background tallies as requested in input block 11.
 C  ical=0: called after initialization phase, prior to Monte Carlo loop.
-C  ical=1: called in postprocessing phase from iteration loop
+C  ical=1: called in postprocessing phase after internal iteration loop
 C          Some background parameters
 C          may have been modified due to iteration loop.
 C          Print only the modified tallies.
@@ -60,7 +59,7 @@ C
       INTEGER :: IR, IP, IT, I, I_FINE, NBLCKA, IB, IPRV, ITAL,
      .           NXM, NYM, NZM, NR1PR, NP2PR, NT3PR, NSBPR, NFLGPR,
      .           ITALI, K, NFTI, NFTE, KG,
-     .           KK
+     .           KS, KK, ICO   ! indexing in vectorial tallies
       EXTERNAL :: EIRENE_INTTAL, EIRENE_INTVOL, EIRENE_PRTTAL,
      .            EIRENE_PRTVOL, EIRENE_HEADNG, EIRENE_LEER,
      .            EIRENE_MASAGE, EIRENE_MASR1, EIRENE_MASR2
@@ -88,7 +87,7 @@ C                 TALTYP=4: UNKNOWN        (?)
       TALTYP(11)=3
       TALTYP(12)=4
       TALTYP(13)=0
-      TALTYP(14)=2
+      TALTYP(14)=2   ! CELL VOLUME
       TALTYP(15)=3
       TALTYP(16)=3
       TALTYP(17)=3
@@ -97,8 +96,8 @@ C                 TALTYP=4: UNKNOWN        (?)
       TALTYP(20)=0
       TALTYP(21)=0
       TALTYP(22)=0
-      TALTYP(23)=0  ! bvin, units: cm/s
-      TALTYP(24)=0  ! parmom units: g*cm/s
+      TALTYP(23)=0  ! bv_vec, units: cm/s
+      TALTYP(24)=0  ! pmom_vec, units: g*cm/s
       TALTYP(25)=0  ! psi, units: Tesla*m
       TALTYP(26)=3  ! zi
 
@@ -186,7 +185,7 @@ cdr            not: NFTE = NPLSTI or NPLSV, resp.
 cdr  due to different density weighting.
 cdr  Full physical species range is needed even if
 cdr  "intensive" tallies Ti or Vin_VEC are made identical
-cdr  for different IPLS, e.g. EVEN IF NFRSTP(ITALI)=1
+cdr  for different IPLS, e.g. even IF NFRSTP(ITALI)=1
 
           NFTE=NFSTPI(ITALI)
           IF (NSPEZV(IPRV,1).GT.0) THEN
@@ -258,14 +257,25 @@ cdr  missing here: verify cdenmodel(k) ?
               HELPP(1:NSBOX) = EFIN(1:NSBOX)
             CASE (22)
               HELPP(1:NSBOX) = POT(1:NSBOX)
+cdr  next two tallies are vectorial tallies
             CASE (23)
+cdr K ranges from 1 to 3*NPLS, KS: 1:NPLS
+cdr BV_VEC(1:3*NPLSV)
+              KS=MOD(K,NPLS)
+              IF (KS == 0 ) KS=NPLS
+              ICO=(K-1)/NPLS  ! = 0,1,2
+              KK=ICO*NPLSV
               IF ((ICAL == 1) .AND.
-     .            (VERIFY(CDENMODEL(K),' ') == 0)) CYCLE
-              HELPP(1:NSBOX) = BVIN(MPLSV(K),1:NSBOX)
+     .            (VERIFY(CDENMODEL(KS),' ') == 0)) CYCLE
+              HELPP(1:NSBOX) = BV_VEC(KK+MPLSV(KS),1:NSBOX)
             CASE (24)
+cdr  K ranges from 1 to 3*NPLS, KS: 1:NPLS
+cdr  PMOM_VEC(1:3*NPLS)
+              KS=MOD(K,NPLS)
+              IF (KS == 0 ) KS=NPLS
               IF ((ICAL == 1) .AND.
-     .            (VERIFY(CDENMODEL(K),' ') == 0)) CYCLE
-              HELPP(1:NSBOX) = PARMOM(K,1:NSBOX)
+     .            (VERIFY(CDENMODEL(KS),' ') == 0)) CYCLE
+              HELPP(1:NSBOX) = PMOM_VEC(K,1:NSBOX)
             CASE (25)
               HELPP(1:NSBOX) = PSI(1:NSBOX)
             CASE (26)
@@ -298,8 +308,11 @@ C  IF NCLTAL(I_FINE)==I_COARSE, EVERYWHERE, THEN THERE IS ONLY ONE GRID
 
 cdr  Apr.22  coarse graining may be incorrect for Ti, VXIN,... and BVIN,
 cdr          i.e. for tallies with indirect species index addressing
+cdr  Apr.24  If no coarser grid was defined, e.g. in interfacing routines,
+cdr          then the next two options should be identical.
             if (nflagv(iprv).lt.0) then
-c  before printing: reset input tallies onto coarse (structured) grid
+c  before printing: reset (by weighted averaging) input tallies
+c                   onto coarser (structured) grid
               nr1pr  =nr1tal
               np2pr  =np2tal
               nt3pr  =nt3tal
@@ -309,7 +322,8 @@ c  before printing: reset input tallies onto coarse (structured) grid
                 ncltpr(i_fine) = ncltal(i_fine)
               enddo
             else
-c  default: print on underlying fine grid, or in case there is only one single grid
+c  no coarse graining of input tallies (default):
+c  print on underlying fine grid. Also if there is only one single grid
               nr1pr  =nr1st
               np2pr  =np2nd
               nt3pr  =nt3rd
@@ -324,6 +338,8 @@ C
 C  SET WEIGHTING FUNCTION HELPW FOR INPUT TALLY ITALI
 C  CURRENTLY INPUT TALLIES ARE GIVEN ON FINE "GEOMETRY MESH", STRUCTURE NR1ST,NP2ND,....
 C  USE NCLTPR(I) = NCELL ARRAY TO COARSE GRAIN ONTO STRUCTURED GRID.
+C  The same cell indexing is also used to score output tallies directly
+C  on coarse grained grid.
 C
             TOTALW=0.D0
             HELPW = 0.D0
@@ -339,10 +355,15 @@ c                         ! otherwise: helpp=helps
              DO IT=1,NZM
               I_FINE=IR + ((IP-1)+(IT-1)*NP2T3)*NR1P2 + NBLCKA
 C  COARSE-GRAINING OF INPUT TALLY ITAL ONTO GRID DEFINED BY NCLTPR(I-FINE),
-C  STRUCTURE NR1TAL,NP2TAL,....
-C  WHEN THERE IS ONLY ONE SINGLE GRID, THEN NCLTPR(I)==I, AND NO COARSE-GRAINING IS DONE
+C  STRUCTURE NR1TAL,NP2TAL,...
+C  IF THERE IS ONLY ONE SINGLE GRID, THEN NCLTPR(I)==I,
+C  AND NO COARSE-GRAINING IS DONE
               I=NCLTPR(I_FINE)
               SELECT CASE (ITALI)
+
+cdr  we should use TALTYP(ITALI) for the weights HELP,HELPW,
+cdr  rather than explicit coding here for each tally.
+
               CASE (1)
 C  1: ELECTR. TEMPERATURE: NE*VOLUME-WEIGHTED AVERAGES
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)*DEIN(I_FINE)*VOL(I_FINE)
@@ -357,9 +378,8 @@ cdr  here K also must range from 1 to NPLSI,  not only to NPLSTI
 C  3,4: PARTICLE DENSITY PROFILES: VOLUME-WEIGHTED AVERAGES
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)*VOL(I_FINE)
                 HELPW(I)=HELPW(I)+VOL(I_FINE)
-              CASE (5:7,23)
+              CASE (5:7)
 C  5,6,7: ION DRIFT VELOCITY: NI(K)*VOLUME-WEIGHTED AVERAGES
-C  23: FLOW VELOCITY PARALLEL B
                 HELPP(I)=HELPP(I)+
      .                   HELPS(I_FINE)*DIIN(K,I_FINE)*VOL(I_FINE)
                 HELPW(I)=HELPW(I)+DIIN(K,I_FINE)*VOL(I_FINE)
@@ -379,7 +399,7 @@ C  14: CELL VOLUME  = UNWEIGHTED SUM
                 HELPW(I)=1.D0
               CASE (12,15)
 C  12: ADDITIONAL TALLY (NO.12)
-C  15: WEIGHT FUNCTION  (NO.15)
+C  15: WEIGHT WINDOW FUNCTION  (NO.15)
 C  "1 - WEIGHTED" AVERAGES, = ARITHM. MEAN
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)
                 HELPW(I)=HELPW(I)+1.D0
@@ -399,12 +419,22 @@ C  22: (ELECTRIC) POTENTIAL
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)
                 HELPW(I)=HELPW(I)+1.D0
                 IF (NSTGRD(I).GT.0) HELPW(I)=0.D0
-              CASE (24)
-C  24) PARALLEL TO B FLOW MOMENTUM
-cdr Jan.22: bug fix. weighting was missing
+              CASE (23)
+C  23: FLOW VELOCITY WRT. B
+                KS=MOD(K,NPLSI)
+                IF (KS == 0 ) KS=NPLSI
                 HELPP(I)=HELPP(I)+
-     .                   HELPS(I_FINE)*DIIN(K,I_FINE)*VOL(I_FINE)
-                HELPW(I)=HELPW(I)+DIIN(K,I_FINE)*VOL(I_FINE)
+     .                   HELPS(I_FINE)*DIIN(KS,I_FINE)*VOL(I_FINE)
+                HELPW(I)=HELPW(I)+DIIN(KS,I_FINE)*VOL(I_FINE)
+              CASE (24)
+C  24: MOMENTUM FLOW VECTOR, : NI(K)*VOLUME-WEIGHTED AVERAGES
+cdr for tally 24 K ranges from 1 to 3*NPLS
+cdr Jan.22:  weighting was missing. Now corrected for this tally
+                KS=MOD(K,NPLSI)
+                IF (KS == 0 ) KS=NPLSI
+                HELPP(I)=HELPP(I)+
+     .                   HELPS(I_FINE)*DIIN(KS,I_FINE)*VOL(I_FINE)
+                HELPW(I)=HELPW(I)+DIIN(KS,I_FINE)*VOL(I_FINE)
                 IF (NSTGRD(I).GT.0) HELPW(I)=0.D0
               CASE (25)
 C  25) PSI
@@ -469,9 +499,8 @@ C  ION TEMPERATURE: NI(K)*VOLUME-WEIGHTED AVERAGES
 C  PARTICLE DENSITY PROFILES: VOLUME-WEIGHTED AVERAGES
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)*VOL(I_FINE)
                 HELPW(I)=HELPW(I)+VOL(I_FINE)
-              CASE (5:7,23)
+              CASE (5:7)
 C  ION DRIFT VELOCITY: NI(K)*VOLUME-WEIGHTED AVERAGES
-C  FLOW VELOCITY PARALLEL TO B FIELD
                 HELPP(I)=HELPP(I)+
      .                   HELPS(I_FINE)*DIIN(K,I_FINE)*VOL(I_FINE)
                 HELPW(I)=HELPW(I)+DIIN(K,I_FINE)*VOL(I_FINE)
@@ -491,7 +520,7 @@ C  CELL VOLUME  = UNWEIGHTED SUM
                 HELPW(I)=1.D0
               CASE (12,15)
 C  ADDITIONAL TALLY (NO.12)
-C  WEIGHT FUNCTION  (NO.15)
+C  WEIGHT WINDOW FUNCTION  (NO.15)
 C  "1 - WEIGHTED" AVERAGES, = ARITHM. MEAN
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)
                 HELPW(I)=HELPW(I)+1.D0
@@ -511,12 +540,25 @@ C  (ELECTRIC) POTENTIAL
                 HELPP(I)=HELPP(I)+HELPS(I_FINE)
                 HELPW(I)=HELPW(I)+1.D0
                 IF (NSTGRD(I).GT.0) HELPW(I)=0.D0
-              CASE (24)
-C  PARALLEL TO B FLOW MOMENTUM
-cdr Jan.22: bug fix, weighting was missing
+              CASE (23)
+C  FLOW VELOCITY VECTOR wrt B FIELD
+cdr K ranges from 1 to 3*NPLS
+                KS=MOD(K,NPLS)
+                IF (KS == 0 ) KS=NPLS
+cdr weighting is the same for all 3 vector components of BV_VEC
                 HELPP(I)=HELPP(I)+
-     .                   HELPS(I_FINE)*DIIN(K,I_FINE)*VOL(I_FINE)
-                HELPW(I)=HELPW(I)+DIIN(K,I_FINE)*VOL(I_FINE)
+     .                   HELPS(I_FINE)*DIIN(KS,I_FINE)*VOL(I_FINE)
+                HELPW(I)=HELPW(I)+DIIN(KS,I_FINE)*VOL(I_FINE)
+                IF (NSTGRD(I).GT.0) HELPW(I)=0.D0
+              CASE (24)
+C  MOMENTUM FLOW VECTOR wrt. B field
+cdr for tally 24 K ranges from 1 to 3*NPLS
+cdr Jan.22:  weighting was missing, Now corrected for this tally
+                KS=MOD(K,NPLS)
+                IF (KS == 0 ) KS=NPLS
+                HELPP(I)=HELPP(I)+
+     .                   HELPS(I_FINE)*DIIN(KS,I_FINE)*VOL(I_FINE)
+                HELPW(I)=HELPW(I)+DIIN(KS,I_FINE)*VOL(I_FINE)
                 IF (NSTGRD(I).GT.0) HELPW(I)=0.D0
               CASE (25)
 C  PSI
@@ -577,7 +619,8 @@ C  SAME FOR TALLY NTALO: CELL VOLUME
 C
             IF (TALTOT.EQ.0.D0) GOTO 118
 
-C   PRINT TALLY, USING UNDERLYING COARSE GRID
+C   PRINT TALLY.
+C   IN CASE NFLAGV<0: USING UNDERLYING COARSER GRID
             IF (ITALI.NE.NTALO) THEN
               CALL EIRENE_PRTTAL(TXTPLS(K,ITALI),TXTPSP(K,ITALI),
      .                    TXTPUN(K,ITALI),

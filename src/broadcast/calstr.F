@@ -48,7 +48,7 @@ C> - tallies
       USE EIRMOD_COMPRT, ONLY: ISTRA
       USE EIRMOD_CPES, ONLY: NEED_CALSTR, CALC_STRATUM,
      .                       GET_STRATUM_COMM, I_AM_LEADER,
-     ,                       STRATEGY_BALANCED,
+     ,                       STRATEGY_BALANCED, STRATEGY_IMPROVED,
      ,                       WORK_DISTRIBUTION_STRATEGY
       USE EIRMOD_CSDVI, ONLY: NSIGI_SPC, SDVI1, SDVI2, SIGMAC, SGMCS
       USE EIRMOD_COUTAU
@@ -69,7 +69,7 @@ C> - tallies
       logical :: lhelpa(0:natm), lhelpm(0:nmol), lhelpi(0:nion),
      .           lhelpp(0:npls), lhelpph(0:nphot)
       external :: eirene_calstr_usr, eirene_masage, eirene_exit_own
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_reduce
 #endif
 
@@ -93,7 +93,8 @@ C Need to clarify what eirene_calstr_usr does with my_pe_gr.
           call eirene_exit_own(1)
         end if
 
-        if (work_distribution_strategy == STRATEGY_BALANCED) then
+        if (work_distribution_strategy == STRATEGY_BALANCED .or.
+     &      work_distribution_strategy == STRATEGY_IMPROVED) then
           call eirene_calstr_buffered(calstr_comm, my_pe_gr,
      &                                I_am_leader(istra))
           ! Note that if eirene_calstr_usr has any variables to reduce,
@@ -103,9 +104,6 @@ C Need to clarify what eirene_calstr_usr does with my_pe_gr.
           ! call eirene_calstr_usr (my_pe_gr, calstr_comm)
           return
         end if
-
-        mxdim = max(nvoltl,nsrftl,nsd,nsdw,
-     .              nmoli+1,natmi+1,nioni+1,nphoti+1,nplsi+1)
 
 cdr missing: wtotph ??
 
@@ -209,24 +207,23 @@ c  energy balance tallies: from bulk (ipls) to species a,m,i,ph,pl
      .       mpi_double_precision,mpi_sum,0,calstr_comm,ier1)
         if (my_pe_gr==0) EPPLI(0:nplsi,istra) = helpp(0:nplsi)
 
-C
-C
 c  all volume-averaged tallies: estimv
-        allocate (helpv(nrtal+1), dummyv(nrtal+1))
-        do ir=1,nvoltl
-          dummyv(1:nrtal) = estimv(ir,1:nrtal)
-          call mpi_reduce(dummyv,helpv,nrtal,
+        if (my_pe_gr==0) then
+          call mpi_reduce(MPI_IN_PLACE,estimv,nvoltl*nrtal,
      .         mpi_double_precision,mpi_sum,0,calstr_comm,ier1)
-          if (my_pe_gr==0) estimv(ir,1:nrtal) = helpv(1:nrtal)
-        end do
+        else
+          call mpi_reduce(estimv,estimv,nvoltl*nrtal,
+     .         mpi_double_precision,mpi_sum,0,calstr_comm,ier1)
+        end if
 
 c  all surface-averaged tallies: estims
-        do ir=1,nsrftl
-          dummys(1:nlmpgs) = estims(ir,1:nlmpgs)
-          call mpi_reduce(dummys,helps,nlmpgs,
+        if (my_pe_gr==0) then
+          call mpi_reduce(MPI_IN_PLACE,estims,nsrftl*nlmpgs,
      .         mpi_double_precision,mpi_sum,0,calstr_comm,ier1)
-          if (my_pe_gr==0) estims(ir,1:nlmpgs) = helps(1:nlmpgs)
-        end do
+        else
+          call mpi_reduce(estims,estims,nsrftl*nlmpgs,
+     .         mpi_double_precision,mpi_sum,0,calstr_comm,ier1)
+        end if
 
 c  all energy-resolved ("spectra") tallies: estiml%spc
 cdr  different treatment because tallies and their variances are mixed
@@ -260,6 +257,9 @@ c  standard deviation of energy-resolved "spectra": estiml%sdv,...?
 
           deallocate (helpest)
         end do   !nadspc
+
+        mxdim = max(nrtal+1, ncv)
+        allocate (helpv(mxdim), dummyv(mxdim))
 
 C  standard deviation of volume-averaged tallies. sdvi1: sigma, sgms
         if (nsd > 0) then
@@ -310,7 +310,6 @@ cdr in case of nrtal < ncv: crash ?
         end if
 
         mxdim = max (nmoli+1,natmi+1,nioni+1,nphoti+1,nplsi+1)
-
         allocate (lhelp(mxdim))
 
         call mpi_reduce(LOGMOL(0:nmoli,ISTRA),lhelpm,NMOLI+1,

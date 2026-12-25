@@ -52,6 +52,7 @@ cdr            tbd: call eirene_skip_read_comments: not yet implemented here.
 cdr  Aug. 20 : remove PART_NAME, BULK_NAME,... fix NSTRA, NSRFS,..
 C
       SUBROUTINE EIRENE_FIND_PARAM_JSON
+#ifndef NO_JSON
 C
 C   SET DIMENSIONS (PARAMETERS) FOR ALLOCATABLE ARRAYS (TALLIES, GRIDS, ETC..) AND SET SOME FURTHER DEFAULT VALUES
 C
@@ -68,6 +69,8 @@ C
      .                          NSRPR, NVLPR, NHD6, NPLSTI, NPLSV,
      .                          NREAC_LINES, IFOFF, NBMAX, NGITT,
      .                          NKNOTS, NTRIS
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: EIRENE_NCOUT_SET,
+     .                                EIRENE_NCOUT_EARLY
       USE EIRMOD_CTRCEI, ONLY: TRCAMD, TRCINT,
      .                         EIRENE_ALLOC_CTRCEI
       USE EIRMOD_CINIT, ONLY: DBFNAME, DBHANDLE, NDBNAMES,
@@ -78,6 +81,7 @@ C
      .                         NMASSA, NCHARA, NMASSM, NMASSI, NCHARI,
      .                         NCHRGI, LKINDI, COMUSR_FIRST_PASS
       USE EIRMOD_COMSOU, ONLY: NSTRAI
+      USE EIRMOD_COMNNL, ONLY: NPRNLI
       USE EIRMOD_COMPRT, ONLY: IUNOUT
       USE EIRMOD_CLOGAU, ONLY: NLWRMSH, NLSPCSCL, EIRENE_ALLOC_CLOGAU,
      .                         NLSPCSCL_ON, NLSOLEDGE
@@ -103,7 +107,7 @@ C
         END SUBROUTINE EIRENE_IF0PRM_JSON
       END INTERFACE
 c
-      integer :: nstsi, j, nprnli, nlimi
+      integer :: nstsi, j, nlimi
       INTEGER :: INDPRO(12)
       LOGICAL :: NLSCL, NLTEST, NLANA, NLDRFT, NLCRR, NLERG, NLIDENT,
      .           NLONE, NLMOVIE, NLCASCAD, NLDFST,
@@ -1236,6 +1240,11 @@ C  ERGODIC OPTION NEEDS PRINTOUT AT LEAST FROM TIME HORIZON
 
       call json%get(p,'TRCAMD',trcamd,found)
       call json%get(p,'TRCINT',trcint,found)
+      call json%get(p,'NETCDF_OUTPUT',i,found)
+      if (found) call eirene_ncout_set('NETCDF_OUTPUT',i)
+      call json%get(p,'NETCDF_APPEND',i,found)
+      if (found) call eirene_ncout_set('NETCDF_APPEND',i)
+      call eirene_ncout_early
 
 C  ERGODIC OPTION NEEDS PRINTOUT OF VOLUME, AND ONE, TWO OR THREE FURTHER TALLIES AT LEAST
       IF (NLERG) NVLPR=MAX(4,NVLPR)
@@ -1422,6 +1431,19 @@ C  ERGODIC OPTION NEEDS PRINTOUT AT LEAST FROM TIME-HORIZON
       IF (NPRMUL > 1) NPRNLI = NPRNLI * NPRMUL
       NPRNL = MAX(NPRNL,NPRNLI)
 
+      IF (NPRNL.LE.0.OR.NTIME.EQ.0) THEN
+C  TURN OFF TIME DEP MODE IF EITHER NTIME=0 OR NPRNL=0
+        IF (NPRNL.GT.0) THEN
+          WRITE (IUNOUT,*) 'TIME DEP. MODE TURNED OFF, BECAUSE NTIME=0'
+          NPRNLI=0
+          NPRNL=0
+        ENDIF
+        IF (NTIME.GT.0) THEN
+          WRITE (IUNOUT,*) 'TIME DEP. MODE TURNED OFF, BECAUSE NPRNL=0'
+          NTIME=0
+        ENDIF
+      ENDIF
+
 !PB if NTIME >= 1 NSTRAI has been increased already
 !PB therefore if NPRNLI <=0 reduce NSTRAI and NSTRA
       if (NTIME.GE.1.AND.NPRNLI <= 0) THEN
@@ -1488,6 +1510,15 @@ cdr  some parameters may have gotten changed in IF0PRM, case-specific
 
 
 !******************************************************************************
+#else
+      USE EIRMOD_COMPRT, ONLY: IUNOUT
+      IMPLICIT NONE
+      EXTERNAL :: EIRENE_EXIT_OWN
 
+      WRITE(IUNOUT,*) 'ATTEMPTING TO READ JSON FORMAT INPUT'
+      WRITE(IUNOUT,*) 'BUT CODE IS NOT LINKED TO THE JSON LIBRARY!'
+      CALL EIRENE_EXIT_OWN(1)
+      RETURN
+#endif
 
       END SUBROUTINE EIRENE_FIND_PARAM_JSON

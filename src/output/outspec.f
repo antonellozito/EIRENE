@@ -1,3 +1,5 @@
+cdr  Mar. 24 :  correcting text of quoted units of spectra, in printout.
+cdr             Energy spectra are per eV, not per bin.
 cdr  25.08.15:  formated spectrum printout improved
 cdr  26.09.14:  commments, units added
 cdr  oct.2014:  parameter istr (stratum number) in argument list
@@ -26,7 +28,7 @@ cdr  oct.2014:  parameter istr (stratum number) in argument list
       INTEGER :: IOUT, ISPC, I, IT, IE, IEND, IINI, D
       REAL(DP) :: EN,EN1,EN2
       CHARACTER(10) :: TEXTYP(0:4)
-      CHARACTER(8) :: UNITINT(1:3), UNITOUT
+      CHARACTER(8) :: UNITINT(1:3), UNITVOL(1:3), UNITOUT
       EXTERNAL :: EIRENE_LEER
 
 C  SPECTRA
@@ -42,14 +44,20 @@ cdr   OPEN (UNIT=IOUT,FILE='spectra.out')
       TEXTYP(3) = 'TEST IONS '
       TEXTYP(4) = 'BULK IONS '
 
+cdr units of energy integrated totals
       UNITINT(1)= '(AMP)   '
       UNITINT(2)= '(WATT)  '
+      UNITINT(3)= '(DYN)   '
+      UNITVOL(1)= '(#/CM3) '
+      UNITVOL(2)= '(EV/CM3)'
+      UNITVOL(3)= '(MOM.)  '
       UNITOUT   = '(?)     '
 
       IADTYP(0:4) = (/ 0, NSPH, NSPA, NSPAM, NSPAMI /)
 
       DO ISPC=1,NADSPC
-        I = ESTIML(ISPC)%ISPCSRF
+        I  = ESTIML(ISPC)%ISPCSRF  !  no. of scoring cell
+                                   !      or scoring surface
         IT = ESTIML(ISPC)%ISPCTYP
 
         WRITE (IOUT,*)
@@ -66,24 +74,26 @@ c  surface-averaged spectra
             WRITE (IOUT,'(A,A,I6)') ' SPECTRUM CALCULATED FOR',
      .                     ' ADDITIONAL SURFACE ',I
           END IF
+
           IF (ESTIML(ISPC)%IDIREC > 0) THEN
 cdr  this option apparently does not exist yet, in update_spectrum
             WRITE (iunout,'(A,3(ES12.4,A1))')
      .      ' IN DIRECTION (',ESTIML(ISPC)%SPCVX,',',
      .      ESTIML(ISPC)%SPCVY,',',ESTIML(ISPC)%SPCVZ,')'
           END IF
+
           IF (IT == 1) THEN
             WRITE (IOUT,'(A,A)') ' TYPE OF SPECTRUM : ',
-     .                'INCIDENT PARTICLE FLUX IN AMP/BIN(EV)   '
+     .                'INCIDENT PARTICLE FLUX IN AMP/(EV)   '
             UNITOUT=UNITINT(1)
-
           ELSE IF (IT == 2) THEN
             WRITE (IOUT,'(A,A)') ' TYPE OF SPECTRUM : ',
-     .                'INCIDENT ENERGY FLUX IN WATT/BIN(EV)    '
+     .                'INCIDENT ENERGY FLUX IN WATT/(EV)    '
             UNITOUT=UNITINT(2)
           END IF
 
         ELSE IF (ESTIML(ISPC)%ISRFCLL == 1) THEN
+          UNITOUT=UNITVOL(IT)
 cdr  "cell-based spectra", scoring cell (coarse grid)
           WRITE (IOUT,'(A,A,I6)') ' SPECTRUM CALCULATED FOR',
      .                   ' SCORING CELL ',I
@@ -94,16 +104,17 @@ cdr  "cell-based spectra", scoring cell (coarse grid)
           END IF
           IF (IT == 1) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL PARTICLE DENSITY IN #/CM**3/BIN(EV)   '
+     .        'SPECTRAL PARTICLE DENSITY IN #/CM**3/(EV)   '
           ELSEIF (IT == 2) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL ENERGY DENSITY IN EV/CM**3/BIN(EV)    '
+     .        'SPECTRAL ENERGY DENSITY IN EV/CM**3/(EV)    '
           ELSEIF (IT == 3) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL MOMENTUM DENSITY IN (G*CM/S)/CM**3/BIN(EV)    '
+     .        'SPECTRAL MOMENTUM DENSITY IN (G*CM/S)/CM**3/(EV)    '
           END IF
 
         ELSE IF (ESTIML(ISPC)%ISRFCLL == 2) THEN
+          UNITOUT=UNITVOL(IT)
 cdr  "cell-based spectra", geometry cell (fine grid)
 cdr  otherwise: identical code as above
           WRITE (IOUT,'(A,A,I6)') ' SPECTRUM CALCULATED FOR',
@@ -113,17 +124,19 @@ cdr  otherwise: identical code as above
      .      ' IN DIRECTION (',ESTIML(ISPC)%SPCVX,',',
      .      ESTIML(ISPC)%SPCVY,',',ESTIML(ISPC)%SPCVZ,')'
           END IF
+
           IF (IT == 1) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL PARTICLE DENSITY IN #/CM**3/BIN(EV)   '
+     .        'SPECTRAL PARTICLE DENSITY IN #/CM**3/(EV)   '
           ELSEIF (IT == 2) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL ENERGY DENSITY IN EV/CM**3/BIN(EV)    '
+     .        'SPECTRAL ENERGY DENSITY IN EV/CM**3/(EV)    '
           ELSEIF (IT == 3) THEN
             WRITE (iunout,'(A20,A)') ' TYPE OF SPECTRUM : ',
-     .        'SPECTRAL MOMENTUM DENSITY IN (G*CM/S)/CM**3/BIN(EV)    '
+     .        'SPECTRAL MOMENTUM DENSITY IN (G*CM/S)/CM**3/(EV)    '
           END IF
         END IF
+c................................................................
 
         WRITE (IOUT,'(A20,A9)') ' TYPE OF PARTICLE : ',
      .         TEXTYP(ESTIML(ISPC)%IPRTYP)
@@ -149,7 +162,7 @@ cdr  otherwise: identical code as above
      .         ESTIML(ISPC)%SPCMAX
           WRITE (IOUT,'(A)') ' LINEAR SPACING'
         END IF
-        WRITE (IOUT,'(A20,4x,I6)') ' NUMBER OF BINS     ',
+        WRITE (IOUT,'(A16,4x,I6)') ' NUMBER OF BINS ',
      .         ESTIML(ISPC)%NSPC
         CALL EIRENE_LEER(1)
 C  HEADER DONE.
@@ -164,7 +177,7 @@ C  FORMATTED PRINTOUT OF SPECTRA STARTS HERE
           IF (NSIGI_SPC == 0) THEN
 C  STANDARD DEVIATION IS NOT AVAILABLE
             WRITE (IOUT,'(A6,3A12)') '  BIN ',
-     .                  '  B-LEFT    ','  B-RIGHT   ','  FLUX/BIN  '
+     .                  '  B-LEFT(EV)',' B-RIGHT(EV)','    TALLY/EV'
             DO IE=IINI,IEND
 C  DEAL WITH ENERGY BIN NO. IE
 C  central energy bin value
@@ -200,7 +213,7 @@ c
 C  STANDARD DEVIATION IS AVAILABLE
 C
             WRITE (IOUT,'(A6,3A12,A14)') '  BIN ',
-     .                  '  B-LEFT    ','  B-RIGHT   ','  FLUX/BIN  ',
+     .                  '  B-LEFT(EV)',' B-RIGHT(EV)','    TALLY/EV',
      .                  '  STD.DEV. (%)'
             DO IE=IINI,IEND
 C  DEAL WITH ENERGY BIN NO. IE
@@ -236,6 +249,7 @@ c  first and last bin: all the fluxes outside specified spectral range
             END DO
 
           END IF
+
 chk Legendre polynomial expansion tallies of angular spectra for each bin
           IF (ESTIML(ISPC)%ISPCOPT==2) THEN
             IF (I > NLIM) THEN

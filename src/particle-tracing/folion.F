@@ -27,7 +27,7 @@ C         WG. COLL EST. ON 1ST FLIGHT AFTER BIRTH.
 C  Sept 05: also vel=velpar before call  to ...col  routines.
 !PB 12.01.06: calls to UPDATE_SPECTRUM introduced for cell-based spectra
 !PB 18.04.06: xstorv=0 in "vacuum region" added
-!DR  4.08.06: check v_par=0, otherwise stop trajectory (lable 992)
+!DR  4.08.06: check v_par=0, otherwise stop trajectory (label 992)
 !DR 10.08.06: cut-off Ti with T_vac for collision frequency, for
 !             ion tracing in vacuum region
 !PB 28.09.06: sg corrected for levgeo=4 and levgeo=5
@@ -138,9 +138,10 @@ C
       use eirmod_upcusr
 
       IMPLICIT NONE
-
-C     REAL(DP) :: a,aa,aaa
+cdr  for testing coulomb collision frequencies
+c     REAL(DP) :: a,aa,aaa
 c     REAL(DP) :: fnueqi,fnueqi_1,fnueqi_2
+
       REAL(DP) :: CFLAG(7,MSTOR0)
       REAL(DP) :: AX(2), DIST
       REAL(DP) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
@@ -159,7 +160,8 @@ c     REAL(DP) :: fnueqi,fnueqi_1,fnueqi_2
      .           ICO, NLI, NLE, JCOL, NRC,
      .           NRCOLD, IPLTI, I, IM, ICOUN,
      .           EIRENE_LEARC2, COLTYP,
-     .           indf, NJUMP_EMC3 = 0, IRET, IRT_STAT, KK
+     .           indf, NJUMP_EMC3 = 0, IRET, IRT_STAT, KK,
+     .           NEVNT_DUMMY
       LOGICAL :: LCNDEXP
       EXTERNAL :: EIRENE_CLLTST, EIRENE_ESCAPE, EIRENE_FOLSTAT_ION,
      .            EIRENE_FPATH, EIRENE_FPKCOL, EIRENE_NEWFIELD,
@@ -177,6 +179,8 @@ c  IC_NEUT, IC_ION: counter for generations within static loop
       IC_ION=IC_NEUT
 C  XGENER: COUNTER FOR GENERATION LIMIT
       LCART=.TRUE.
+C  NEVNT: EVENT COUNTER, NOT IN USE FOR TEST IONS
+      NEVNT_DUMMY=0
 
   100 LGPART=.TRUE.
       IC_ION=IC_ION+1
@@ -220,8 +224,8 @@ c  find B field in cell NCELL: return cartesian B field vectors in module CFPLK
 
 C  SIGPAR: SIGN OF PARALLEL VELOCITY WITH RESPECT TO B
 c  calculating the angle between full velocity and B field
-c  BBX, BBY, BBZ are normalized!
-      VCOS = VELX*BBX + VELY*BBY + VELZ*BBZ
+c  BX, BY, BZ are normalized!
+      VCOS = VELX*BX(0) + VELY*BY(0) + VELZ*BZ(0)
       IF (ABS(VCOS).LT.EPS30) GOTO 992
       SIGPAR=SIGN(1._DP,VCOS)
       VELPAR=ABS(VEL*VCOS)
@@ -237,9 +241,9 @@ c  APPROXIMATION A)
 c  use B field line as trajectory
 c  VLXPAR,VLYPAR,VLZPAR gives the direction of the full parallel velocity
 c  in Cartesian coordinates - absolute value is not correct!!!
-      VLXPAR=SIGPAR*BBX
-      VLYPAR=SIGPAR*BBY
-      VLZPAR=SIGPAR*BBZ
+      VLXPAR=SIGPAR*BX(0)
+      VLYPAR=SIGPAR*BY(0)
+      VLZPAR=SIGPAR*BZ(0)
 c  VL_PAR: parallel unit speed vector, VL_PAR = SIG*B
 c  VL_PAR = (/ VLXPAR, VLYPAR, VLZPAR /)
 
@@ -587,7 +591,7 @@ CCC  210 CONTINUE
 C
       CALL EIRENE_TIME_TO_STANDARD_SURFACE
      .    (TL, TF, TT, TS, ZDT1, ZT, ZTST,
-     .     VELXS, VELYS, VELZS, VELS, ISRFCL, IRET)
+     .     VELXS, VELYS, VELZS, VELS, ISRFCL, IRET, NEVNT_DUMMY)
       IF (IRET /= 0) GOTO 995
 C
       IF (ZTST.GE.1.D30) GOTO 990
@@ -673,7 +677,7 @@ C
         LCART=.TRUE.
       ENDIF
 C
-  213 CONTINUE
+  213 CONTINUE   ! EXIT FROM NCOU LOOP DUE TO COLLISION AT JCOL=JJ
       NCOUS=NCOU
       NCOU=JJ
 
@@ -1294,7 +1298,7 @@ C
       CALL EIRENE_MASAGE('ERROR IN FOLION, PROJECTION TO V_PAR, V_PERP')
       CALL EIRENE_MASAGE
      .  ('PROBABLY ILL-DEFINED B FIELD WRT. PARTICLE SPEED')
-      WRITE (iunout,*) 'BBX,BBY,BBZ ',BBX,BBY,BBZ
+      WRITE (iunout,*) 'BX(0),BY(0),BZ(0) ',BX(0),BY(0),BZ(0)
       ZT=0.
       GOTO 9951
 
@@ -1530,21 +1534,21 @@ C
       USE EIRMOD_RANF, ONLY: RANF_EIRENE
       IMPLICIT NONE
       REAL(DP), INTENT(IN) :: X,Y,Z,VELS
-      REAL(DP) :: BVEC_1(3), VVEC(3), GYRO, BBF
+      REAL(DP) :: BVEC_1(3), VVEC(3), GYRO, BF
       INTEGER :: IND
       EXTERNAL :: EIRENE_BFIELD, EIRENE_B_PROJI
 
-      CALL EIRENE_BFIELD (NCELL, X, Y, Z, BBX, BBY, BBZ, BBF, .TRUE.)
-      BVEC = (/ BBX, BBY, BBZ /)
+      CALL EIRENE_BFIELD (NCELL, X, Y, Z, BX, BY, BZ, BF, .TRUE.)
+      BVEC = (/ BX(0), BY(0), BZ(0) /)
 
       IF (IND.LT.1) RETURN
 
 C  FIND NEW REDUCED (GUIDING CENTRE) VELOCITY, LCART=F
 C  RETAIN MODULI VEL, V_PARALLEL, V_PERP, SIGPAR,
 C  ONLY THE NEW DIRECTION (REDUCED SPEED UNIT VECTORS) ARE EVALUATED
-      VLXPAR=SIGPAR*BBX
-      VLYPAR=SIGPAR*BBY
-      VLZPAR=SIGPAR*BBZ
+      VLXPAR=SIGPAR*BX(0)
+      VLYPAR=SIGPAR*BY(0)
+      VLZPAR=SIGPAR*BZ(0)
       VELX = VLXPAR
       VELY = VLYPAR
       VELZ = VLZPAR

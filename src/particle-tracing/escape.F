@@ -1,7 +1,7 @@
 cdr march 18  : bug fix re semi-transp. surfaces.
 cdr             This intermediate bug was introduced in jan 18 commit
-cdr jan. 18   : outgoing flux tallies scored in eirene_update_surface(ind=1)
-cdr             semi-transp fluxes: score only incident and emitted current fractions
+cdr jan. 18   : outgoing flux tallies scored in eirene_update_surface(ind=1).
+cdr             Semi-transp fluxes: score only incident and emitted current fractions
 cdr             for which surfaces are NOT transparent.
 cdr             update_sptflx: different meaning of flag IND. More consistent
 cdr             now with IND-flag in other surface scoring routines.
@@ -323,6 +323,9 @@ C  ADD VELOCITY DUE TO SHEATH ACCELERATION
             VELZ=VZ/V
             E0=E0+ESHET
             VEL=SQRT(E0)*RSQDVI(IION)
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
             EELFI(IION,ISTRA)=EELFI(IION,ISTRA)+ESHET*WPR
           ELSEIF (ESHET.LT.0.D0) THEN
 C  NEGATIVELY CHARGED  IONS
@@ -339,6 +342,9 @@ C  REDUCE NORMAL VELOCITY DUE TO SHEATH REPULSION
               VELZ=VZ/V
               E0=E0+ESHET
               VEL=SQRT(E0)*RSQDVI(IION)
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
               EELFI(IION,ISTRA)=EELFI(IION,ISTRA)+ESHET*WPR
             ELSEIF (VCQ.LT.-VSHETQ) THEN
 C  CASE B2: REFLECTION AT SHEATH, NO CHANGE IN ENERGY
@@ -582,6 +588,7 @@ C
 #endif
             PRFAAT(IATM,MSURF)=PRFAAT(IATM,MSURF)+WPR
             IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -590,6 +597,15 @@ C
               LMETSPW2(1:NATM,0:NATM) => LMETSPW(NSPZTOTWS+1:NTWS_AA)
               LMETSPW2(IATM,0) = .TRUE.
               LMETSPW2(IATM,IATM) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFAAT(IATM+IATM*NATM,MSURF)=
+     .         PRFAAT(IATM+IATM*NATM,MSURF)+WPR
+              LMETSPW(NSPZTOTWS+IATM) = .TRUE.
+              LMETSPW(NSPZTOTWS+IATM+IATM*NATM) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
@@ -606,6 +622,7 @@ C
 #endif
             PRFMML(IMOL,MSURF)=PRFMML(IMOL,MSURF)+WPR
             IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -614,6 +631,15 @@ C
               LMETSPW2(1:NMOL,0:NMOL) => LMETSPW(NTWS_MA+1:NTWS_MM)
               LMETSPW2(IMOL,0) = .TRUE.
               LMETSPW2(IMOL,IMOL) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFMML(IMOL+IMOL*NMOL,MSURF)=
+     .         PRFMML(IMOL+IMOL*NMOL,MSURF)+WPR
+              LMETSPW(NTWS_MA+IMOL) = .TRUE.
+              LMETSPW(NTWS_MA+IMOL+IMOL*NMOL) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
@@ -630,6 +656,7 @@ C
 #endif
             PRFIIO(IION,MSURF)=PRFIIO(IION,MSURF)+WPR
             IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -638,6 +665,15 @@ C
               LMETSPW2(1:NION,0:NION) => LMETSPW(NTWS_IM+1:NTWS_II)
               LMETSPW2(IION,0) = .TRUE.
               LMETSPW2(IION,IION) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFIIO(IION+IION*NION,MSURF)=
+     .         PRFIIO(IION+IION*NION,MSURF)+WPR
+              LMETSPW(NTWS_IM+IION) = .TRUE.
+              LMETSPW(NTWS_IM+IION+IION*NION) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
@@ -654,6 +690,7 @@ C
 #endif
             PRFPHPHT(IPHOT,MSURF)=PRFPHPHT(IPHOT,MSURF)+WPR
             IF (NLSPCSCL_PHOT) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -662,6 +699,15 @@ C
               LMETSPW2(1:NPHOT,0:NPHOT) => LMETSPW(NTWS_PHM+1:NTWS_PHPH)
               LMETSPW2(IPHOT,0) = .TRUE.
               LMETSPW2(IPHOT,IPHOT) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)=
+     .         PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)+WPR
+              LMETSPW(NTWS_PHM+IPHOT) = .TRUE.
+              LMETSPW(NTWS_PHM+IPHOT+IPHOT*NPHOT) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFPHPHT .OR. LPRFPHPHT) LMETSPW(IPHOT) =.TRUE.
@@ -680,6 +726,7 @@ C
 #endif
               PRFAAT(IATM,MSURFG)=PRFAAT(IATM,MSURFG)+WPR
               IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -688,6 +735,15 @@ C
                 LMETSPW2(1:NATM,0:NATM) => LMETSPW(NSPZTOTWS+1:NTWS_AA)
                 LMETSPW2(IATM,0) = .TRUE.
                 LMETSPW2(IATM,IATM) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFAAT(IATM+IATM*NATM,MSURFG)=
+     .           PRFAAT(IATM+IATM*NATM,MSURFG)+WPR
+                LMETSPW(NSPZTOTWS+IATM) = .TRUE.
+                LMETSPW(NSPZTOTWS+IATM+IATM*NATM) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
@@ -704,6 +760,7 @@ C
 #endif
               PRFMML(IMOL,MSURFG)=PRFMML(IMOL,MSURFG)+WPR
               IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -712,6 +769,15 @@ C
                 LMETSPW2(1:NMOL,0:NMOL) => LMETSPW(NTWS_MA+1:NTWS_MM)
                 LMETSPW2(IMOL,0) = .TRUE.
                 LMETSPW2(IMOL,IMOL) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFMML(IMOL+IMOL*NMOL,MSURFG)=
+     .           PRFMML(IMOL+IMOL*NMOL,MSURFG)+WPR
+                LMETSPW(NTWS_MA+IMOL) = .TRUE.
+                LMETSPW(NTWS_MA+IMOL+IMOL*NMOL) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
@@ -728,6 +794,7 @@ C
 #endif
               PRFIIO(IION,MSURFG)=PRFIIO(IION,MSURFG)+WPR
               IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -736,6 +803,15 @@ C
                 LMETSPW2(1:NION,0:NION) => LMETSPW(NTWS_IM+1:NTWS_II)
                 LMETSPW2(IION,0) = .TRUE.
                 LMETSPW2(IION,IION) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFIIO(IION+IION*NION,MSURFG)=
+     .           PRFIIO(IION+IION*NION,MSURFG)+WPR
+                LMETSPW(NTWS_IM+IION) = .TRUE.
+                LMETSPW(NTWS_IM+IION+IION*NION) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
@@ -752,6 +828,7 @@ C
 #endif
               PRFPHPHT(IPHOT,MSURFG)=PRFPHPHT(IPHOT,MSURFG)+WPR
               IF (NLSPCSCL_PHOT) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -760,6 +837,15 @@ C
                 LMETSPW2(1:NPHOT,0:NPHOT)=>LMETSPW(NTWS_PHM+1:NTWS_PHPH)
                 LMETSPW2(IPHOT,0) = .TRUE.
                 LMETSPW2(IPHOT,IPHOT) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)=
+     .           PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)+WPR
+                LMETSPW(NTWS_PHM+IPHOT) = .TRUE.
+                LMETSPW(NTWS_PHM+IPHOT+IPHOT*NPHOT) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFPHPHT .OR. LPRFPHPHT) LMETSPW(IPHOT) =.TRUE.
@@ -783,9 +869,9 @@ cdr  for additional surface tallies: this is treated as re-emitted flux.
         IRET = 2
         RETURN
 C
-C  ... OR: PERFECT SPECULAR REFLECTION
+C  ... OR: PERFECT SPECULAR REFLECTION, MIRROR,
 C
-      ELSEIF (ILIIN(MSURF).EQ.3) THEN
+      ELSEIF (ILIIN(MSURF).EQ.3) THEN   ! (and here: .not ltrans)
 cdr  why no call to update_surface for emitted fluxes?
 cdr  Because already done above, under: if (iliin=3 and not ltransp)
         COSI2=-2.*(VELX*CRTX+VELY*CRTY+VELZ*CRTZ)
@@ -838,6 +924,7 @@ C
 #endif
             PRFAAT(IATM,MSURF)=PRFAAT(IATM,MSURF)+WPR
             IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -846,6 +933,15 @@ C
               LMETSPW2(1:NATM,0:NATM)=>LMETSPW(NSPZTOTWS+1:NTWS_AA)
               LMETSPW2(IATM,0) = .TRUE.
               LMETSPW2(IATM,IATM) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFAAT(IATM+IATM*NATM,MSURF)=
+     .         PRFAAT(IATM+IATM*NATM,MSURF)+WPR
+              LMETSPW(NSPZTOTWS+IATM) = .TRUE.
+              LMETSPW(NSPZTOTWS+IATM+IATM*NATM) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
@@ -862,6 +958,7 @@ C
 #endif
             PRFMML(IMOL,MSURF)=PRFMML(IMOL,MSURF)+WPR
             IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -870,6 +967,15 @@ C
               LMETSPW2(1:NMOL,0:NMOL)=>LMETSPW(NTWS_MA+1:NTWS_MM)
               LMETSPW2(IMOL,0) = .TRUE.
               LMETSPW2(IMOL,IMOL) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFMML(IMOL+IMOL*NMOL,MSURF)=
+     .         PRFMML(IMOL+IMOL*NMOL,MSURF)+WPR
+              LMETSPW(NTWS_MA+IMOL) = .TRUE.
+              LMETSPW(NTWS_MA+IMOL+IMOL*NMOL) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
@@ -886,6 +992,7 @@ C
 #endif
             PRFIIO(IION,MSURF)=PRFIIO(IION,MSURF)+WPR
             IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -894,6 +1001,15 @@ C
               LMETSPW2(1:NION,0:NION)=>LMETSPW(NTWS_IM+1:NTWS_II)
               LMETSPW2(IION,0) = .TRUE.
               LMETSPW2(IION,IION) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFIIO(IION+IION*NION,MSURF)=
+     .         PRFIIO(IION+IION*NION,MSURF)+WPR
+              LMETSPW(NTWS_IM+IION) = .TRUE.
+              LMETSPW(NTWS_IM+IION+IION*NION) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
@@ -910,6 +1026,7 @@ C
 #endif
             PRFPHPHT(IPHOT,MSURF)=PRFPHPHT(IPHOT,MSURF)+WPR
             IF (NLSPCSCL_PHOT) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURF)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -918,6 +1035,15 @@ C
               LMETSPW2(1:NPHOT,0:NPHOT)=>LMETSPW(NTWS_PHI+1:NTWS_PHPH)
               LMETSPW2(IPHOT,0) = .TRUE.
               LMETSPW2(IPHOT,IPHOT) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+              PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)=
+     .         PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURF)+WPR
+              LMETSPW(NTWS_PHM+IPHOT) = .TRUE.
+              LMETSPW(NTWS_PHM+IPHOT+IPHOT*NPHOT) = .TRUE.
+#endif
             END IF
           ENDIF
           IF (LERFPHPHT .OR. LPRFPHPHT) LMETSPW(IPHOT) =.TRUE.
@@ -936,6 +1062,7 @@ C
 #endif
               PRFAAT(IATM,MSURFG)=PRFAAT(IATM,MSURFG)+WPR
               IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFAAT2(1:NATM,0:NATM) => PRFAAT(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -944,6 +1071,15 @@ C
                 LMETSPW2(1:NATM,0:NATM)=>LMETSPW(NSPZTOTWS+1:NTWS_AA)
                 LMETSPW2(IATM,0) = .TRUE.
                 LMETSPW2(IATM,IATM) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFAAT(IATM+IATM*NATM,MSURFG)=
+     .           PRFAAT(IATM+IATM*NATM,MSURFG)+WPR
+                LMETSPW(NSPZTOTWS+IATM) = .TRUE.
+                LMETSPW(NSPZTOTWS+IATM+IATM*NATM) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFAAT .OR. LPRFAAT) LMETSPW(NSPH+IATM) =.TRUE.
@@ -960,6 +1096,7 @@ C
 #endif
               PRFMML(IMOL,MSURFG)=PRFMML(IMOL,MSURFG)+WPR
               IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFMML2(1:NMOL,0:NMOL) => PRFMML(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -968,6 +1105,15 @@ C
                 LMETSPW2(1:NMOL,0:NMOL)=>LMETSPW(NTWS_MA+1:NTWS_MM)
                 LMETSPW2(IMOL,0) = .TRUE.
                 LMETSPW2(IMOL,IMOL) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFMML(IMOL+IMOL*NMOL,MSURFG)=
+     .           PRFMML(IMOL+IMOL*NMOL,MSURFG)+WPR
+                LMETSPW(NTWS_MA+IMOL) = .TRUE.
+                LMETSPW(NTWS_MA+IMOL+IMOL*NMOL) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFMML .OR. LPRFMML) LMETSPW(NSPA+IMOL) =.TRUE.
@@ -984,6 +1130,7 @@ C
 #endif
               PRFIIO(IION,MSURFG)=PRFIIO(IION,MSURFG)+WPR
               IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFIIO2(1:NION,0:NION) => PRFIIO(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -992,6 +1139,15 @@ C
                 LMETSPW2(1:NION,0:NION)=>LMETSPW(NTWS_IM+1:NTWS_II)
                 LMETSPW2(IION,0) = .TRUE.
                 LMETSPW2(IION,IION) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFIIO(IION+IION*NION,MSURFG)=
+     .           PRFIIO(IION+IION*NION,MSURFG)+WPR
+                LMETSPW(NTWS_IM+IION) = .TRUE.
+                LMETSPW(NTWS_IM+IION+IION*NION) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFIIO .OR. LPRFIIO) LMETSPW(NSPAM+IION) =.TRUE.
@@ -1008,6 +1164,7 @@ C
 #endif
               PRFPHPHT(IPHOT,MSURFG)=PRFPHPHT(IPHOT,MSURFG)+WPR
               IF (NLSPCSCL_PHOT) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PRFPHPHT2(1:NPHOT,0:NPHOT) => PRFPHPHT(:,MSURFG)
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP ATOMIC
@@ -1016,6 +1173,15 @@ C
                 LMETSPW2(1:NPHOT,0:NPHOT)=>LMETSPW(NTWS_PHI+1:NTWS_PHPH)
                 LMETSPW2(IPHOT,0) = .TRUE.
                 LMETSPW2(IPHOT,IPHOT) = .TRUE.
+#else
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC
+#endif
+                PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)=
+     .           PRFPHPHT(IPHOT+IPHOT*NPHOT,MSURFG)+WPR
+                LMETSPW(NTWS_PHM+IPHOT) = .TRUE.
+                LMETSPW(NTWS_PHM+IPHOT+IPHOT*NPHOT) = .TRUE.
+#endif
               END IF
             ENDIF
             IF (LERFPHPHT .OR. LPRFPHPHT) LMETSPW(IPHOT) =.TRUE.
@@ -1216,9 +1382,9 @@ C  UPDATE TOTAL SPUTTERED FLUXES IN CASE OF UNKNOWN SPECIES INDEX FOR SPUTTERED 
 C  IF ISSPT... GT.0 ('EMITTED SPECIES KNOWN') THEN SPUTTERED FLUXES WILL BE UPDATED BELOW,
 C                                             AND SPUTTERED PARTICLES MAY BE FOLLOWED
         IF (WGHTSP.GT.0..AND.ISSPTP.EQ.0)
-     .    CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSP,1)
+     .    CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSP,1)
         IF (WGHTSC.GT.0..AND.ISSPTC.EQ.0)
-     .    CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSC,1)
+     .    CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSC,1)
 C
         IF (WGHTSP.GT.0..AND.ISSPTP.GT.0) THEN
 C  PHYSICAL SPUTTERING, RESTORE PHYSICALLY SPUTTERED PARTICLE PARAMETERS
@@ -1241,7 +1407,7 @@ C
 C
 C  ITYP_OLD.NE.ITNEW=ITYP POSSIBLE
 C
-          CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSP,2)
+          CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSP,2)
 
           IND=2
           IF (NADSI.GE.1) CALL EIRENE_UPSUSR (WGHTSP,IND)
@@ -1259,7 +1425,7 @@ C  SPLITTING
 C
           IF (NLEVEL.GE.MAXLEVEL) THEN
             WRITE (iunout,*) 'SPLITTING ABANDONED FOR PART. NO. ',NPANU
-            WRITE (iunout,*) 'CASCADE OVERFLOW: NEVEL: ',NLEVEL
+            WRITE (iunout,*) 'CASCADE OVERFLOW: NLEVEL: ',NLEVEL
 C   SPUTTERED PARTICLE HAS SCORED, BUT WILL NOT BE FOLLOWED
             GOTO 4711
           ENDIF
@@ -1300,7 +1466,7 @@ C
           VELZ=VZSPTC
 C  ITYP_OLD.NE.ITNEW=ITYP POSSIBLE
 C
-          CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,WGHTSC,2)
+          CALL EIRENE_UPDATE_SPTFLX (ITYP_OLD,IOLD,WGHTSC,2)
 
           IND=2
           IF (NADSI.GE.1) CALL EIRENE_UPSUSR (WGHTSC,IND)
@@ -1319,7 +1485,7 @@ C
 
           IF (NLEVEL.GE.MAXLEVEL) THEN
             WRITE (iunout,*) 'SPLITTING ABANDONED FOR PART. NO. ',NPANU
-            WRITE (iunout,*) 'CASCADE OVERFLOW: NEVEL: ',NLEVEL
+            WRITE (iunout,*) 'CASCADE OVERFLOW: NLEVEL: ',NLEVEL
 C   SPUTTERED PARTICLE HAS SCORED, BUT WILL NOT BE FOLLOWED
             GOTO 4712
           ENDIF
@@ -1381,7 +1547,7 @@ cdr  surface model for particles type 0 ("photons")
      .               ISRF(ISPZ,MSURF),ISRT(ISPZ,MSURF))
         ISPZ=ISPEZ(ITYP,IPHOT,IATM,IMOL,IION,IPLS)
         IF (LGPART) THEN
-cdr  switch part info ?  tbd      
+          CALL EIRENE_SWITCH_PARTINFO
         ELSE
           WEIGHT=0.
         ENDIF

@@ -40,8 +40,6 @@ cdr  tbd:  check storage on copv, whenever used.
 cdr  jan.17
 cdr  epel(nrad)      --> epel_cop(nrad)
 cdr  cppv(ncpv,nrad) --> mppl_cop(npls,nrad), for notational consistency
-c    also done        :  cpvoda(ncpv,...) --> cpvoda(npls,...). perhaps 'ncpv' can go out??
-C    to be done          CPPVS            --> mppls_cop
 c    new: write file of triang. data for idl plotting tool.
 
 cdr  to be done: check handling of paat and pppl_cop for wrneutral.
@@ -73,6 +71,9 @@ c            code was correct in solps4.3, and garching versions of couple_b2/b2
 cdr March 18: new variable LCOARSE: maintain underlying coarse structured grid, scoring
 cdr           on coarse grid (NCLTAL array). Otherwise: only fine (triangular) grid structure
 cdr Mar 18:  ELTEST from couple_Tria
+cdr Jan 22:  vectorial momentum exchange tallies MAPL_VEC....
+cdr          received from EIRENE.
+cdr          ... plus some notational cleanup
 c......................................................................................
 
 
@@ -169,11 +170,12 @@ C  NEUTRAL SOURCE TERMS: SNI,SMO,SEE,SEI (EIRENE ---> BRAAMS)
       USE EIRMOD_CPES
       USE EIRMOD_SHEATH
       USE EIRMOD_OPENFILE, ONLY: EIRENE_OPENFILE
+#ifndef NO_JSON
       USE EIRMOD_JSON
 
       use json_module           !IGNORE
      .    , lk => json_lk, rk => json_rk, ik => json_ik, ck => json_ck
-
+#endif
       IMPLICIT NONE
 
       PRIVATE
@@ -216,7 +218,7 @@ c Aug 22: ...both: mppl and epel tallies do not exist so far.
 C
 c  for short cycle correction terms, in vol. rec. strata.
       REAL(DP), ALLOCATABLE, SAVE ::
-     .            PPLODA(:,:), CPVODA(:,:),
+     .            PPLODA(:,:), MPLODA(:,:),
      .            EPLODA(:,:), EPEODA(:)
 
       real(dp), allocatable :: save_estimv(:,:), save_estims(:,:)
@@ -275,13 +277,15 @@ C
       INTEGER, SAVE :: IO29, IO, IMF
       INTEGER :: N, I, J, K, L, IX, IY, IXI, IXE, IXNI, JPLS, JUN,
      I           IREAD, IS, IS1, ISC, ISC1, ISC2, ISCS, ISTS, ISTR,
-     I           IT, IN, IP, IP1, IR, IR1, IPRT, NTGPRI,
+     I           IT, IN, IP, IP1, IR, IR1, IPRT, IISO, NTGPRI,
      I           ICOADD, ICOSCR, ICOG, ICOU, IDUMMY, IERROR,
      I           ITRI, NBAR, NUMSI, NBARSI,
-     I           IUNIN_SAVE, IUSROUT
+     I           IUNIN_SAVE
+#ifndef NO_JSON
       INTEGER :: JS
+#endif
       REAL(DP) :: PX, PY, TX, TY, VS, VT,
-     R            VSX, VSY, VTX, VTY, VPRO, XMUE, TEST,
+     R            VSX, VSY, VTX, VTY, VPRO,
      R            ALE, ALW, ALN, ALS, ALX, AL
       REAL(DP) :: DUMMY(0:NDXP,0:NDYP)
 C
@@ -292,7 +296,10 @@ C
       EXTERNAL :: EIRENE_HEADNG, EIRENE_LEER, EIRENE_EXIT_OWN,
      .            EIRENE_GEOMD, EIRENE_GEOUSR,
      .            EIRENE_INDMAP, EIRENE_PLASM, EIRENE_SNEIGH,
-     .            EIRENE_MASJ1, EIRENE_MASJ2, EIRENE_MASJ5
+     .            EIRENE_MASJ1, EIRENE_MASJ2, EIRENE_MASJ4, EIRENE_MASJ5
+#ifdef NO_JSON
+      EXTERNAL :: EIRENE_MASAGE
+#endif
 C
       IERROR=0
       IUSROUT = 0
@@ -303,18 +310,18 @@ cdr  for short cycle only. Obsolete
         ALLOCATE (CHPM(NPLS,NRAD))
         ALLOCATE (CHEEM(NRAD))
         ALLOCATE (CHEIM(NRAD))
-        ALLOCATE (CHMOM(NPLS,NRAD))
+        ALLOCATE (CHMOM(NPLS,NRAD))  !  should be made vectorial tally
 
 cdr  for direct (primary) contributions from vol.rec sources
 cdr  Always needed for vol rec strata. Not only for short cycle
         ALLOCATE (PPPL_COP(NPLS,NRAD))
-        ALLOCATE (MPPL_COP(NPLS,NRAD))
+        ALLOCATE (MPPL_COP(3*NPLS,NRAD))
         ALLOCATE (EPPL_COP(NPLS,NRAD))
         ALLOCATE (EPEL_COP(NRAD))
 
 cdr  for short cycle only. Obsolete
         ALLOCATE (PPLODA(NPLS,NRAD))
-        ALLOCATE (CPVODA(NPLS,NRAD))
+        ALLOCATE (MPLODA(3*NPLS,NRAD))
         ALLOCATE (EPLODA(NPLS,NRAD))
         ALLOCATE (EPEODA(NRAD))
       END IF
@@ -328,21 +335,29 @@ cdr
       ntrfrm = 0
 
       if (.not.allocated(eapl0)) then
-         allocate (eapl0(nrad))
-         allocate (empl0(nrad))
-         allocate (eipl0(nrad))
+        allocate (eapl0(nrad))
+        allocate (empl0(nrad))
+        allocate (eipl0(nrad))
       end if
 C
       IF (.NOT.LSHORT.AND.ITIMV.LE.1) THEN
         IF (LFIXED) THEN
           CALL EIRENE_READ14_FIXED
         ELSE
+#ifndef NO_JSON
           js = itree_num(14)
           CALL EIRENE_READ14_JSON(jtrees(js),blks(14)%p)
+#else
+          CALL EIRENE_MASAGE
+     .     ('JSON FORMAT NOT SUPPORTED IF COMPILED WITH NO_JSON OPTION')
+          CALL EIRENE_EXIT_OWN(1)
+#endif
         ENDIF
       ENDIF
 C
 C READING BLOCK 14 FROM FORMATTED INPUT FILE (IUNIN) FINISHED
+C
+      IF (.NOT.LSHORT.AND.ITIMV.LE.1) CALL EIRENE_CHECK_BLOCK14_VS_3A
 C
 C
 C DEFINE ADDITIONAL TALLIES FOR COUPLING (UPDATED IN SUBR. UPTCOP
@@ -831,7 +846,7 @@ C
       ALLOCATE(XNMTI_BUF(NTRII*3),YNMTI_BUF(NTRII*3),TNMTI_BUF(NTRII*3))
 
       ICOG = 0
-      DO ISTS=1,NSTSI
+      DO ISTS = 1, NSTSI
 
 C  FIRST: RADIAL SURFACES
 
@@ -839,12 +854,23 @@ C  FIRST: RADIAL SURFACES
           IF (IR.EQ.INUMP(ISTS,1)) THEN
             IR1=IR+1
             IF (IR1.GT.NR1ST) IR1=IR-1
+            IF (NNISO.GT.0) THEN
+              IF (NNCUT.LE.2) THEN
+                DO IISO = 1, NNISO
+                  IF (IR.EQ.NYISO1(IISO).AND.IR.GT.1) IR1=IR-1
+                END DO
+              ELSE IF (NNISO.GT.1) THEN
+                DO IISO = 2, NNISO
+                  IF (IR.EQ.NYISO1(IISO).AND.IR.GT.1) IR1=IR-1
+                END DO
+              ENDIF
+            END IF
             IXNI=IR !VK
             DO IP=IRPTA(ISTS,2),IRPTE(ISTS,2)-1
-              IF (IR.LT.NR1ST) THEN
-                CURPOI => HEADS(IR,IP)%P
-              ELSE
+              IF (IR1.EQ.IR-1) THEN ! we do not have a top neighbour
                 CURPOI => HEADS(IR1,IP)%P
+              ELSE
+                CURPOI => HEADS(IR,IP)%P
               ENDIF
               DO WHILE (ASSOCIATED(CURPOI))
                 ITRI=CURPOI%TRIANGLE
@@ -856,20 +882,20 @@ CVKG TO FIX A BUG WITH GEOMETRY
      f                      YTRIAN(NECKE(IS,ITRI)),
      f                      XPOL(IXNI,IP),YPOL(IXNI,IP),
      f                      XPOL(IXNI,IP+1),YPOL(IXNI,IP+1))) THEN
-                  IF(ISC1.GT.0) THEN
-                    ISC2=IS
-                  ELSE
-                    ISC1=IS
+                    IF(ISC1.GT.0) THEN
+                      ISC2=IS
+                    ELSE
+                      ISC1=IS
+                    END IF
                   END IF
-                END IF
-              ENDDO
+                ENDDO
 
 C  NODES ISC1 AND ISC2 OF TRIANGLE ITRI ARE LOCATED ON RADIAL SURFACE IR
 C  THAT MEANS SIDE "NUMSI" OF TRIANGLE "ITRI" BELONGS TO
 cdr NON-DEF. STD. SURFACE INMTI=NLIM+ISTS
-              IF (ISC1.GT.0.AND.ISC2.GT.0) THEN
-                NUMSI=MIN(ISC1,ISC2)
-                IF (NUMSI.EQ.1.AND.MAX(ISC1,ISC2).EQ.3) NUMSI=3
+                IF (ISC1.GT.0.AND.ISC2.GT.0) THEN
+                  NUMSI=MIN(ISC1,ISC2)
+                  IF (NUMSI.EQ.1.AND.MAX(ISC1,ISC2).EQ.3) NUMSI=3
 C
                   ICOG=ICOG+1
                   INSPAT(NUMSI,ITRI)=ICOG
@@ -907,6 +933,17 @@ cdr this next line is specific to handle snowflake cases
             ELSEIF (NPPLG.EQ.6) THEN
               IF (IP.EQ.NPOINT(2,TARGINDEX)-1) IP1=IP-1
             ENDIF
+            IF (NNISO.GT.0) THEN
+              IF (NNCUT.LE.2) THEN
+                DO IISO = 1, NNISO
+                  IF (IP.EQ.NXISO1(IISO).AND.IP.GT.1) IP1=IP-1
+                END DO
+              ELSE IF (NNISO.GT.1) THEN
+                DO IISO = 2, NNISO
+                  IF (IP.EQ.NXISO1(IISO).AND.IP.GT.1) IP1=IP-1
+                END DO
+              ENDIF
+            END IF
             IXNI=IP !VK
             DO IR=IRPTA(ISTS,1),IRPTE(ISTS,1)-1
               IF (IP1.EQ.IP-1) THEN
@@ -1032,80 +1069,24 @@ C  THE SURFACE
                   PY=P1(2,I)
                   ICOU=1
                   ISC=ISC1
- 1112             TX=XTRIAN(NECKE(ISC,ITRI))
+                  TX=XTRIAN(NECKE(ISC,ITRI))
                   TY=YTRIAN(NECKE(ISC,ITRI))
 
-                  if(.true.) then
-                    l1=eirene_point_on_interval(tx,ty,p1(1,i),p1(2,i),
-     .                                                p2(1,i),p2(2,i))
-                    TX=XTRIAN(NECKE(ISC2,ITRI))
-                    TY=YTRIAN(NECKE(ISC2,ITRI))
-                    l2=eirene_point_on_interval(tx,ty,p1(1,i),p1(2,i),
-     .                                                p2(1,i),p2(2,i))
-                    if(l1 .and. l2) then
-                      IGJUM0(I)=1
-                      ICOG=ICOG+1
-                      INSPAT(ISCS,ITRI)=ICOG
-                      INMTI(ISCS,ITRI)=I
-                      IF (LCHKQUD)
-     .                IREVERS(ISCS,ITRI)=
+                  l1=eirene_point_on_interval(tx,ty,p1(1,i),p1(2,i),
+     .                                              p2(1,i),p2(2,i))
+                  TX=XTRIAN(NECKE(ISC2,ITRI))
+                  TY=YTRIAN(NECKE(ISC2,ITRI))
+                  l2=eirene_point_on_interval(tx,ty,p1(1,i),p1(2,i),
+     .                                              p2(1,i),p2(2,i))
+                  if(l1 .and. l2) then
+                    IGJUM0(I)=1
+                    ICOG=ICOG+1
+                    INSPAT(ISCS,ITRI)=ICOG
+                    INMTI(ISCS,ITRI)=I
+                    IF (LCHKQUD)
+     .               IREVERS(ISCS,ITRI)=
      .                  NINT(SIGN(1._DP,PX*VTRIX(ISCS,ITRI)+
      .                                  PY*VTRIY(ISCS,ITRI)))
-                    endif
-                  else
-
-                  IF (ABS(VSX).GT.ABS(VSY)) THEN
-                    XMUE=(TX-PX)/VSX
-                    IF (XMUE.GE.-1.D-5 .AND. XMUE.LE.1.+1.D-5) THEN
-                      TEST=(TY-PY-XMUE*VSY)/VS
-!pb                      IF (ABS(TEST).LT.1.D-5) THEN
-                      IF (ABS(TEST).LT.1.D-4) THEN
-                        IF (ICOU.EQ.2) THEN
-C  TAKE CORRESPONDING ADDITIONAL SURFACE "I" OUT
-C  AND REPLACE IT BY NON-DEFAULT STD. SURFACE
-                          IGJUM0(I)=1
-                          ICOG=ICOG+1
-                          INSPAT(ISCS,ITRI)=ICOG
-                          INMTI(ISCS,ITRI)=I
-                          IF (LCHKQUD)
-     .                    IREVERS(ISCS,ITRI)=
-     .                      NINT(SIGN(1._DP,PX*VTRIX(ISCS,ITRI)+
-     .                                      PY*VTRIY(ISCS,ITRI)))
-                          GOTO 1111
-                        ELSE
-                          ICOU=2
-                          ISC=ISC2
-                          GOTO 1112
-                        ENDIF
-                      ENDIF
-                    ENDIF
-                  ELSE
-                    XMUE=(TY-PY)/VSY
-                    IF (XMUE.GE.-1.D-5 .AND. XMUE.LE.1.+1.D-5) THEN
-                      TEST=(TX-PX-XMUE*VSX)/VS
-!pb                      IF (ABS(TEST).LT.1.D-5) THEN
-                      IF (ABS(TEST).LT.1.D-4) THEN
-                        IF (ICOU.EQ.2) THEN
-C  TAKE CORRESPONDING ADDITIONAL SURFACE "I" OUT
-C  AND REPLACE IT BY NON-DEFAULT STD. SURFACE
-                          IGJUM0(I)=1
-                          ICOG=ICOG+1
-                          INSPAT(ISCS,ITRI)=ICOG
-                          INMTI(ISCS,ITRI)=I
-                          IF (LCHKQUD)
-     .                    IREVERS(ISCS,ITRI)=
-     .                      NINT(SIGN(1._DP,PX*VTRIX(ISCS,ITRI)+
-     .                                      PY*VTRIY(ISCS,ITRI)))
-                          GOTO 1111
-                        ELSE
-                          ICOU=2
-                          ISC=ISC2
-                          GOTO 1112
-                        ENDIF
-                      ENDIF
-                    ENDIF
-                  ENDIF
-
                   endif
 
                 ENDIF
@@ -1138,7 +1119,6 @@ C  SET NEW, FINER GRID STRUCTURE
         NSBOX=NSURF+NRADD
 cdr from now on: nr1st > n1st possible.
 cdr tbd: check array dimensions (e,g, splitting options, etc?)
-
 
 C  counter for additional cells outside original COARSE standard grid
         icoadd = NSURF_TAL
@@ -1244,8 +1224,9 @@ C  CARRY OUT SOME CONSISTENCY CHECKS ON NEW TRIANGULAR GRID
         DO IS=1,3
           IF (NCHBAR(IS,ITRI).EQ.0.AND.INMTI(IS,ITRI).EQ.0) THEN
             WRITE (iunout,*) ' ERROR IN INFCOP'
-            WRITE (iunout,*) ' NCHBAR,INMTI',
-     .                         NCHBAR(IS,ITRI),INMTI(IS,ITRI)
+            CALL EIRENE_MASJ4('NCHBAR, INMTI,  IXTRI,  IYTRI   ',
+     .                         NCHBAR(IS,ITRI),INMTI(IS,ITRI),
+     .                         IXTRI(ITRI),IYTRI(ITRI))
             WRITE (iunout,*) ' OPEN SIDE OF TRIANGLE ',ITRI,' SIDE ',IS
             IF (TRCGRD) THEN
               if (ixtri(itri) == 0) then
@@ -1400,7 +1381,6 @@ csw
        USE EIRMOD_CTEXT
        IMPLICIT NONE
        INTEGER :: J, IAIN, IAOT, IPL, IPRT, IT
-       INTEGER :: JL
        LOGICAL :: LDUMMY
        EXTERNAL :: EIRENE_MASPRM, EIRENE_MASR4,
      .             EIRENE_EXIT_OWN, EIRENE_SKIP_READ_COMMENT,
@@ -1417,8 +1397,9 @@ C  SAVE INPUT DATA OF BLOCK 14 FOR SHORT CYCLE ON COMMON CCOUPL
      .                            LOLD31
        IF (.NOT.NLTRIMESH) NLTRIMESH=LDUMMY
        IF (TRCINT) THEN
-        WRITE (iunout,*) ' LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL = ',
-     .                     LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL
+        WRITE (iunout,*)
+     .   ' LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL = ',
+     .     LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL
         WRITE (iunout,*) ' LOLD31 = ',
      .                     LOLD31
        END IF
@@ -1452,9 +1433,8 @@ cdr tally RRB should be redundant?
        DO IPL=1,NPLSI
          READ (IUNIN,'(2I6,2E12.4,I6)')
      -     I,IFLB(IPL),FCTE(IPL),BMASS(IPL),L
-cdr  prepare for particle balance rescaling options? AK?
          if(iflb(ipl) .gt. 0) lkindp(ipl) = l
-         IF (TRCINT) WRITE (iunout,'(2I6,2ES12.4,I6)')
+         IF (TRCINT) WRITE (iunout,'(2I6,1P,2ES12.4,I6)')
      .     IPL,IFLB(IPL),FCTE(IPL),BMASS(IPL),L
          if(iflb(ipl) .gt. 0) then
            NFLB=NFLB+1
@@ -1609,34 +1589,10 @@ C  HERE: EIRENE SURFACE TALLIES
 C
 C READING BLOCK 14 FROM FORMATTED INPUT FILE (IUNIN) FINISHED
 C
-
-C  COPY USER SPECIFIC DATA TO FILE user_data.input
-       JL = 0
-       IO = 0
-       IUNIN_SAVE = IUNIN
-       DO WHILE (IO == 0)
-         READ (IUNIN,'(A72)',IOSTAT=IO) ZEILE
-         IF (IO == 0) THEN
-           JL = JL + 1
-           IF (JL == 1) THEN
-             IUSROUT = -9999
-             CALL EIRENE_OPENFILE(IUSROUT,FILE='user_data.input',
-     .                            FORM='FORMATTED',ACCESS='SEQUENTIAL')
-           END IF
-           WRITE (IUSROUT,'(A)') TRIM(ZEILE)
-         END IF
-       END DO
-       IF (JL > 0) THEN
-         REWIND IUSROUT
-         IUNIN = IUSROUT
-       ELSE
-         IUSROUT = 0
-       END IF
-
        RETURN
        END SUBROUTINE EIRENE_READ14_FIXED
 
-
+#ifndef NO_JSON
        SUBROUTINE EIRENE_READ14_JSON(json,me)
        USE EIRMOD_JSON
        use json_module           !IGNORE
@@ -1644,7 +1600,7 @@ C  COPY USER SPECIFIC DATA TO FILE user_data.input
 
        IMPLICIT NONE
 
-       class(json_core),intent(inout) :: json
+       class(json_core), intent(inout) :: json
        type(json_value), pointer, intent(in) :: me
        type(json_value), pointer :: pflds, pfld, ptrgs, ptrg,
      .                             prts, prt, padds, padd
@@ -1669,8 +1625,9 @@ C  SAVE INPUT DATA OF BLOCK 14 FOR SHORT CYCLE ON COMMON CCOUPL
        call json%get(me,'LSPRCL',lsprcl,found)
        call json%get(me,'LOLD31',lold31,found)
        IF (TRCINT)
-     .  WRITE (iunout,*) ' LSYMET,LBALAN,LCOARSE,NLTRIMESH,LOLD31 = ',
-     .                     LSYMET,LBALAN,LCOARSE,NLTRIMESH,LOLD31
+     .  WRITE (iunout,*)
+     .   ' LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL,LOLD31 = ',
+     .     LSYMET,LBALAN,LCOARSE,NLTRIMESH,LSPRCL,LOLD31
 
        call json%get(me,'NFLA',nfla,found)
        call json%get(me,'NCUTB',ncutb,found)
@@ -1792,7 +1749,7 @@ C  ALL INDICES: AFTER INDEX MAPPING
 C  NDT: INDEX OF X-CELL (EAST OR NORTH SURFACE OF BRAAMS CELL) OF TARGET
 C  NINCT: DIRECTION OF OUTER TARGET NORMAL WITH RESPECT TO POSITIVE DIR.
 C  NIXY: SOURCE ON Y SURFACE: NIXY=1; SOURCE ON X SURFACE: NIXY=2
-C  NTIN,NTEN: SOURCE RANGE FROM GRIDPOINT NTIN TO GRIDPOINT NTEN
+C  NTIN,NTEN: SOURCE RANGE FROM GRID POINT NTIN TO GRID POINT NTEN
          IF (TRCINT)
      .     WRITE (iunout,*) '    IT,  NDT,NINCT, NIXY, NTIN, NTEN',
      .              ',NIFLG, NPTC, NPTCM,NSPZI,NSPZE,NEMOD'
@@ -1955,7 +1912,55 @@ C
 
        RETURN
        END SUBROUTINE EIRENE_READ14_JSON
+#endif
 
+      SUBROUTINE EIRENE_CHECK_BLOCK14_VS_3A
+C  Independent cross-check: does each Block-14 (recycling source /
+C  target) entry's fixed radial-or-poloidal index (NDT) actually match
+C  a Block-3A (non-default standard surface, IRPTA/IRPTE) declaration
+C  covering its free-dimension range (NTIN,NTEN)?
+C  A Block-14 entry's [NTIN,NTEN] range need not equal a
+C  Block-3A surface's full extent -- one physical surface may be split
+C  into several strata -- so this only requires the range to be a
+C  SUBSET of some surface's range, not an exact match.
+      IMPLICIT NONE
+      INTEGER IT, IPRT, ISTS, IDIM_FREE, IDIM_FIX
+      LOGICAL FOUND
+
+      DO IT = 1, NTARGI
+        DO IPRT = 1, NTGPRT(IT)
+          IF (NIXY(IT,IPRT).EQ.1) THEN
+            IDIM_FREE = 1
+            IDIM_FIX  = 2
+          ELSE
+            IDIM_FREE = 2
+            IDIM_FIX  = 1
+          ENDIF
+          FOUND = .FALSE.
+          DO ISTS = 1, NSTSI
+C  NDT is 0-indexed while Block-3A's IRPTA/IRPTE fixed-dimension value
+C  is 1-indexed for the same physical surface position -- confirmed
+C  empirically across every target in ITER_2360_0.95He+0.05H_40MW
+C  (NDT always exactly one less than IRPTA/IRPTE) and consistent with
+C  the ADITYA conformal_limiter case's known-working state
+C  (NDT=10 pairs with the corrected IRPTA1=11).
+            IF (NTIN(IT,IPRT).GE.IRPTA(ISTS,IDIM_FREE) .AND.
+     .          NTEN(IT,IPRT).LE.IRPTE(ISTS,IDIM_FREE) .AND.
+     .          NDT(IT,IPRT)+1.EQ.IRPTA(ISTS,IDIM_FIX)) THEN
+              FOUND = .TRUE.
+            ENDIF
+          END DO
+          IF (.NOT.FOUND) THEN
+            WRITE (iunout,*) 'ERROR: BLOCK 14 ENTRY DOES NOT MATCH',
+     .        ' ANY BLOCK 3A NON-DEFAULT STANDARD SURFACE'
+            WRITE (iunout,*) 'ITARG,IPRT,NDT,NTIN,NTEN ',
+     .        IT,IPRT,NDT(IT,IPRT),NTIN(IT,IPRT),NTEN(IT,IPRT)
+            CALL EIRENE_EXIT_OWN(1)
+          ENDIF
+        END DO
+      END DO
+      RETURN
+      END SUBROUTINE EIRENE_CHECK_BLOCK14_VS_3A
 
       END SUBROUTINE EIRENE_IF0COP
 C
@@ -2298,6 +2303,9 @@ c  avoid using bfeldb, because limited accuracy if coming through fort.31 (stand
             BZINTF(ITRI)=BZ/BN
             BFINTF(ITRI)=BN
 
+cdr  try to also bring grad(PSI) direction unit vector into eirene
+            BXPERF(ITRI)=PVX(IN)
+            BYPERF(ITRI)=PVY(IN)
           END IF
 c
           VLINTF(ITRI)=VOLB(IX,IY)*VL
@@ -3218,10 +3226,11 @@ C  TORL: TOROIDAL LENGTH (CM) AT TARGET SEGMENT IY: CENTER OF GRAVITY
             IPLSV=MPLSV(JPLS)
             ELSTEP(JPLS,ITARG,IG)=0.
             TISTEP(IPLSTI,ITARG,IG) = TIB(IX,NPBC)*T
-C  DISTEP: ZONE-CENTERED DENSITY IN BOUNDARY ZONE (EV)
+C  DISTEP: ZONE-CENTERED DENSITY IN BOUNDARY ZONE
             IFL=IFLB(JPLS)
             IF (IFL.LE.0.OR.IFL.GT.NFLA) GOTO 3023
             DISTEP(JPLS,ITARG,IG)=DNIB(IX,NPBC,IFL)*D(JPLS)
+C  ZISTEP: ZONE-CENTERED CHARGE IN BOUNDARY ZONE
             IF (ZIB(IX,NPBC,IFL).NE.ZVAC) THEN
               ZISTEP(JPLS,ITARG,IG)=ZIB(IX,NPBC,IFL)
             ELSE
@@ -3651,17 +3660,18 @@ C
       INTEGER, INTENT(IN) :: IENTRY, ISTRAA, ISTRAE, NEW_ITER
       LOGICAL, INTENT(INOUT) :: LSTP
       REAL(DP), SAVE :: SCALM, SCALE, SCALI, SEES, SEIS,
-     .          SIGNUM, SMOCL, SNIRES, SMORES, SEERES, SEIRES,
-     .          SUMM, SUMN, SUMEI, SUMEE, SUMN_OLD,
+     .          SMOCL_VEC(0:2), SNIRES, SMORES, SEERES, SEIRES,
+     .          SUMM_VEC(0:2), SUMN, SUMEI, SUMEE, SUMN_OLD,
      .          TEST, FLX, FLXI,
-     .          RECADD, RECTOT, PIADD,
+     .          RECADD, RECTOT, PIADD_VEC(0:2),
      .          PRESS00, SNICL, FLX_EIR,
      .          EAMISUM, EEADD, EIADD, CHE, CHI, CHP, CHEES, CHEIS
 C
       logical :: lhit(nrad)
       INTEGER :: I, JATM, JMOL, JION, JPLS, IPLSV, IPLSTI, ISTRAI,
      .           IN, IT, IX, IY, IFL, INC, IIRC, IRRC, IST_RATE, IER,
-     .           ISTAT_COP, ICPV
+     .           ISTAT_COP, ICPV,
+     .           KK, KKK, ICO
       INTEGER, SAVE :: IFIRST
       REAL(DP) :: DUMMY(0:NDXP,0:NDYP)
 
@@ -3713,12 +3723,12 @@ csw 14jul2011
         ALLOCATE (CHPS(NFL))
         ALLOCATE (SNIS(0:NFL))
         ALLOCATE (CHMOS(NFL))
-        ALLOCATE (SMOS(0:NFL))
+        ALLOCATE (SMOS(3*NFL))
         ALLOCATE (SCALN(0:NFL))
         ALLOCATE (SEES0(NSTRA))
         ALLOCATE (SEIS0(NSTRA))
         ALLOCATE (SNIS0(NSTRA,0:NFL))
-        ALLOCATE (SMOS0(NSTRA,0:NFL))
+        ALLOCATE (SMOS0(NSTRA,-3:3*NFL))
 
         ALLOCATE (RESSNI(0:NSTRA,NFL))
         ALLOCATE (RESSMO(0:NSTRA,NFL))
@@ -3728,7 +3738,7 @@ csw 14jul2011
         ALLOCATE (FLXEIR(NSTRA))
 
         CALL EIRENE_ALLOC_BRASPOI
-        CALL EIRENE_ALLOC_EIRBRA(NDX, NDY, NFL, NATM, NMOL, NION, NSTRA)
+        CALL EIRENE_ALLOC_EIRBRA(NDX,NDY,NFL,NATM,NMOL,NION,NSTRA)
 C
         RESSNI = 0._DP
         RESSMO = 0._DP
@@ -3745,12 +3755,12 @@ cdr  primary volumetric source contributions, from volumetric sources
 cdr  Here: not sampled, but exact
 cdr  Always needed for vol. rec. strata. Not only for short cycle
         ALLOCATE (PPPL_COP(NPLS,NRAD))
-        ALLOCATE (MPPL_COP(NPLS,NRAD))
+        ALLOCATE (MPPL_COP(3*NPLS,NRAD))
         ALLOCATE (EPPL_COP(NPLS,NRAD))
         ALLOCATE (EPEL_COP(NRAD))
 cdr  next 4: for short cycle. Obsolete
         ALLOCATE (PPLODA(NPLS,NRAD))
-        ALLOCATE (CPVODA(NCPV,NRAD))
+        ALLOCATE (MPLODA(3*NPLS,NRAD))
         ALLOCATE (EPLODA(NPLS,NRAD))
         ALLOCATE (EPEODA(NRAD))
       END IF
@@ -3775,7 +3785,7 @@ C
       ENDIF
 
       volSUMN(ISTRAA:ISTRAE)=0.0           !dpc
-      volSUMM(ISTRAA:ISTRAE)=0.0           !dpc
+      volSUMM(0:2,ISTRAA:ISTRAE)=0.0       !dr
       volSUMEI(ISTRAA:ISTRAE)=0.0          !dpc
       volSUMEE(ISTRAA:ISTRAE)=0.0          !dpc
 
@@ -3786,6 +3796,7 @@ csw 20mar2013
          sni(:,:,:,istrai) = 0.d0
          sne_pael(:,:,istrai) = 0.d0 !djm Jan2017
          sne_pmel(:,:,istrai) = 0.d0
+         sne_piel(:,:,istrai) = 0.d0
          sna_paat(:,:,:,istrai) = 0.d0 !djm Jan2017
          sna_pmat(:,:,:,istrai) = 0.d0
          sna_piat(:,:,:,istrai) = 0.d0
@@ -3803,7 +3814,7 @@ csw 20mar2013
          smo_mapl(:,:,:,istrai) = 0.d0 !djm Jan2017
          smo_mmpl(:,:,:,istrai) = 0.d0
          smo_mipl(:,:,:,istrai) = 0.d0
-         smo_cppv(:,:,:,istrai) = 0.d0
+         smo_mppl(:,:,:,istrai) = 0.d0
          see(:,:,istrai) = 0.d0
          see_eael(:,:,istrai) = 0.d0 !djm Jan2017
          see_emel(:,:,istrai) = 0.d0
@@ -3826,17 +3837,19 @@ C
 C
 C  SCALE SURFACE SOURCES PER UNIT FLUX, FOR OTHER SOURCES USE
 C  EIRENE SCALINGS
-        IF (ISTRAI.LE.NTARGI.AND.WTOTP(0,ISTRAI).NE.0.) THEN
+        IF (ISTRAI.LE.NTARGI.AND.NLPLS(ISTRAI)) THEN
+          IF (WTOTP(0,ISTRAI).NE.0.) THEN
 C  FLUX FROM EIRENE TO PLASMA CODE: NEGATIVE
-          FLX=-WTOTP(0,ISTRAI)
-          FLXI=1./FLX
-          FLXEIR(ISTRAI)=1._DP
-        ELSEIF (ISTRAI.LE.NTARGI.AND.WTOTP(0,ISTRAI).EQ.0.) THEN
-          WRITE (iunout,*) 'NO PLASMA FLUX FROM STRATUM NO. ISTRAI= ',
-     .                      ISTRAI
-          WRITE (iunout,*)
+            FLX=-WTOTP(0,ISTRAI)
+            FLXI=1./FLX
+            FLXEIR(ISTRAI)=1._DP
+          ELSE
+            WRITE (iunout,*)
+     .       'NO PLASMA FLUX FROM STRATUM NO. ISTRAI= ',ISTRAI
+            WRITE (iunout,*)
      .       'NO DATA RETURNED TO PLASMA CODE FOR THIS STRATUM'
-          GOTO 7999
+            GOTO 7999
+          ENDIF
         ELSEIF (ISTRAI.GT.NTARGI) THEN
           FLXI=1.
 
@@ -3855,6 +3868,7 @@ C
             SEE(IX,IY,ISTRAI)=0.
             SNE_PAEL(IX,IY,ISTRAI)=0. !djm Jan2017
             SNE_PMEL(IX,IY,ISTRAI)=0.
+            SNE_PIEL(IX,IY,ISTRAI)=0.
             SEE_EAEL(IX,IY,ISTRAI)=0. !djm Jan2017
             SEE_EMEL(IX,IY,ISTRAI)=0.
             SEE_EIEL(IX,IY,ISTRAI)=0.
@@ -3875,10 +3889,12 @@ C
               SNI_PIPL(IX,IY,IFL,ISTRAI)=0.
               SNI_PPPL(IX,IY,IFL,ISTRAI)=0.
               SMO(IX,IY,IFL,ISTRAI)=0.
+              SMO(IX,IY,  NFL+IFL,ISTRAI)=0.
+              SMO(IX,IY,2*NFL+IFL,ISTRAI)=0.
               SMO_MAPL(IX,IY,IFL,ISTRAI)=0. !djm Jan2017
               SMO_MMPL(IX,IY,IFL,ISTRAI)=0.
               SMO_MIPL(IX,IY,IFL,ISTRAI)=0.
-              SMO_CPPV(IX,IY,IFL,ISTRAI)=0.
+              SMO_MPPL(IX,IY,IFL,ISTRAI)=0.
  7230       CONTINUE
  7220     CONTINUE
  7210   CONTINUE
@@ -3935,46 +3951,54 @@ cdr momentum sinks for bulk ions?
         END IF
 cdr end
 
-        MAPL=0.D0
-        IF (LMAPL) THEN
+cdr  mapl, mmpl, mipl are now vectorial tallies.
+cdr  The code below only deals with the parallel momentum source component.
+cdr  This code (from former "short cycle") was obsolete anyway.
+cdr  So I have not bothered to update it.
+cdr  If it is used accidentally, then we are in big trouble anyway.
+cdr  I think we urgently need to separate the (entirely obsolete)
+cdr  short cycle snippets from the active code.
+
+        MAPL_VEC=0.D0
+        IF (LMAPL_VEC) THEN
           CPMUL => MAPLS(ISTRAI)%PMUL
           DO WHILE (ASSOCIATED(CPMUL))
             IPLS=CPMUL%IART
             IN=CPMUL%ICM
-            MAPL(IPLS,IN)=CPMUL%VALUEM
+            MAPL_VEC(IPLS,IN)=CPMUL%VALUEM
             CPMUL => CPMUL%NXTMUL
           ENDDO
         END IF
 
-        MMPL=0.D0
-        IF (LMMPL) THEN
+        MMPL_VEC=0.D0
+        IF (LMMPL_VEC) THEN
           CPMUL => MMPLS(ISTRAI)%PMUL
           DO WHILE (ASSOCIATED(CPMUL))
             IPLS=CPMUL%IART
             IN=CPMUL%ICM
-            MMPL(IPLS,IN)=CPMUL%VALUEM
+            MMPL_VEC(IPLS,IN)=CPMUL%VALUEM
             CPMUL => CPMUL%NXTMUL
           ENDDO
         END IF
 
-        MIPL=0.D0
-        IF (LMIPL) THEN
+        MIPL_VEC=0.D0
+        IF (LMIPL_VEC) THEN
           CPMUL => MIPLS(ISTRAI)%PMUL
           DO WHILE (ASSOCIATED(CPMUL))
             IPLS=CPMUL%IART
             IN=CPMUL%ICM
-            MIPL(IPLS,IN)=CPMUL%VALUEM
+            MIPL_VEC(IPLS,IN)=CPMUL%VALUEM
             CPMUL => CPMUL%NXTMUL
           ENDDO
         END IF
 
-        MPHPL=0.D0
-        IF (LMPHPL) THEN
+        MPHPL_VEC=0.D0
+        IF (LMPHPL_VEC) THEN
           CPMUL => MPHPLS(ISTRAI)%PMUL
           DO WHILE (ASSOCIATED(CPMUL))
             IPLS=CPMUL%IART
             IN=CPMUL%ICM
-            MPHPL(IPLS,IN)=CPMUL%VALUEM
+            MPHPL_VEC(IPLS,IN)=CPMUL%VALUEM
             CPMUL => CPMUL%NXTMUL
           ENDDO
         END IF
@@ -3992,8 +4016,14 @@ C  PARTICLE SOURCE: SPLIT FOR MULTIPLE IPLS SPECIES
             IN=CPMUL%ICM
             PAPL(IPLS,IN)=CPMUL%VALUEM
             IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PAPL2(1:NPLS,0:NATM) => PAPL(:,IN)
               PAPL2(IPLS,1:NATMI) = CPMUL%VALUAM(1:NATMI)
+#else
+              DO JATM = 1, NATMI
+                PAPL(IPLS+JATM*NPLS,IN) = CPMUL%VALUAM(JATM)
+              END DO
+#endif
             END IF
             CPMUL => CPMUL%NXTMUL
           ENDDO
@@ -4035,8 +4065,12 @@ cdr for particle source, from atoms
             IF (LPAPL) THEN
               PAPL(JPLS,IN)=PAPL(JPLS,IN)+CHP
               IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PAPL2(1:NPLS,0:NATM) => PAPL(:,IN)
                 PAPL2(JPLS,IATM)=PAPL2(JPLS,IATM)+CHP
+#else
+                PAPL(JPLS+IATM*NPLS,IN)=PAPL(JPLS+IATM*NPLS,IN)+CHP
+#endif
               END IF
             END IF
             CHPM(JPLS,IN)=CHPM(JPLS,IN)+CHP
@@ -4081,8 +4115,14 @@ cdr for particle source, from test ions
             IN=CPMUL%ICM
             PIPL(IPLS,IN)=CPMUL%VALUEM
             IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PIPL2(1:NPLS,0:NION) => PIPL(:,IN)
               PIPL2(IPLS,1:NIONI)=CPMUL%VALUIM(1:NIONI)
+#else
+              DO JION = 1, NIONI
+                PIPL(IPLS+JION*NPLS,IN) = CPMUL%VALUIM(JION)
+              END DO
+#endif
             END IF
             CPMUL => CPMUL%NXTMUL
           ENDDO
@@ -4124,8 +4164,12 @@ cdr for particle source, from test ions
             IF (LPIPL) THEN
               PIPL(JPLS,IN)=PIPL(JPLS,IN)+CHP
               IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PIPL2(1:NPLS,0:NION) => PIPL(:,IN)
                 PIPL2(JPLS,IION)=PIPL2(JPLS,IION)+CHP
+#else
+                PIPL(JPLS+IION*NPLS,IN)=PIPL(JPLS+IION*NPLS,IN)+CHP
+#endif
               END IF
             END IF
             CHPM(JPLS,IN)=CHPM(JPLS,IN)+CHP
@@ -4160,8 +4204,14 @@ C
             IN=CPMUL%ICM
             PMPL(IPLS,IN)=CPMUL%VALUEM
             IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
               PMPL2(1:NPLS,0:NMOL) => PMPL(:,IN)
               PMPL2(IPLS,1:NMOLI)=CPMUL%VALUMM(1:NMOLI)
+#else
+              DO JMOL = 1, NMOLI
+                PMPL(IPLS+JMOL*NPLS,IN) = CPMUL%VALUMM(JMOL)
+              END DO
+#endif
             END IF
             CPMUL => CPMUL%NXTMUL
           ENDDO
@@ -4201,8 +4251,12 @@ cdr for particle source, from molecules
             IF (LPMPL) THEN
               PMPL(JPLS,IN)=PMPL(JPLS,IN)+CHP
               IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PMPL2(1:NPLS,0:NMOL) => PMPL(:,IN)
                 PMPL2(JPLS,IMOL)=PMPL2(JPLS,IMOL)+CHP
+#else
+                PMPL(JPLS+IMOL*NPLS,IN)=PMPL(JPLS+IMOL*NPLS,IN)+CHP
+#endif
               END IF
             END IF
             CHPM(JPLS,IN)=CHPM(JPLS,IN)+CHP
@@ -4235,12 +4289,12 @@ cdr  probably obsolete: no short cycle for vol. rec strata ever existed?
           CPMUL => CPMUL%NXTMUL
         ENDDO
 
-        CPVODA=0.D0
-        CPMUL => CPPVS(ISTRAI)%PMUL
+        MPLODA=0.D0
+        CPMUL => MPPL_COPS(ISTRAI)%PMUL
         DO WHILE (ASSOCIATED(CPMUL))
           IPLS=CPMUL%IART
           IN=CPMUL%ICM
-          CPVODA(IPLS,IN)=CPMUL%VALUEM
+          MPLODA(IPLS,IN)=CPMUL%VALUEM
           CPMUL => CPMUL%NXTMUL
         ENDDO
 
@@ -4287,7 +4341,7 @@ cdr  only one bulk ion species per volume source stratum supported
           DO 7472 IIRC=1,NPRCI(IPLS)
             IRRC=LGPRC(IPLS,IIRC)
             SUMN=0.0
-            SUMM=0.0
+            SUMM_VEC(0:2)=0.0
             SUMEI=0.0
             SUMEE=0.0
             lhit = .false.
@@ -4301,9 +4355,13 @@ cdr  only one bulk ion species per volume source stratum supported
                 RECADD=-EIRENE_FTABRC1(IRRC,IN)*DIIN(IPLS,IN)*ELCHA
                 EEADD=  EIRENE_FEELRC1(IRRC,IN)*DIIN(IPLS,IN)*ELCHA
               END IF
-              PIADD=0._DP
-              IF (LPARMOM) THEN
-                PIADD=PARMOM(IPLS,IN)*RECADD
+              PIADD_VEC(0:2)=0._DP
+              IF (LPMOM_VEC) THEN
+cdr vectorial direct momentum sink rates via vol. recomb.
+                DO ICO=0,2
+                  KK=ICO*NPLS
+                  PIADD_VEC(ICO)=PMOM_VEC(KK+IPLS,IN)*RECADD
+                ENDDO
               ENDIF
               EIADD=1.5*TIIN(IPLSTI,IN)*RECADD
               IF (LEDRIFT) EIADD=EIADD+EDRIFT(IPLS,IN)*RECADD
@@ -4314,18 +4372,23 @@ cdr  only one bulk ion species per volume source stratum supported
 cdr to be checked again. Not sure that this is correct
               if (.not.lhit(inc)) then
                 PPPL_COP(IPLS,INC)=PPPL_COP(IPLS,INC)+RECADD
-                MPPL_COP(IPLS,INC)=MPPL_COP(IPLS,INC)+PIADD
+cdr  mppl_cop is a vectorial tally: par., perp., and diamagn. component
+                DO ICO=0,2
+                  KK=ICO*NPLS
+                  MPPL_COP(KK+IPLS,INC)=MPPL_COP(KK+IPLS,INC)+
+     .                                  PIADD_VEC(ICO)
+                ENDDO
                 EPPL_COP(IPLS,INC)=EPPL_COP(IPLS,INC)+EIADD
                 EPEL_COP(INC)=EPEL_COP(INC)+EEADD
                 lhit(inc) = .true.
               end if
 
 ! ALL INPUT TALLIES, TAB.., FTAB.., VOL, ARE ON UNDERLYING FINE GRID.
-! and hence: RECADD,PIADD,EIADD,EEADD also on fine grid.
+! and hence: RECADD,PIADD_VEC,EIADD,EEADD also on fine grid.
 !  here we scale with volume of triangle cell
 !  this needs to be done per triangle
               SUMN=SUMN+RECADD*VOL(IN)
-              SUMM=SUMM+PIADD*VOL(IN)
+              SUMM_VEC(0:2) =SUMM_VEC(0:2) +PIADD_VEC(0:2) *VOL(IN)
               SUMEI=SUMEI+EIADD*VOL(IN)
               SUMEE=SUMEE+EEADD*VOL(IN)
 
@@ -4334,20 +4397,22 @@ cdr to be checked again. Not sure that this is correct
             RECTOT = RECTOT + SUMN
 
             WRITE (iunout,*) 'PARTIAL: IRRC ',IRRC
-            CALL EIRENE_MASR4
-     .           ('SUMN, SUMM, SUMEI, SUMEE        ',
-     .             SUMN, SUMM, SUMEI, SUMEE)
+            CALL EIRENE_MASR6
+     .           ('SUMN, SUMM_VEC, SUMEI, SUMEE                    ',
+     .             SUMN, SUMM_VEC(0), SUMM_VEC(1), SUMM_VEC(2),
+     .             SUMEI, SUMEE)
             volSUMN(ISTRAI)=volSUMN(ISTRAI)+SUMN             ! dpc
-            volSUMM(ISTRAI)=volSUMM(ISTRAI)+SUMM             ! dpc
+            volSUMM(0:2,ISTRAI)=volSUMM(0:2,ISTRAI)+SUMM_VEC(0:2)! dr
             volSUMEI(ISTRAI)=volSUMEI(ISTRAI)+SUMEI          ! dpc
             volSUMEE(ISTRAI)=volSUMEE(ISTRAI)+SUMEE          ! dpc
  7472     CONTINUE  !IRRC
 
           WRITE (iunout,*) 'TOTAL'
-          CALL EIRENE_MASR4
-     .         ('SUMN, SUMM, SUMEI, SUMEE        ',
-     .           volSUMN(ISTRAI),  volSUMM(ISTRAI),
-     .           volSUMEI(ISTRAI), volSUMEE(ISTRAI))
+          CALL EIRENE_MASR6
+     .         ('SUMN, SUMM_VEC, SUMEI, SUMEE                    ',
+     .           volSUMN(ISTRAI),   volSUMM(0,ISTRAI),
+     .           volSUMM(1,ISTRAI), volSUMM(2,ISTRAI),
+     .           volSUMEI(ISTRAI),  volSUMEE(ISTRAI))
 cdr
 CC SUMN_OLD=WTOTP ???
           IF (.NOT.LSHORT) SUMN_OLD=RECTOT
@@ -4397,8 +4462,8 @@ C
                   CPMUL%IART = JPLS
                   CPMUL%ICM = IN
                   CPMUL%VALUEM = MPPL_COP(JPLS,IN)
-                  CPMUL%NXTMUL => CPPVS(ISTRAI)%PMUL
-                  CPPVS(ISTRAI)%PMUL => CPMUL
+                  CPMUL%NXTMUL => MPPL_COPS(ISTRAI)%PMUL
+                  MPPL_COPS(ISTRAI)%PMUL => CPMUL
                 ENDIF
                 IF (EPPL_COP(JPLS,IN) .NE. 0.D0) THEN
 !pb               ALLOCATE(CPMUL)
@@ -4455,13 +4520,13 @@ cdr  test particle may have scored on a finer mesh (lcoarse=.false)
 
         DO IFL=1,NFLA
 
-cdr  fill bulk particle source rate sni(...ifl) from all contributing
-cdr  test particle sources papl,pmpl,pipl,pphpl,pppl(...,ipls)
-cdr  test particle may have scored on a finer mesh (lcoarse=.false)
           CHPS(IFL)=0.
           SNIS(IFL)=0.
           CHMOS(IFL)=0.
-          SMOS(IFL)=0.
+          DO ICO=0,2
+            KKK=ICO*NFL+IFL
+            SMOS(KKK)=0.
+          END DO
 
           DO JPLS=1,NPLSI
             IF (IFLB(JPLS).NE.IFL) CYCLE
@@ -4609,81 +4674,102 @@ cdr   JPLS contributes to plasma code species IFL
                     IT=CURPOI%TRIANGLE
                     INC=NCLTAL(IT)
                     CURPOI=>CURPOI%NEXT
-                    SIGNUM=1._DP
-                    IF (LBVIN) SIGNUM=SIGN(1._DP,BVIN(IPLSV,IT))
-                    SMOCL=0._DP
+                    SMOCL_VEC(0:2)=0._DP
+                    DO ICO=0,2
+cdr  EIRENE species indexing, for vectorial tallies
+                      KK=ICO*NPLS
+cdr  B2.5 species indexing
+                      KKK=ICO*NFL+IFL
 
-                    IF (LMAPL)
-     .                 SMOCL=SMOCL+MAPL(JPLS,INC)*
-     .                     VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    IF (LMMPL)
-     .                 SMOCL=SMOCL+MMPL(JPLS,INC)*
-     .                     VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    IF (LMIPL)
-     .                 SMOCL=SMOCL+MIPL(JPLS,INC)*
-     .                     VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    SMOCL=SMOCL+MPPL_COP(JPLS,INC)*
-     .                   VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    SMO(IX,IY,IFL,ISTRAI)=SMO(IX,IY,IFL,ISTRAI)+SMOCL
-                    SMOS(IFL)=SMOS(IFL)+SMOCL
+                      IF (LMAPL_VEC)
+     .                 SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                  MAPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+                      IF (LMMPL_VEC)
+     .                 SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                  MMPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+                      IF (LMIPL_VEC)
+     .                 SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                  MIPL_VEC(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  sampled tally MPPL does not exist.
+cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
+                      SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                 MPPL_COP(kk+JPLS,INC)*VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  now use B2.5 species indexing: 1:3*NFLA
+                      SMO(IX,IY,kkk,ISTRAI)=SMO(IX,IY,kkk,ISTRAI)+
+     .                 SMOCL_VEC(ico)
+cdr:  totals, these now include mppl contribution (from mppl_cop)
+                      SMOS(kkk)=SMOS(kkk)+SMOCL_VEC(ico)
+                    ENDDO  ! ICO loop over three vector components
+                           ! of momentum sources
                     CHMOS(IFL)=CHMOS(IFL)+CHMOM(JPLS,INC)*VOLTAL(INC)
 cdjm Jan2017
 cdr  careful: IFL is B2.5 species index, JPLS is EIRENE species index
-                    IF (LMAPL) SMO_MAPL(IX,IY,IFL,ISTRAI)=
-     .               SMO_MAPL(IX,IY,IFL,ISTRAI)+MAPL(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    IF (LMMPL) SMO_MMPL(IX,IY,IFL,ISTRAI)=
-     .               SMO_MMPL(IX,IY,IFL,ISTRAI)+MMPL(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    IF (LMIPL) SMO_MIPL(IX,IY,IFL,ISTRAI)=
-     .               SMO_MIPL(IX,IY,IFL,ISTRAI)+MIPL(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                    SMO_CPPV(IX,IY,IFL,ISTRAI)=
-     .               SMO_CPPV(IX,IY,IFL,ISTRAI)+MPPL_COP(JPLS,INC)*
-     .                VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
+                    IF (LMAPL_VEC) SMO_MAPL(IX,IY,IFL,ISTRAI)=
+     .               SMO_MAPL(IX,IY,IFL,ISTRAI)+MAPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+                    IF (LMMPL_VEC) SMO_MMPL(IX,IY,IFL,ISTRAI)=
+     .               SMO_MMPL(IX,IY,IFL,ISTRAI)+MMPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+                    IF (LMIPL_VEC) SMO_MIPL(IX,IY,IFL,ISTRAI)=
+     .               SMO_MIPL(IX,IY,IFL,ISTRAI)+MIPL_VEC(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
+cdr  sampled tally MPPL does not exist.
+cdr  MPPL_COP is analytic tally, and is for vol.rec. only.
+                    SMO_MPPL(IX,IY,IFL,ISTRAI)=
+     .               SMO_MPPL(IX,IY,IFL,ISTRAI)+MPPL_COP(JPLS,INC)*
+     .                VOLTAL(INC)*1.D-5*FLX_EIR
                   ENDDO
                 ELSEIF (LCOARSE) THEN
-! use BVIN from first triangle belonging the quadrangular cell
+! use BV_VEC from first triangle belonging the quadrangular cell
 cdr  associated(curpoi) is taken for granted here !?
 
                   CURPOI => HEADS(IY,IX)%P
                   IT=CURPOI%TRIANGLE
                   INC=IY+(IX-1)*NR1TAL_SAVE
 
-                  SIGNUM=SIGN(1._DP,BVIN(IPLSV,IT))
-                  SMOCL=0._DP
-                  IF (LMAPL)
-     .                   SMOCL=SMOCL+MAPL(JPLS,INC)*
-     .                   VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                  IF (LMMPL)
-     .                   SMOCL=SMOCL+MMPL(JPLS,INC)*
-     .                   VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                  IF (LMIPL)
-     .                   SMOCL=SMOCL+MIPL(JPLS,INC)*
-     .                   VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                  SMOCL=SMOCL+MPPL_COP(JPLS,INC)*
-     .                 VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
+                  SMOCL_VEC(0:2)=0._DP
+                  DO ICO=0,2
+                    KK=ICO*NPLS
+                    KKK=ICO*NFL+IFL
+                    IF (LMAPL_VEC)
+     .                   SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                   MAPL_VEC(kk+JPLS,INC)*
+     .                   VOLTAL(INC)*1.D-5*FLX_EIR
+                    IF (LMMPL_VEC)
+     .                   SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                   MMPL_VEC(kk+JPLS,INC)*
+     .                   VOLTAL(INC)*1.D-5*FLX_EIR
+                    IF (LMIPL_VEC)
+     .                   SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                   MIPL_VEC(kk+JPLS,INC)*
+     .                   VOLTAL(INC)*1.D-5*FLX_EIR
+                    SMOCL_VEC(ico)=SMOCL_VEC(ico)+
+     .                   MPPL_COP(kk+JPLS,INC)*
+     .                   VOLTAL(INC)*1.D-5*FLX_EIR
 
-                  SMO(IX,IY,IFL,ISTRAI)=SMO(IX,IY,IFL,ISTRAI)+SMOCL
-                  SMOS(IFL)=SMOS(IFL)+SMOCL
+                    SMO(IX,IY,kkk,ISTRAI)=SMO(IX,IY,kkk,ISTRAI)+
+     .                                  SMOCL_VEC(ico)
+                    SMOS(kkk)=SMOS(kkk)+SMOCL_VEC(ico)
+                  ENDDO  ! loop over three vector components
+                         ! of momentum sources
                   CHMOS(IFL)=CHMOS(IFL)+CHMOM(JPLS,INC)*VOLTAL(INC)
 cdjm Jan2017
-                  IF (LMAPL) SMO_MAPL(IX,IY,IFL,ISTRAI)=
+                  IF (LMAPL_VEC) SMO_MAPL(IX,IY,IFL,ISTRAI)=
      .                       SMO_MAPL(IX,IY,IFL,ISTRAI)+
-     .                           MAPL(JPLS,INC)*VOLTAL(INC)*
-     .                           1.D-5*SIGNUM*FLX_EIR
-                  IF (LMMPL) SMO_MMPL(IX,IY,IFL,ISTRAI)=
+     .                           MAPL_VEC(JPLS,INC)*VOLTAL(INC)*
+     .                           1.D-5*FLX_EIR
+                  IF (LMMPL_VEC) SMO_MMPL(IX,IY,IFL,ISTRAI)=
      .                       SMO_MMPL(IX,IY,IFL,ISTRAI)+
-     .                           MMPL(JPLS,INC)*VOLTAL(INC)*
-     .                           1.D-5*SIGNUM*FLX_EIR
-                  IF (LMIPL) SMO_MIPL(IX,IY,IFL,ISTRAI)=
+     .                           MMPL_VEC(JPLS,INC)*VOLTAL(INC)*
+     .                           1.D-5*FLX_EIR
+                  IF (LMIPL_VEC) SMO_MIPL(IX,IY,IFL,ISTRAI)=
      .                       SMO_MIPL(IX,IY,IFL,ISTRAI)+
-     .                           MIPL(JPLS,INC)*VOLTAL(INC)*
-     .                           1.D-5*SIGNUM*FLX_EIR
-                  SMO_CPPV(IX,IY,IFL,ISTRAI)=SMO_CPPV(IX,IY,IFL,ISTRAI)+
-     .                                       MPPL_COP(JPLS,INC)*
-     .                                       VOLTAL(INC)*
-     .                                       1.D-5*SIGNUM*FLX_EIR
+     .                           MIPL_VEC(JPLS,INC)*VOLTAL(INC)*
+     .                           1.D-5*FLX_EIR
+                  SMO_MPPL(IX,IY,IFL,ISTRAI)=SMO_MPPL(IX,IY,IFL,ISTRAI)+
+     .                           MPPL_COP(JPLS,INC)*
+     .                           VOLTAL(INC)*
+     .                           1.D-5*FLX_EIR
 cdr:  totals, these now include MPPL contribution (from mppl_cop)
                 ENDIF  ! LCOARSE OPTION
 
@@ -4712,15 +4798,13 @@ cdr   ntalm is a copv tally.
                        INC=NCLTAL(IT) !here: inc=it:
                                       !all tally data are on fine grid
                        CURPOI=>CURPOI%NEXT
-                       SIGNUM=1._DP
-                       IF (LBVIN) SIGNUM=SIGN(1._DP,BVIN(IPLSV,IT))
                        SMORES=0._DP
-                       IF (LMAPL) SMORES=SMORES+MAPL(JPLS,INC)*
-     .                  VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                       IF (LMMPL) SMORES=SMORES+MMPL(JPLS,INC)*
-     .                  VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
-                       IF (LMIPL) SMORES=SMORES+MIPL(JPLS,INC)*
-     .                  VOLTAL(INC)*1.D-5*SIGNUM*FLX_EIR
+                       IF (LMAPL_VEC) SMORES=SMORES+MAPL_VEC(JPLS,INC)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
+                       IF (LMMPL_VEC) SMORES=SMORES+MMPL_VEC(JPLS,INC)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
+                       IF (LMIPL_VEC) SMORES=SMORES+MIPL_VEC(JPLS,INC)*
+     .                  VOLTAL(INC)*1.D-5*FLX_EIR
 
 cdr  no need to add mppl_cop contribution here, because this is exact (MC noise free)
                        RESSMO(ISTRAI,IFL)=RESSMO(ISTRAI,IFL)+
@@ -4735,7 +4819,6 @@ cdr  no need to add mppl_cop contribution here, because this is exact (MC noise 
             END IF
           END DO ! JPLS LOOP
         END DO ! IFL LOOP
-
 C
         DO JATM=1,NATM
           DO IX=1,NDXA
@@ -4880,6 +4963,9 @@ c
                 IF (LPMEL) SNE_PMEL(IX,IY,ISTRAI)=
      .                     SNE_PMEL(IX,IY,ISTRAI)+
      .                                 PMEL(INC)*VOLTAL(INC)*FLX_EIR
+                IF (LPIEL) SNE_PIEL(IX,IY,ISTRAI)=
+     .                     SNE_PIEL(IX,IY,ISTRAI)+
+     .                                 PIEL(INC)*VOLTAL(INC)*FLX_EIR
                 IF (LEAEL) SEE_EAEL(IX,IY,ISTRAI)=
      .                     SEE_EAEL(IX,IY,ISTRAI)+
      .                                 EAEL(INC)*VOLTAL(INC)*ELCHA
@@ -4914,7 +5000,8 @@ cdr  account for vol.rec electron energy loss
      .                               PAEL(INC)*VOLTAL(INC)*FLX_EIR
               IF (LPMEL) SNE_PMEL(IX,IY,ISTRAI)=SNE_PMEL(IX,IY,ISTRAI)+
      .                               PMEL(INC)*VOLTAL(INC)*FLX_EIR
-cdr  LPIEL ... SNE_PIEL ?
+              IF (LPIEL) SNE_PIEL(IX,IY,ISTRAI)=SNE_PIEL(IX,IY,ISTRAI)+
+     .                               PIEL(INC)*VOLTAL(INC)*FLX_EIR
               IF (LEAEL) SEE_EAEL(IX,IY,ISTRAI)=SEE_EAEL(IX,IY,ISTRAI)+
      .                               EAEL(INC)*VOLTAL(INC)*ELCHA
               IF (LEMEL) SEE_EMEL(IX,IY,ISTRAI)=SEE_EMEL(IX,IY,ISTRAI)+
@@ -5127,8 +5214,10 @@ CVK SCALING TO MAKE POSSIBLE COMPARISON WITH B2
         CALL EIRENE_LEER(1)
         WRITE (iunout,*) 'IF3COP: TOTAL SOURCES P,EI,EE,MOM_VEC: ISTRA='
      .                   ,ISTRAI
-        WRITE (iunout,'(4E14.6)') sum(SNIS(1:nfla)), SEIS, SEES,
-     .                            sum(SMOS(1:nfla))
+        WRITE (iunout,'(6E14.6)') sum(SNIS(1:nfla)), SEIS, SEES,
+     .                            sum(SMOS(1:nfla)),
+     .                            sum(SMOS(1*nfl+1:1*nfl+nfla)),
+     .                            sum(SMOS(2*nfl+1:2*nfl+nfla))
 C
 C   NEXT:
 C   IF LSHORT OR IFIRST.GT.0     : CRITERION TO STOP SHORT CYCLE,
@@ -5138,13 +5227,17 @@ C
         IF (IFIRST.EQ.0) THEN
 C
           SNIS0(ISTRAI,0)=0.
-          SMOS0(ISTRAI,0)=0.
+          SMOS0(ISTRAI,-3:0)=0.
           DO 7550 IFL=1,NFLA
             SNIS0(ISTRAI,0)=SNIS0(ISTRAI,0)+SNIS(IFL)*FLXI
             SNIS0(ISTRAI,IFL)=SNIS(IFL)*FLXI
 
-            SMOS0(ISTRAI,0)=SMOS0(ISTRAI,0)+SMOS(IFL)*FLXI
+            SMOS0(ISTRAI,-1)=SMOS0(ISTRAI,-1)+SMOS(IFL)*FLXI
             SMOS0(ISTRAI,IFL)=SMOS(IFL)*FLXI
+            SMOS0(ISTRAI,-2)=SMOS0(ISTRAI,-2)+SMOS(NFL+IFL)*FLXI
+            SMOS0(ISTRAI,NFL+IFL)=SMOS(NFL+IFL)*FLXI
+            SMOS0(ISTRAI,-3)=SMOS0(ISTRAI,-3)+SMOS(2*NFL+IFL)*FLXI
+            SMOS0(ISTRAI,2*NFL+IFL)=SMOS(2*NFL+IFL)*FLXI
  7550     CONTINUE
           SEES0(ISTRAI)=SEES*FLXI
           SEIS0(ISTRAI)=SEIS*FLXI
@@ -5172,6 +5265,7 @@ C
 cdjm Jan2017
               SNE_PAEL(IX,IY,ISTRAI)=SNE_PAEL(IX,IY,ISTRAI)*SCALN(0)
               SNE_PMEL(IX,IY,ISTRAI)=SNE_PMEL(IX,IY,ISTRAI)*SCALN(0)
+              SNE_PIEL(IX,IY,ISTRAI)=SNE_PIEL(IX,IY,ISTRAI)*SCALN(0)
 cdjm Jan2017
               SEE_EAEL(IX,IY,ISTRAI)=SEE_EAEL(IX,IY,ISTRAI)*SCALN(0)
               SEE_EMEL(IX,IY,ISTRAI)=SEE_EMEL(IX,IY,ISTRAI)*SCALN(0)
@@ -5186,6 +5280,7 @@ cdjm Jan2017
               SEI_EPPL(IX,IY,ISTRAI)=SEI_EPPL(IX,IY,ISTRAI)*SCALN(0)
  7552       CONTINUE
  7555     CONTINUE
+
           DO 7556 IFL=1,NFLA
             DO 7553 IX=0,NDXA+1
               DO 7554 IY=0,NDYA+1
@@ -5200,7 +5295,14 @@ cdjm Jan2017
                 SNI_PPPL(IX,IY,IFL,ISTRAI)=
      .                     SNI_PPPL(IX,IY,IFL,ISTRAI)*SCALN(IFL)
 
-                SMO(IX,IY,IFL,ISTRAI)=SMO(IX,IY,IFL,ISTRAI)*
+                KKK=IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*
+     .                                SCALN(IFL)
+                KKK=NFL+IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*
+     .                                SCALN(IFL)
+                KKK=2*NFL+IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*
      .                                SCALN(IFL)
 cdjm Jan2017
                 SMO_MAPL(IX,IY,IFL,ISTRAI)=
@@ -5209,8 +5311,9 @@ cdjm Jan2017
      .                     SMO_MMPL(IX,IY,IFL,ISTRAI)*SCALN(IFL)
                 SMO_MIPL(IX,IY,IFL,ISTRAI)=
      .                     SMO_MIPL(IX,IY,IFL,ISTRAI)*SCALN(IFL)
-                SMO_CPPV(IX,IY,IFL,ISTRAI)=
-     .                     SMO_CPPV(IX,IY,IFL,ISTRAI)*SCALN(IFL)
+!dr  smo_cppv --> smo_MPPL
+                SMO_MPPL(IX,IY,IFL,ISTRAI)=
+     .                     SMO_MPPL(IX,IY,IFL,ISTRAI)*SCALN(IFL)
  7554         CONTINUE
  7553       CONTINUE
  7556     CONTINUE
@@ -5346,6 +5449,7 @@ C
 cdjm Jan2017
               SNE_PAEL(IX,IY,ISTRAI)=SNE_PAEL(IX,IY,ISTRAI)*FLXI
               SNE_PMEL(IX,IY,ISTRAI)=SNE_PMEL(IX,IY,ISTRAI)*FLXI
+              SNE_PIEL(IX,IY,ISTRAI)=SNE_PIEL(IX,IY,ISTRAI)*FLXI
 cdjm Jan2017
               SEE_EAEL(IX,IY,ISTRAI)=SEE_EAEL(IX,IY,ISTRAI)*FLXI
               SEE_EMEL(IX,IY,ISTRAI)=SEE_EMEL(IX,IY,ISTRAI)*FLXI
@@ -5373,7 +5477,12 @@ cdjm Jan2017
                 SNI_PPPL(IX,IY,IFL,ISTRAI)=
      .               SNI_PPPL(IX,IY,IFL,ISTRAI)*FLXI
 
-                SMO(IX,IY,IFL,ISTRAI)=SMO(IX,IY,IFL,ISTRAI)*FLXI
+                KKK=IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*FLXI
+                KKK=NFL+IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*FLXI
+                KKK=2*NFL+IFL
+                SMO(IX,IY,KKK,ISTRAI)=SMO(IX,IY,KKK,ISTRAI)*FLXI
 cdjm Jan2017
                 SMO_MAPL(IX,IY,IFL,ISTRAI)=
      .               SMO_MAPL(IX,IY,IFL,ISTRAI)*FLXI
@@ -5381,8 +5490,8 @@ cdjm Jan2017
      .               SMO_MMPL(IX,IY,IFL,ISTRAI)*FLXI
                 SMO_MIPL(IX,IY,IFL,ISTRAI)=
      .               SMO_MIPL(IX,IY,IFL,ISTRAI)*FLXI
-                SMO_CPPV(IX,IY,IFL,ISTRAI)=
-     .               SMO_CPPV(IX,IY,IFL,ISTRAI)*FLXI
+                SMO_MPPL(IX,IY,IFL,ISTRAI)=
+     .               SMO_MPPL(IX,IY,IFL,ISTRAI)*FLXI
  7590         CONTINUE
  7580       CONTINUE
  7570     CONTINUE
@@ -5468,7 +5577,7 @@ cdjm Jan2017
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
         CALL EIRENE_INDMPI (SNI_PPPL,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
-        CALL EIRENE_INDMPI (SMO,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
+        CALL EIRENE_INDMPI (SMO,DUMMY,NDX,NDY,3*NFL,NDXA,NDYA,3*NFLA,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
         CALL EIRENE_INDMPI (SMO_MAPL,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
@@ -5477,7 +5586,7 @@ cdjm Jan2017
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
         CALL EIRENE_INDMPI (SMO_MIPL,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
-        CALL EIRENE_INDMPI (SMO_CPPV,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
+        CALL EIRENE_INDMPI (SMO_MPPL,DUMMY,NDX,NDY,NFL,NDXA,NDYA,NFLA,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
         CALL EIRENE_INDMPI (SEE,DUMMY,NDX,NDY,1  ,NDXA,NDYA,1   ,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
@@ -5485,6 +5594,8 @@ cdjm Jan2017
         CALL EIRENE_INDMPI (SNE_PAEL,DUMMY,NDX,NDY,1  ,NDXA,NDYA,1   ,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
         CALL EIRENE_INDMPI (SNE_PMEL,DUMMY,NDX,NDY,1  ,NDXA,NDYA,1   ,
+     .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
+        CALL EIRENE_INDMPI (SNE_PIEL,DUMMY,NDX,NDY,1  ,NDXA,NDYA,1   ,
      .               NCUTB,NCUTL,NPOINT,NPPLG,NSTRA,ISTRAI)
 cdjm Jan2017
         CALL EIRENE_INDMPI (SEE_EAEL,DUMMY,NDX,NDY,1  ,NDXA,NDYA,1   ,
@@ -6269,7 +6380,7 @@ csw mpi 07apr2010
       SUBROUTINE EIRENE_BROADCAST_INFCOP
       IMPLICIT NONE
       integer :: ier
-#ifdef USE_MPI
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_bcast
 #endif
 
@@ -6345,7 +6456,7 @@ csw mpi 09jun2010
       implicit none
       integer :: ifl, istrx, ier
       real(dp), allocatable :: dumvec(:)
-#ifdef USE_MPI
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_bcast
 #endif
 
@@ -6353,7 +6464,7 @@ csw mpi 09jun2010
         ALLOCATE (SEES0(NSTRAi))
         ALLOCATE (SEIS0(NSTRAi))
         ALLOCATE (SNIS0(NSTRAi,0:NFL))
-        ALLOCATE (SMOS0(NSTRAi,0:NFL))
+        ALLOCATE (SMOS0(NSTRAi,-3:3*NFL))
         ALLOCATE (RESSNI(0:NSTRAi,NFL))
         ALLOCATE (RESSMO(0:NSTRAi,NFL))
         ALLOCATE (RESSEE(0:NSTRAi))
@@ -6364,8 +6475,11 @@ csw mpi 09jun2010
       do istrx=1,nstrai
         if(procforstra(istrx,my_pe) .and. my_pe /= 0) then
           SNIS0(istrx,0) = sum(snis0(istrx,1:nfl))
-          SMOS0(istrx,0) = sum(smos0(istrx,1:nfl))
+          SMOS0(istrx,0) = sum(smos0(istrx,1:3*nfl))
           DO IFL=1,NFL
+            SMOS0(istrx,-1) = sum(smos0(istrx,      1:  nfl))
+            SMOS0(istrx,-2) = sum(smos0(istrx,  nfl+1:2*nfl))
+            SMOS0(istrx,-3) = sum(smos0(istrx,2*nfl+1:3*nfl))
             RESSNI(0,IFL) = ressni(0,ifl) + RESSNI(istrx,IFL)
             RESSMO(0,IFL) = ressni(0,ifl) + RESSMO(istrx,IFL)
           END DO
@@ -6380,12 +6494,20 @@ csw mpi 09jun2010
         call mpi_bcast(dumvec, nfl+1,MPI_DOUBLE_PRECISION,
      .                 0, MPI_COMM_WORLD,ier)
         snis0(istrx,0:nfl) = dumvec(0:nfl)
+      end do
+      deallocate(dumvec)
 
-        dumvec(0:nfl) = smos0(istrx,0:nfl)
-        call mpi_bcast(dumvec, nfl+1,MPI_DOUBLE_PRECISION,
+      allocate(dumvec(-3:3*nfl))
+      do istrx=1,nstrai
+        dumvec(-3:3*nfl) = smos0(istrx,-3:3*nfl)
+        call mpi_bcast(dumvec,3*nfl+4,MPI_DOUBLE_PRECISION,
      .                 0, MPI_COMM_WORLD,ier)
         smos0(istrx,0:nfl) = dumvec(0:nfl)
+      end do
+      deallocate(dumvec)
 
+      allocate(dumvec(0:nfl))
+      do istrx=1,nstrai
         call mpi_bcast(sees0(istrx),    1,MPI_DOUBLE_PRECISION,
      .                 0, MPI_COMM_WORLD,ier)
 
@@ -6421,7 +6543,7 @@ csw mpi 09jun2010
       integer, intent(in) :: istrr, irank
       integer ier
       real(dp), allocatable :: dumvec(:)
-#ifdef USE_MPI
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_recv
 #endif
 
@@ -6434,11 +6556,14 @@ csw mpi 09jun2010
      .              irank, istrr, MPI_COMM_WORLD, MPI_STATUS_IGNORE,
      .              ier)
       snis0(istrr,0:nfl) = dumvec(0:nfl)
+      deallocate(dumvec)
 
-      call mpi_recv(dumvec, (nfl+1), MPI_DOUBLE_PRECISION,
+      allocate(dumvec(-3:3*nfl))
+      call mpi_recv(dumvec, (3*nfl+4), MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, MPI_STATUS_IGNORE,
      .              ier)
-      smos0(istrr,0:nfl) = dumvec(0:nfl)
+      smos0(istrr,-3:3*nfl) = dumvec(-3:3*nfl)
+      deallocate(dumvec)
 
       call mpi_recv(sees0(istrr),    1, MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, MPI_STATUS_IGNORE,
@@ -6452,6 +6577,7 @@ csw mpi 09jun2010
      .              irank, istrr, MPI_COMM_WORLD, MPI_STATUS_IGNORE,
      .              ier)
 
+      allocate(dumvec(0:nfl))
       call mpi_recv(dumvec, nfl+1, MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, MPI_STATUS_IGNORE,
      .              ier)
@@ -6479,6 +6605,9 @@ cdjm Jan2017
      &              MPI_DOUBLE_PRECISION, irank, istrr,
      &              MPI_COMM_WORLD, MPI_STATUS_IGNORE, ier)
       call mpi_recv(sne_pmel(0,0,istrr), size(sne_pmel(:,:,istrr)),
+     &              MPI_DOUBLE_PRECISION, irank, istrr,
+     &              MPI_COMM_WORLD, MPI_STATUS_IGNORE, ier)
+      call mpi_recv(sne_piel(0,0,istrr), size(sne_piel(:,:,istrr)),
      &              MPI_DOUBLE_PRECISION, irank, istrr,
      &              MPI_COMM_WORLD, MPI_STATUS_IGNORE, ier)
 cdjm Jan2017
@@ -6546,8 +6675,8 @@ cdjm Jan2017
      &              size(smo_mipl(:,:,:,istrr)),
      &              MPI_DOUBLE_PRECISION, irank, istrr,
      &              MPI_COMM_WORLD, MPI_STATUS_IGNORE, ier)
-      call mpi_recv(smo_cppv(0,0,1,istrr),
-     &              size(smo_cppv(:,:,:,istrr)),
+      call mpi_recv(smo_mppl(0,0,1,istrr),
+     &              size(smo_mppl(:,:,:,istrr)),
      &              MPI_DOUBLE_PRECISION, irank, istrr,
      &              MPI_COMM_WORLD, MPI_STATUS_IGNORE, ier)
 cdjm Jan2017
@@ -6598,7 +6727,7 @@ cdjm Jan2017
       integer, intent(in) :: istrr, irank
       integer :: ier
       real(dp), allocatable :: dumvec(:)
-#ifdef USE_MPI
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       external :: mpi_send
 #endif
 
@@ -6609,10 +6738,13 @@ cdjm Jan2017
       dumvec(0:nfl) = snis0(istrr,0:nfl)
       call mpi_send(dumvec, (nfl+1), MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, ier)
+      deallocate(dumvec)
 
-      dumvec(0:nfl) = smos0(istrr,0:nfl)
-      call mpi_send(dumvec, (nfl+1), MPI_DOUBLE_PRECISION,
+      allocate(dumvec(-3:3*nfl))
+      dumvec(-3:3*nfl) = smos0(istrr,-3:3*nfl)
+      call mpi_send(dumvec, (3*nfl+4), MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, ier)
+      deallocate(dumvec)
 
       call mpi_send(sees0(istrr),    1, MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, ier)
@@ -6623,6 +6755,7 @@ cdjm Jan2017
       call mpi_send(flxeir(istrr),   1, MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, ier)
 
+      allocate(dumvec(0:nfl))
       dumvec(1:nfl) = ressni(istrr,1:nfl)
       call mpi_send(dumvec, nfl+1, MPI_DOUBLE_PRECISION,
      .              irank, istrr, MPI_COMM_WORLD, ier)
@@ -6644,6 +6777,8 @@ cdjm Jan2017
       call mpi_send(sne_pael(0,0,istrr), size(sne_pael(:,:,istrr)),
      &         MPI_DOUBLE_PRECISION, irank, istrr, MPI_COMM_WORLD, ier)
       call mpi_send(sne_pmel(0,0,istrr), size(sne_pmel(:,:,istrr)),
+     &         MPI_DOUBLE_PRECISION, irank, istrr, MPI_COMM_WORLD, ier)
+      call mpi_send(sne_piel(0,0,istrr), size(sne_piel(:,:,istrr)),
      &         MPI_DOUBLE_PRECISION, irank, istrr, MPI_COMM_WORLD, ier)
 cdjm Jan2017
       call mpi_send(see_eael(0,0,istrr), size(see_eael(:,:,istrr)),
@@ -6692,8 +6827,8 @@ cdjm Jan2017
       call mpi_send(smo_mipl(0,0,1,istrr),
      &         size(smo_mipl(:,:,:,istrr)),
      &         MPI_DOUBLE_PRECISION, irank, istrr, MPI_COMM_WORLD, ier)
-      call mpi_send(smo_cppv(0,0,1,istrr),
-     &         size(smo_cppv(:,:,:,istrr)),
+      call mpi_send(smo_mppl(0,0,1,istrr),
+     &         size(smo_mppl(:,:,:,istrr)),
      &         MPI_DOUBLE_PRECISION, irank, istrr, MPI_COMM_WORLD, ier)
 cdjm Jan2017
       call mpi_send(sna_paat(0,0,1,istrr),
@@ -6956,7 +7091,7 @@ C  TO THE QUADRANGLE
      &   , only: N1ST, N2ND
       implicit none
       integer :: IR, IP, ITRI
-      TYPE (CELL),POINTER :: CURPOI
+      TYPE(CELL), POINTER :: CURPOI
 
       IF(.NOT.ALLOCATED(HEADS)) ALLOCATE (HEADS(N1ST,N2ND))
       DO IR=1,N1ST
@@ -7047,7 +7182,7 @@ C  TO THE QUADRANGLE
         DEALLOCATE (EPEL_COP)
 
         DEALLOCATE (PPLODA)
-        DEALLOCATE (CPVODA)
+        DEALLOCATE (MPLODA)
         DEALLOCATE (EPLODA)
         DEALLOCATE (EPEODA)
       END IF
@@ -7130,4 +7265,5 @@ C>
 
       RETURN
       END SUBROUTINE EIRENE_INFCOP_PRE_STRATA
+
       END MODULE EIRMOD_INFCOP

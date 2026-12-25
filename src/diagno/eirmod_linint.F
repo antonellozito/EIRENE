@@ -1,7 +1,9 @@
       MODULE EIRMOD_LININT
+cdr  Nov. 21:
+cdr  remove helium line specific routines, because line emissivities are
+cdr  now generalized to any element, which has been assigned an emission profile in block 4
       USE EIRMOD_PRECISION
       USE EIRMOD_LEARC1, ONLY: EIRENE_LEARC1
-      USE EIRMOD_SIGHE, ONLY: EIRENE_SIGHE
       USE EIRMOD_SIGLINE, ONLY: EIRENE_SIGLINE
       USE EIRMOD_TIMEA, ONLY: EIRENE_TIMEA1
       USE EIRMOD_ADDCOL, ONLY: EIRENE_ADDCOL
@@ -84,6 +86,7 @@ C
       USE EIRMOD_CGRID
       USE EIRMOD_CGEOM
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, EIRENE_NCOUT_CHORD
       USE EIRMOD_CTRCEI
       USE EIRMOD_CTETRA
       USE EIRMOD_COMPRT
@@ -204,7 +207,7 @@ C          sight lines for EIRENE, output as in sigha.f
 
       SAVE
 
-      NLTRC=TRCSIG.AND.IFIRST.EQ.0.AND.TRCHST
+      NLTRC=(TRCSIG.OR.ncAsk%TRCSIG).AND.IFIRST.EQ.0.AND.TRCHST
       NPANU=0
       SCOS=1.
       IPOLG=1
@@ -460,6 +463,8 @@ C
         end select
       ENDIF
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,1)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.
@@ -678,6 +683,8 @@ C
       IF (ILIIN(MSURF).LE.0) GOTO 14
 C     PERIODICITY (inspired by escape.f):
       IF (ILIIN(MSURF).GE.4) THEN
+        IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .    CALL EIRENE_NCOUT_CHORD(ICHORI,4)
         IF (NLTRC) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -751,6 +758,8 @@ C
       TIME=0.
       IF (NLTRA) PHI=PHIS
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,2)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.
@@ -777,12 +786,13 @@ C
       IF (IFIRST >= 0) THEN
         IF (NCHTAL(ICHORI).EQ.1) THEN
           CALL EIRENE_SIGCX (0,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST)
-        ELSEIF (NCHTAL(ICHORI).EQ.2) THEN
+        ELSEIF (NCHTAL(ICHORI).EQ.2) THEN !dr now valid for all species,
+                                          !   for which we have
+                                          !   an emissivity
           CALL EIRENE_SIGLINE (0,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,ICHORI)
         ELSEIF (NCHTAL(ICHORI).EQ.3) THEN
           CALL EIRENE_SIGRAD(0,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST)
-        ELSEIF (NCHTAL(ICHORI).EQ.5) THEN
-          CALL EIRENE_SIGHE (0,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST)
+cdr     ELSEIF (NCHTAL(ICHORI).EQ.5) THEN  !dr  removed, was a Helium specific line emis. option.
         ELSEIF (NCHTAL(ICHORI).EQ.10) THEN
           CALL EIRENE_SIGUSR(0,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,
      .                XD0,YD0,ZD0,XD1,YD1,ZD1)
@@ -951,8 +961,7 @@ C  contribution to line-of-sight integral, segment no. jjj
             CALL EIRENE_SIGLINE (1,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,ICHORI)
           ELSEIF (NCHTAL(ICHORI).EQ.3) THEN
             CALL EIRENE_SIGRAD (1,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST)
-          ELSEIF (NCHTAL(ICHORI).EQ.5) THEN
-            CALL EIRENE_SIGHE (1,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST)
+cdr       ELSEIF (NCHTAL(ICHORI).EQ.5) THEN  !dr  out, now combined with generalized nchtal=2 option
           ELSEIF (NCHTAL(ICHORI).EQ.10) THEN
             CALL EIRENE_SIGUSR(1,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,
      .                  XD0,YD0,ZD0,XD1,YD1,ZD1)
@@ -1067,6 +1076,8 @@ C
       IF (ILIIN(MSURF).LE.0) GOTO 104
 C     PERIODICITY (inspired by escape.f):
       IF (ILIIN(MSURF).GE.4) THEN
+        IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .    CALL EIRENE_NCOUT_CHORD(ICHORI,4)
         IF (NLTRC) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -1079,6 +1090,8 @@ C     PERIODICITY (inspired by escape.f):
         GOTO 104
       ENDIF
 C
+      IF (ncAsk%TRCSIG.AND.IFIRST.EQ.0)
+     .  CALL EIRENE_NCOUT_CHORD(ICHORI,3)
       IF (TRCSIG.AND.IFIRST.EQ.0) THEN
         TRCSAV=TRCHST
         TRCHST=.TRUE.
@@ -1113,7 +1126,7 @@ C       CALL SIGLINE (2,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,ICHORI)
 C       CALL SIGUSR(2,JJJ,ZDS,PEN,PSIG,TIMAX,ARGST,XD0,YD0,ZD0,
 C    .              XD1,YD1,ZD1)
       ELSEIF (NCHTAL(ICHORI).EQ.11) THEN
-C     CALL SIGLOS(2,JJJ,ZDS,DUM1,PSIG,DUM2,ARGST,XD0,YD0,ZD0)
+C       CALL SIGLOS(2,JJJ,ZDS,DUM1,PSIG,DUM2,ARGST,XD0,YD0,ZD0)
       ELSEIF (NCHTAL(ICHORI).EQ.12) THEN
 C        CALL SIGPLA(2,JJJ,ZDS,DUM1,PSIG,DUM2,ARGST,XD0,YD0,ZD0)
       ELSEIF (NCHTAL(ICHORI).EQ.13) THEN

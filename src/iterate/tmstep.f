@@ -16,7 +16,8 @@ cdr              the really necessary components of state vectors.
 cdr  jun. 2022:  include particle balance scaling factors in the
 cdr              census fluxes and weights.
 cdr  jan. 2023:  separate counting of Scores and Histories on census,
-cdr              due to new cascading options
+cdr              due to new cascading options.
+CDR  jun. 2023   ADDS --> ADDSC  (avoid name conflict with add surface tally ADDS)
 
 C
       SUBROUTINE EIRENE_MOD_TMSTEP
@@ -40,6 +41,7 @@ C
       USE EIRMOD_CCONA, ONLY: EPS10, EPS60
       USE EIRMOD_CLOGAU, ONLY: NLMOVIE, NLPLAS
       USE EIRMOD_CPLOT, ONLY: PLTSRC
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, EIRENE_NCOUT_CENSUS
       USE EIRMOD_CTRCEI, ONLY: TRCPLT, TRCGRD, TRCCEN
       USE EIRMOD_COMPRT, ONLY: IATM, IION, IMOL, IPHOT,
      >                         ITYP, IUNOUT, WEIGHT
@@ -48,7 +50,7 @@ cdr  >                         IPSTT, RPSTT   !dr  targets for full set of parti
 cdr   Oct.21:  removed. The required state vector coordinates are now made explicit:
 cdr            NPANUS, ISTRAS, ISPZS, WEIGHTS
       USE EIRMOD_COMNNL, ONLY: FLXCEN, DTIMV, TIME0,
-     >                         IPRNL, IPRNLI,
+     >                         IPRNL, IPRNLI, NPRNLI,
      >                         NPTST, RPARTW,
      >                         IPART, RPART,   !dr  census from
                                                !    this present run.
@@ -63,7 +65,7 @@ cdr            NPANUS, ISTRAS, ISPZS, WEIGHTS
       REAL(DP) :: SGMTOT(NSTRA),FLX(NSTRA),
      .            ADDA(0:NATM,0:NSTRA),ADDM(0:NMOL,0:NSTRA),
      .            ADDI(0:NION,0:NSTRA),ADDPH(0:NPHOT,0:NSTRA)
-      REAL(DP) :: FLXQ, FCT, SGMREL, SGMTQN, ADDS, ADD, ADDP, SGMTQ1,
+      REAL(DP) :: FLXQ, FCT, SGMREL, SGMTQN, ADDSC, ADD, ADDP, SGMTQ1,
      .            SUMM
 cdr some state vector components from census score no. I
       REAL(DP) :: WEIGHTS
@@ -118,7 +120,7 @@ C  A: set NPTS for time stratum NSTRAI IN NEXT TIME STEP
       IPRNL=IPRNLI
       IPRNLI=0
       IF (NPTST.EQ.0) THEN
-        NPTS(NSTRAI)=IPRNL
+        NPTS(NSTRAI)=NPRNLI
         IF (NLMOVIE) THEN
           WRITE (IUNOUT,*) 'NLMOVIE TURNED OFF, BECAUSE NPTST.EQ.0'
           NLMOVIE=.FALSE.
@@ -138,7 +140,6 @@ cdr oct.21: I am not sure if that option still works properly
                                !OF ALL PARTICLES FROM OLD CENSUS
       ENDIF
 
-
 C  B: set FLUX for time stratum NSTRAI IN NEXT TIME STEP
       FLUX(NSTRAI)=0.
       FLXCEN=0.
@@ -151,6 +152,11 @@ C  B: set FLUX for time stratum NSTRAI IN NEXT TIME STEP
 C  PREPARE VARIANCE OF CENSUS DATA
       ICOUNT=0
       SGMREL=0.0
+C
+      ADDPH=0.
+      ADDA =0.
+      ADDM =0.
+      ADDI =0.
 C
 cdr  empty census?
       IF (IPRNL.EQ.0) GOTO 300
@@ -166,12 +172,7 @@ cdr  needed for initializing the std. deviation estimates. First score to census
       NPANUO=IPART(1,1)
       ISTRAO=IPART(8,1)
 
-      ADDS=0.
-
-      ADDPH=0.
-      ADDA =0.
-      ADDM =0.
-      ADDI =0.
+      ADDSC=0.
 C
 C  SET "ATOMIC" FLUXES ONTO CENSUS ARRAY
 C  IF NLSCL, APPLY PART. BALANCE CORRECTION SCALING, FOR THE TOTAL CENSUS FLUX
@@ -225,7 +226,7 @@ cdr     RPART(9,I)  ! particle weight at score to census       = WEIGHT
         ENDIF
 
 C  SET DISCRETE CUMULATIVE CENSUS FLUX DISTRIBUTION FOR RESAMPLING OF SCORE-INDEX "I"
-C  DO NOT INCLUDE NPRT FACTORS, BECAUSE THIS WEIGHT-FACTOŔ WILL ALREADY BE CARRIED
+C  DO NOT INCLUDE NPRT FACTORS, BECAUSE THIS WEIGHT-FACTOR WILL ALREADY BE CARRIED
 C  BY RELAUNCHED PARTICLE
 C  ALSO THE BALANCE CORRECTION FACTORS FATM,... ARE NOT INCLUDED HERE
 cdr     RPARTW(I)=RPARTW(I-1)+ADDP  ! same as next line
@@ -236,20 +237,20 @@ C  ACCUMULATE CONTRIBUTION FROM TEST FLIGHT NO. NPANUO
 C  FOR ESTIMATION OF STATISTICAL VARIANCE OF CENSUS FLUX
 C  NPANUO MAY HAVE SCORED AT CENSUS SEVERAL TIMES
         IF (NPANUS.EQ.NPANUO) THEN
-          ADDS=ADDS+ADD
+          ADDSC=ADDSC+ADD
         ENDIF
 
 C  NPANU IS A NEW PARTICLE ?
         IF (NPANUS.NE.NPANUO) THEN
-C  ADD PREVIOUS CENSUS SCORE NPANUO TO FLUX, SGMTOT,...
+C  ADD PREVIOUS CENSUS SCORE ADDSC FROM PARTICLE NPANUO TO FLUX, SGMTOT,...
 C  FLUX IS TOTAL "ATOMIC FLUX" ON CENSUS
-          FLUX(NSTRAI)=FLUX(NSTRAI)+ADDS
-          FLX(ISTRAO)=FLX(ISTRAO)+ADDS
-          SGMTOT(ISTRAO)=SGMTOT(ISTRAO)+ADDS*ADDS
+          FLUX(NSTRAI)=FLUX(NSTRAI)+ADDSC
+          FLX(ISTRAO)=FLX(ISTRAO)+ADDSC
+          SGMTOT(ISTRAO)=SGMTOT(ISTRAO)+ADDSC*ADDSC
           NPANUO=NPANUS
           ISTRAO=ISTRAS
-C   PUT WEIGHT OF CURRENT CENSUS SCORE NPANU ONTO ADDS
-          ADDS=ADD
+C   PUT WEIGHT OF CURRENT CENSUS SCORE NPANU ONTO ADDSC
+          ADDSC=ADD
           ICOUNT=ICOUNT+1
         ENDIF
 
@@ -259,9 +260,9 @@ C   WEIGHT may have been altered above. So: redefine this component of state vec
 
 C  CONTRIBUTION FROM LAST CENSUS SCORE NO. IPRNL
 
-      FLUX(NSTRAI)=FLUX(NSTRAI)+ADDS
-      FLX(ISTRAO)=FLX(ISTRAO)+ADDS
-      SGMTOT(ISTRAO)=SGMTOT(ISTRAO)+ADDS*ADDS
+      FLUX(NSTRAI)=FLUX(NSTRAI)+ADDSC
+      FLX(ISTRAO)=FLX(ISTRAO)+ADDSC
+      SGMTOT(ISTRAO)=SGMTOT(ISTRAO)+ADDSC*ADDSC
 C
 C  SUM OVER SPECIES, CENSUS FLUXES
       DO ISTRAI=1,NSTRAI
@@ -349,6 +350,8 @@ cdr   300 CONTINUE  ! moved up to ensure fort.15 is written.
 
       CALL EIRENE_LEER(2)
 C
+      IF (ncAsk%TRCCEN) CALL EIRENE_NCOUT_CENSUS
+     .                       (ADDPH,ADDA,ADDM,ADDI,SGMREL,ICOUNT)
       IF (TRCCEN) THEN
         CALL EIRENE_MASBOX
      .          ('DETAILED CENSUS FLUXES, PER SPECIES, STRATUM')

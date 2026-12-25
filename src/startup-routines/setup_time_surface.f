@@ -131,8 +131,8 @@ C
           CALL EIRENE_MASR1('FLUX    ',FLUX(NSTRAI))
 C
           IF (DTIMVN.NE.DTIMVO) THEN
-             FLUX(NSTRAI)=FLUX(NSTRAI)*DTIMVO/DTIMVN
-             FLXCEN=FLUX(NSTRAI)   ! for later use of FLXCEN
+            FLUX(NSTRAI)=FLUX(NSTRAI)*DTIMVO/DTIMVN
+            FLXCEN=FLUX(NSTRAI)   ! for later use of FLXCEN
 C
             WRITE (iunout,*)
      .        'CENSUS FLUX IS RESCALED BY DTIMV_OLD/DTIMV_NEW'
@@ -180,10 +180,16 @@ C
 C  SET NUMBER OF PARTICLES FOR RELAUNCH FROM CENSUS EQUAL TO THE NUMBER OF PREVIOUS SCORES ON CENSUS
 C  (BUT STILL: SAMPLING WITH REPLACEMENT, BOOTSTRAPPING)
 C  N.B.: WE HAVE ALREADY MADE SURE ABOVE, THAT IN CASE NLMOVIE: NPTST = -1
-          NPTS(NSTRAI)=IPRNL
-          NMINPTS(NSTRAI)=IPRNL
+          NPTS(NSTRAI)=NPRNLI
+          NMINPTS(NSTRAI)=NPRNLI
         ELSEIF (NPTST.GT.0) THEN
+cdr this was ... = IPRNL
+cdr I am not sure if the old iprnl setting was needed,
+cdr e.g. for the NLMOVIE option (unused since a decade),
+cdr      or for the CX cascade splitting onto census
+cdr
           NPTS(NSTRAI)=NPTST
+          NMINPTS(NSTRAI)=NPTST
         ELSEIF (NPTST.LT.0) THEN
 C  ONE BY ONE RELAUNCH FROM OLD CENSUS
 C  OLD CENSUS CONTAINS IPRNL ENTRIES.

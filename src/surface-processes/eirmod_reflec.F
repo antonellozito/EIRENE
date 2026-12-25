@@ -43,6 +43,8 @@ cdr  aug. 20: code safeties from ITER branch
       USE EIRMOD_CRAND
       USE EIRMOD_CREF
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_REFBEH, NCT_REFREP,
+     .                                EIRENE_NCOUT_ROW
       USE EIRMOD_CTRCEI
       USE EIRMOD_COMPRT
       USE EIRMOD_CLGIN
@@ -59,7 +61,9 @@ cdr  aug. 20: code safeties from ITER branch
       PUBLIC :: EIRENE_REFLC0, EIRENE_REFLC1,
      .          EIRENE_REFLEC_REINIT,
 cym will be removed once the parallel zone encompasses the code
-     .          IREDUC, FREDUC, EREDUC
+     .          IREDUC, FREDUC, EREDUC,
+     .          ZIDED, ZENGY, ZRANGE, ZDE, ZDEL, ZR, ZIDE,
+     .          E0AV, QUOTR, QUOTE
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 
       REAL(DP), SAVE, ALLOCATABLE :: EREDUC(:,:), FREDUC(:,:)
@@ -182,7 +186,9 @@ C
 C  REFLECT ESCAPING ATOMS OR IONS
 C  INPUT:
 C       ILREF = 1  DATABASE REFLECTION MODEL, W.ECKSTEIN, D.B.HEIFETZ,
-C                  IPP 9/59 (1986)
+C                  IPP 9/59 (1986). ROSENBLATT TRANSFORM.
+C                  Description of usage of the tables: incorrect in IPP 9/59
+C                  Correct description in www.eirene.de, (eirene_classic), before 2019
 C       ILREF = 2  MODIFIED BEHRISCH MATRIX, R. BEHRISCH, ERICE SUMMER
 C                  SCHOOL 1976
 C       ILREF = 9  USER-SUPPLIED REFLECTION MODEL, CALL: REFUSR
@@ -397,6 +403,12 @@ C
           QUOTE(J)=(E0AV(JP)-E0AV(J))/(ZENGY(JP)-ZENGY(J))
    17   CONTINUE
 C
+        IF (ncAsk%TRCREF) THEN
+          DO J=0,12
+            CALL EIRENE_NCOUT_ROW(NCT_REFBEH,
+     .                            [ZRANGE(J),ZR(J),E0AV(J)])
+          END DO
+        ENDIF
         IF (TRCREF) THEN
           CALL EIRENE_LEER(1)
           WRITE (iunout,*) 'REFLECTION DATA FROM BEHRISCH-MATRIX'
@@ -625,6 +637,13 @@ C  FIND DATABASE FILE WITH SCALING RATIO CLOSEST TO ONE
           EQSAVE=EQT
         ENDIF
   120 CONTINUE
+      IF (ncAsk%TRCREF) THEN
+        MSS=MSURF
+        IF (MSURF.GT.NLIM) MSS=-(MSURF-NLIM)
+        CALL EIRENE_NCOUT_ROW(NCT_REFREP,[REAL([ISPZ,MSS],DP),
+     .    XMW,XCW,XMP,XCP,EREDUC(ISPZ,MSURF),REAL(ISAVE,DP),
+     .    ERDC(ISAVE),EQSAVE])
+      ENDIF
       IF (ICOUNT.LT.5.AND.TRCREF) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL

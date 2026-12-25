@@ -16,6 +16,9 @@ c
       USE EIRMOD_PARMMOD
       USE EIRMOD_COMUSR
       USE EIRMOD_COMPRT
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_AMMONIA,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_FLAGS
       USE EIRMOD_CTRCEI
       USE EIRMOD_CCONA
       USE EIRMOD_WNEUTRALS
@@ -127,6 +130,14 @@ c
         ENDIF
       ENDDO
 c
+      IF (ncAsk%TRCREF) THEN
+        CALL EIRENE_NCOUT_ROWI(NCT_AMMONIA,[0,N_ATOM],'N_ATOM')
+        CALL EIRENE_NCOUT_ROWI(NCT_AMMONIA,[0,N2_MOL],'N2_MOL')
+        CALL EIRENE_NCOUT_ROWI(NCT_AMMONIA,[0,ND3_MOL],'ND3_MOL')
+        CALL EIRENE_NCOUT_FLAGS(NCT_AMMONIA,'IS_N',IS_N)
+        CALL EIRENE_NCOUT_FLAGS(NCT_AMMONIA,'IS_ND',IS_ND)
+        CALL EIRENE_NCOUT_FLAGS(NCT_AMMONIA,'IS_ND2',IS_ND2)
+      END IF
       IF (TRCREF) THEN
         WRITE(IUNOUT,'(A,I3)') 'N_ATOM  :: ', N_ATOM
         WRITE(IUNOUT,'(A,I3)') 'N2_MOL  :: ', N2_MOL
@@ -347,7 +358,7 @@ c--------------------------------------------------------------------------
       INTEGER :: TSTEP_FLAG, IER
       LOGICAL :: file_exists
       EXTERNAL :: EIRENE_CHECK_EXIT, EIRENE_EXIT_OWN
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 

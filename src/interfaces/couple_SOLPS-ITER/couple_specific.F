@@ -257,6 +257,7 @@ C
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGEOM
       USE EIRMOD_CINIT
+      USE EIRMOD_CCOUPL,ONLY:NNISO,NNCUT,NXISO1,NXISO2,NYISO1,NYISO2
       USE EIRMOD_COMPRT,ONLY:IUNOUT
       IMPLICIT NONE
 C
@@ -271,10 +272,9 @@ C  GEOMETRY DATA: CELL VERTICES (LINDA ---> EIRENE)
 C
       CHARACTER(80) :: LINE
 C   DIMENSIONIERUNG FUER GITTER
-      INTEGER :: DIMXH,DIMYH,NNCUT,NNISO
+      INTEGER :: DIMXH,DIMYH
       INTEGER, ALLOCATABLE ::
-     1 NXCUT1(:),NXCUT2(:),NYCUT1(:),NYCUT2(:),
-     2 NXISO1(:),NXISO2(:),NYISO1(:),NYISO2(:)
+     1 NXCUT1(:),NXCUT2(:),NYCUT1(:),NYCUT2(:)
       INTEGER :: IX, IY, I, J, NP, NWISO
 
       character*54 format_string(2)
@@ -304,30 +304,39 @@ C        PARAMETER DIMXH,DIMYH                        RFS 14.5.1991
         read (30,'(A80)') LINE
         i = verify(line,' ')
         if (i /= 0) then
-           backspace 30
-           exit
+          backspace 30
+          exit
         end if
       end do
 
       read(30,*,ERR=100,END=100) dimxh,dimyh,nncut
       allocate(nxcut1(0:nncut),nxcut2(0:nncut),
      .         nycut1(0:nncut),nycut2(0:nncut))
+      nxcut1=0
+      nxcut2=0
+      nycut1=0
+      nycut2=0
       read(30,*,ERR=100,END=100)
-     r     (nxcut1(i),nxcut2(i),nycut1(i),nycut2(i),i=1,nncut)
-      if (nncut.gt.2) then
-         read(30,*,ERR=100,END=100) nniso
-         allocate(nxiso1(0:nniso),nxiso2(0:nniso),
-     .            nyiso1(0:nniso),nyiso2(0:nniso))
-         read(30,*,ERR=100,END=100)
-     r            (nxiso1(i),nxiso2(i),nyiso1(i),nyiso2(i),i=1,nniso)
+     r        (nxcut1(i),nxcut2(i),nycut1(i),nycut2(i),i=1,nncut)
+      read(30,'(A80)',ERR=100,END=100) line
+      if (scan(line,'123456789').gt.0) then
+        read(line,*) nniso
+        allocate(nxiso1(0:nniso),nxiso2(0:nniso),
+     .           nyiso1(0:nniso),nyiso2(0:nniso))
+        nxiso1=0
+        nxiso2=0
+        nyiso1=0
+        nyiso2=0
+        read(30,*,ERR=100,END=100)
+     r          (nxiso1(i),nxiso2(i),nyiso1(i),nyiso2(i),i=1,nniso)
+        read(30,*,ERR=100,END=100)
       ELSE
-       NNISO=0 !VK
+        NNISO=0 !VK
       endif
-      read(30,*,ERR=100,END=100)
 C    ANZAHL DER TEILSTUECKE PRO POLYGON
       NPLP = MAX((NNCUT/2)*3,1)
 C    COMPUTE WIDTH OF INSULATING CUT FOR DOUBLE NULL
-      IF (NNISO.GE.1) THEN
+      IF (NNISO.GE.1.AND.NNCUT.GT.2) THEN
         NWISO=NXISO2(1)-NXISO1(1)
       ELSE
         NWISO=0
@@ -340,7 +349,7 @@ C     PRINT MESSAGE AND CHECK
         WRITE(IUNOUT,*) "WARNING FROM GEOMD: UNKNOWN TOPOLOGY"
         WRITE(IUNOUT,*) " NNCUT ",NNCUT
       END IF
-      IF(NNCUT.EQ.4.AND.NNISO.NE.1) THEN
+      IF(NNCUT.EQ.4.AND.NNISO.LT.1) THEN
         WRITE(IUNOUT,*) "WARNING FROM GEOMD: UNKNOWN TOPOLOGY"
         WRITE(IUNOUT,*) " NNCUT, NNISO ",NNCUT,NNISO
       END IF
@@ -1246,6 +1255,7 @@ C            THUS ALSO IN EIRENE) GEOMETRY
 
       USE EIRMOD_PRECISION
       USE EIRMOD_COMPRT, ONLY: IUNOUT
+      USE EIRMOD_CGEOM, ONLY: TARGINDEX
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: NPOINT(2,*)
@@ -1295,7 +1305,7 @@ C  "CUT REGION" AND LAST X ZONE IX = NDXA+1
               INB=IX-(IPART-1)*(NCUTL-NCUTB)
               DUMMY(IX,IY)=FIELD(INB,IY,IFL)
   213       CONTINUE
-            IF (MOD(IPART,3).EQ.0 .AND. IPART.NE.NPPLG) THEN
+            IF (MOD(IPART,TARGINDEX).EQ.0 .AND. IPART.NE.NPPLG) THEN
               DUMMY(IINID,IY) = FIELD(INB  ,IY,IFL)
             ELSE
               DUMMY(IINID,IY) = FIELD(INB+1,IY,IFL)
@@ -1335,6 +1345,7 @@ C     INDEX MAPPING: INVERSE TO SUBR. INDMAP
 C
       USE EIRMOD_PRECISION
       USE EIRMOD_COMPRT, ONLY: IUNOUT
+      USE EIRMOD_CGEOM, ONLY: TARGINDEX
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: NPOINT(2,*)
@@ -1382,7 +1393,7 @@ C  "CUT REGION" AND LAST X ZONE IX = NDXA+1
               INB=IX-(IPART-1)*(NCUTL-NCUTB)
               DUMMY(INB,IY)=FIELD(IX,IY,IFL,ISTR)
   213       CONTINUE
-            IF (MOD(IPART,3).EQ.0 .AND. IPART.NE.NPPLG) THEN
+            IF (MOD(IPART,TARGINDEX).EQ.0 .AND. IPART.NE.NPPLG) THEN
               DUMMY(INB  ,IY)=FIELD(IINID,IY,IFL,ISTR)
             ELSE
               DUMMY(INB+1,IY)=FIELD(IINID,IY,IFL,ISTR)
@@ -1422,6 +1433,7 @@ C=======================================================================
       SUBROUTINE EIRENE_PLASM(KARD,NDIMX,NDIMY,NDIMF,N,M,NF,DUMMY)
 
       USE EIRMOD_PRECISION
+
       IMPLICIT NONE
 
       INTEGER, INTENT(IN) :: KARD, NDIMX, NDIMY, NDIMF, N, M, NF
@@ -1494,8 +1506,6 @@ C
       END SUBROUTINE EIRENE_NEUTR
 
 
-
-
       SUBROUTINE EIRENE_SAVE_TALLIES (ISTRAI)
 C
 C  SAVE EIRENE TALLIES, SCALE PER UNIT FLUX (AMP), ON COMMON BRASCL
@@ -1516,6 +1526,7 @@ C
       USE EIRMOD_COMUSR
       USE EIRMOD_CGRID
       USE EIRMOD_CESTIM
+      USE EIRMOD_COMSOU
       USE EIRMOD_CLOGAU
 
       IMPLICIT NONE
@@ -1527,12 +1538,14 @@ C
       TYPE(CELLSIM), POINTER :: CPSIM
       TYPE(CELLMUL), POINTER :: CPMUL
 
-      IF (ISTRAI.LE.NTARGI.AND.WTOTP(0,ISTRAI).NE.0.) THEN
-        FLXI=-1._DP/WTOTP(0,ISTRAI)
-      ELSEIF (ISTRAI.LE.NTARGI.AND.WTOTP(0,ISTRAI).EQ.0.) THEN
-        RETURN
+      IF (ISTRAI.LE.NTARGI.AND.NLPLS(ISTRAI)) THEN
+        IF (WTOTP(0,ISTRAI).NE.0.0_DP) THEN
+          FLXI=-1.0_DP/WTOTP(0,ISTRAI)
+        ELSE
+          RETURN
+        ENDIF
       ELSEIF (ISTRAI.GT.NTARGI) THEN
-        FLXI=1._DP
+        FLXI=1.0_DP
       ENDIF
 
       CALL EIRENE_FREE_SIMARR(ISTRAI)
@@ -1548,8 +1561,14 @@ cdr  save volumetric sources for plasma species ipls: particle, momentum, ion en
               CPMUL%ICM = IN
               CPMUL%VALUEM = PAPL(IPLS,IN)*FLXI
               IF (NLSPCSCL_ATM) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PAPL2(1:NPLS,0:NATM) => PAPL(:,IN)
                 CPMUL%VALUAM(1:NATMI) = PAPL2(IPLS,1:NATMI)*FLXI
+#else
+                DO IATM = 1, NATMI
+                  CPMUL%VALUAM(IATM) = PAPL(IPLS+IATM*NPLS,IN)*FLXI
+                END DO
+#endif
               END IF
               CPMUL%NXTMUL => PAPLS(ISTRAI)%PMUL
               PAPLS(ISTRAI)%PMUL => CPMUL
@@ -1562,8 +1581,14 @@ cdr  save volumetric sources for plasma species ipls: particle, momentum, ion en
               CPMUL%ICM = IN
               CPMUL%VALUEM = PMPL(IPLS,IN)*FLXI
               IF (NLSPCSCL_MOL) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PMPL2(1:NPLS,0:NMOL) => PMPL(:,IN)
                 CPMUL%VALUMM(1:NMOL) = PMPL2(IPLS,1:NMOL)*FLXI
+#else
+                DO IMOL = 1, NMOL
+                  CPMUL%VALUMM(IMOL) = PMPL(IPLS+IMOL*NPLS,IN)*FLXI
+                END DO
+#endif
               END IF
               CPMUL%NXTMUL => PMPLS(ISTRAI)%PMUL
               PMPLS(ISTRAI)%PMUL => CPMUL
@@ -1576,8 +1601,14 @@ cdr  save volumetric sources for plasma species ipls: particle, momentum, ion en
               CPMUL%ICM = IN
               CPMUL%VALUEM = PIPL(IPLS,IN)*FLXI
               IF (NLSPCSCL_ION) THEN
+#if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PIPL2(1:NPLS,0:NION) => PIPL(:,IN)
                 CPMUL%VALUIM(1:NION) = PIPL2(IPLS,1:NION)*FLXI
+#else
+                DO IION = 1, NION
+                  CPMUL%VALUIM(IION) = PIPL(IPLS+IION*NPLS,IN)*FLXI
+                END DO
+#endif
               END IF
               CPMUL%NXTMUL => PIPLS(ISTRAI)%PMUL
               PIPLS(ISTRAI)%PMUL => CPMUL
@@ -1617,45 +1648,45 @@ cdr  save volumetric sources for plasma species ipls: particle, momentum, ion en
             ENDIF
           ENDIF
 
-          IF (LMAPL) THEN
-            IF (MAPL(IPLS,IN) .NE. 0.0_DP) THEN
+          IF (LMAPL_VEC) THEN
+            IF (MAPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
               CPMUL => EIRENE_NEW_MULARR()
               CPMUL%IART = IPLS
               CPMUL%ICM = IN
-              CPMUL%VALUEM = MAPL(IPLS,IN)*FLXI
+              CPMUL%VALUEM = MAPL_VEC(IPLS,IN)*FLXI
               CPMUL%NXTMUL => MAPLS(ISTRAI)%PMUL
               MAPLS(ISTRAI)%PMUL => CPMUL
             ENDIF
           ENDIF
 
-          IF (LMMPL) THEN
-            IF (MMPL(IPLS,IN) .NE. 0.0_DP) THEN
+          IF (LMMPL_VEC) THEN
+            IF (MMPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
               CPMUL => EIRENE_NEW_MULARR()
               CPMUL%IART = IPLS
               CPMUL%ICM = IN
-              CPMUL%VALUEM = MMPL(IPLS,IN)*FLXI
+              CPMUL%VALUEM = MMPL_VEC(IPLS,IN)*FLXI
               CPMUL%NXTMUL => MMPLS(ISTRAI)%PMUL
               MMPLS(ISTRAI)%PMUL => CPMUL
             ENDIF
           ENDIF
 
-          IF (LMIPL) THEN
-            IF (MIPL(IPLS,IN) .NE. 0.0_DP) THEN
+          IF (LMIPL_VEC) THEN
+            IF (MIPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
               CPMUL => EIRENE_NEW_MULARR()
               CPMUL%IART = IPLS
               CPMUL%ICM = IN
-              CPMUL%VALUEM = MIPL(IPLS,IN)*FLXI
+              CPMUL%VALUEM = MIPL_VEC(IPLS,IN)*FLXI
               CPMUL%NXTMUL => MIPLS(ISTRAI)%PMUL
               MIPLS(ISTRAI)%PMUL => CPMUL
             ENDIF
           ENDIF
 
-          IF (LMPHPL) THEN
-            IF (MPHPL(IPLS,IN) .NE. 0.0_DP) THEN
+          IF (LMPHPL_VEC) THEN
+            IF (MPHPL_VEC(IPLS,IN) .NE. 0.0_DP) THEN
               CPMUL => EIRENE_NEW_MULARR()
               CPMUL%IART = IPLS
               CPMUL%ICM = IN
-              CPMUL%VALUEM = MPHPL(IPLS,IN)*FLXI
+              CPMUL%VALUEM = MPHPL_VEC(IPLS,IN)*FLXI
               CPMUL%NXTMUL => MPHPLS(ISTRAI)%PMUL
               MPHPLS(ISTRAI)%PMUL => CPMUL
             ENDIF

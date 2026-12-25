@@ -15,6 +15,7 @@
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: netcdfOutput, netcdfAppend
       USE EIRMOD_CTRCEI
       USE EIRMOD_CCOUPL
       USE EIRMOD_CGEOM
@@ -36,12 +37,14 @@
       USE EIRMOD_PHOTON
       USE EIRMOD_JSON
       USE EIRMOD_PRESSURELOOP
+#ifndef NO_JSON
       USE EIRMOD_IOUSR, ONLY: eirene_write_block_11_usr
       use json_module           ! IGNORE
+#endif
 
       implicit none
       character(*) :: filename
-
+#ifndef NO_JSON
       type(json_core) :: json
       type(json_value),pointer :: p, block_1, block_2, block_3a,
      .                            block_3b, block_45, block_6, block_7,
@@ -133,9 +136,9 @@
       if (json%failed()) stop 1
 
       call eirene_dealloc_json_arrays
-
+#endif
       return
-
+#ifndef NO_JSON
       contains
 
 !***************************************************************************************
@@ -161,6 +164,8 @@
       call json%add(me,'NITER',niter)
       call json%add(me,'NTIME0',itimv)
       call json%add(me,'NTIME',ntime_in)
+      call json%add(me,'NEVNTMAX',nevntmax/1000)
+      call json%add(me,'NVNMXTR',nvnmxtr)
 
       call json%add(me,'NOPTIM',noptim_in)
       call json%add(me,'NOPTM1',noptm1)
@@ -190,6 +195,7 @@
       call json%add(me,'NLSPCSCL',nlspcscl)
       call json%add(me,'NLSPCSCL_ON',nlspcscl_on)
       call json%add(me,'NLSOLEDGE',nlsoledge)
+      call json%add(me,'NLSPCSPT',nlspcspt)
 
       call json%create_array(cfile,'CFILE') !an array
       do ifile=1, ndbnames
@@ -1738,11 +1744,11 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
 ! algebraic surface tallies
       do j = 1, NALSI
         call json%create_object(als,'')
-        call json%add(alg,'CHRTLS',chrtls(j))
-        call json%add(alg,'TXTTLW',txttal(j,ntlsr))
-        call json%add(alg,'TXTSPW',txtspc(j,ntlsr))
-        call json%add(alg,'TXTUNW',txtunt(j,ntlsr))
-        call json%add(blk_10e,alg)
+        call json%add(als,'CHRTLS',chrtls(j))
+        call json%add(als,'TXTTLW',txttlw(j,ntlsr))
+        call json%add(als,'TXTSPW',txtspw(j,ntlsr))
+        call json%add(als,'TXTUNW',txtunw(j,ntlsr))
+        call json%add(blk_10e,als)
       end do
 
 ! spectra
@@ -1836,6 +1842,10 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
 !      call json%add(me,'TRCDBGC',trcdbgc)
       call json%add(me,'TRCHKTIM',trchktim)
       call json%add(me,'TRCSCL',trcscl)
+      if (netcdfOutput /= 0)
+     .  call json%add(me,'NETCDF_OUTPUT',netcdfOutput)
+      if (netcdfAppend /= 0)
+     .  call json%add(me,'NETCDF_APPEND',netcdfAppend)
 
       call json%add(me,'TRCSRC',trcsrc)
 
@@ -1862,7 +1872,7 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
          call json%create_object(srf,'')
          nsrf = nprsrf(j)
          if (nsrf > nlim) nsrf = -(nsrf-nlim)
-         if (nsrf == nstsi+1) nsrf = 0
+         if (nsrf == -(nstsi+1)) nsrf = 0
          call json%add(srf,'NSRF',nsrf)
          call json%add(srf,'NTLS',nprtls(j))
          call json%add(srf,'NFLGS',nflags(j))
@@ -1934,8 +1944,8 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
         call json%add(plstd,'PL3S',pl3s(j))
         call json%add(plstd,'TEXTLS',textls(j))
         call json%add(plstd,'IPLTS',iplts(j))
-        call json%add(plstd,'IPLAS',iplas(j,1:iplta(j)))
-        call json%add(plstd,'IPLES',iples(j,1:iplta(j)))
+        call json%add(plstd,'IPLAS',iplas(j,1:iplts(j)))
+        call json%add(plstd,'IPLES',iples(j,1:iplts(j)))
         call json%add(plstds,plstd)
       end do
       call json%add(me,plstds)
@@ -2299,6 +2309,8 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
         strategy = 'APCAS'
       case (3)
         strategy = 'BALANCED'
+      case (4)
+        strategy = 'IMPROVED'
       case default
         strategy = 'AUTOMATIC'
       end select
@@ -2307,7 +2319,7 @@ C       call json%add(src,'NRAYEN',nrayen(istra))
 
       return
       end subroutine eirene_write_block_15
-
+#endif
 !******************************************************************************
 
       end subroutine eirene_write_json_file

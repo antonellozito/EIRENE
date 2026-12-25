@@ -17,6 +17,10 @@ c  eirene_samsf2:  deallocate temporary arrays
       USE EIRMOD_CUPD
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_STEPMOD, NCT_STEPSUB,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_STEPFUN
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_CTETRA
@@ -30,6 +34,7 @@ c  eirene_samsf2:  deallocate temporary arrays
       USE EIRMOD_RANF, ONLY: RANF_EIRENE
       USE EIRMOD_SAMUSR, ONLY: EIRENE_SAMUSR_INIT, EIRENE_SAMUSR
       USE EIRMOD_SHEATH, ONLY: EIRENE_SHEATH
+      USE EIRMOD_COMXS, ONLY: L_MACRO
 
       IMPLICIT NONE
       PRIVATE
@@ -82,6 +87,11 @@ cdr         This may (and did) cause
 cdr         wrong physics and even code crashes when used with atm, mol or test ion
 cdr         sources with step function distributions, e.g. gas puffs.
 c   sep 22: Addressed the issue above for step functions related to atoms and molecules
+cnh nov 23: The solution of the issue above gave problems for the hybrid fluid-kinetic model
+c           where particles are transferred from the fluid atom to the kinetic atom
+c           population and sent into the void regions. Hence, the fix is not done for an
+c           atomic source in combination with the hybrid model (L_macro > 0). Hence, issues
+c           will still be present for some multi-species gas puffs with the hybrid model.
 C
       SUBROUTINE EIRENE_SAMSF0
 
@@ -90,19 +100,20 @@ C
       IMPLICIT NONE
 
 cym variable defined in the module removed from the list
-      REAL(DP):: TORL(NSTEP,NGITT), FL, EIRENE_STEP, GAMMA, CUR,
+      REAL(DP):: TORL(NSTEP,NGITT), GAMMA, CUR,
      .           RANDIF,
-     .           DELR, TESH, CTHETA, DELRR, CS, EIRENE_STEP0,
-     .           V_MEAN, ZZ
+     .           DELR, TESH, CTHETA, DELRR, CS, V_MEAN, ZZ,
+     .           EIRENE_STEP0, EIRENE_STEP
 cym end
       REAL(DP):: FLX(NPLS),EKFLX(NPLS),ESHFLX(NPLS),
      .           DISH(NPLS),VPSH(NPLS),ZISH(NPLS)
       INTEGER :: ISPZD(NPLS), ISP, ISPZ
       INTEGER :: ISTRAI, IERROR, ISRFS, ISOR, ISORFL, INDSRF, ISTR, ISR,
-     .           NL3J, NL2J, NL1J, IP, ISTS, IT, KAN, JPLS, ITET,
-     .           KEN, K, NBIN, NSMX, NANZ, IS, ITRI,
+     .           NL3J, NL2J, NL1J, IP, ISTS, IT, KAN, KEN,
+     .           JATM, JMOL, JPLS, JSPZ,
+     .           K, NBIN, NSMX, NANZ, IS, ITRI, ITET,
      .           ISGRD1, IS2, ISGRD2,
-     .           ISGRD3, INS, JATM, JMOL, JSPZ,
+     .           ISGRD3, INS,
      .           MSTEP(NSTEP),MMSTEP(NSTEP)
       INTEGER, EXTERNAL :: EIRENE_IDEZ
       EXTERNAL :: EIRENE_MASPRM, EIRENE_MASJ2R, EIRENE_MASJR2,
@@ -226,6 +237,8 @@ C  HAS THIS STEP FUNCTION NO. ISTEP STILL TO BE INITIALIZED?
 C
         IF (ISTUF(ISTEP).EQ.0) THEN
 C  YES
+          IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROWI(NCT_STEPMOD,
+     .                       [ISTRAI,ISTEP],'set by default model')
           IF (TRCSOU) THEN
             CALL EIRENE_LEER(1)
             WRITE (IUNOUT,*) 'FOR STRATUM ISTRA: ',ISTRAI
@@ -585,6 +598,8 @@ C
         ELSEIF (ISTUF(ISTEP).NE.0) THEN
 C  NO, ISTEP IS ALREADY DONE.
 C  TBD: CHECK FOR SAME NLPLS,NLMOL,, ETC... AS IN EARLIER ISTEP SETTING
+          IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROWI(NCT_STEPMOD,
+     .                       [ISTRAI,ISTEP],'was already set')
           IF (TRCSOU) THEN
             CALL EIRENE_LEER(1)
             WRITE (IUNOUT,*) 'FOR STRATUM ISTRA: ',ISTRAI
@@ -606,7 +621,7 @@ C  BUT ALSO FOR LATER STRATA.
 c
 c  PREPARE SOME STEP FUNCTION DIAGNOSTIC OUTPUT (SAME FOR DEFAULT OR EXTERNAL STEP FUNCTIONS)
 C
-        IF (TRCSOU.AND.ISTEP.GT.0 .AND.
+        IF ((TRCSOU.OR.ncAsk%TRCSOU) .AND. ISTEP.GT.0 .AND.
 cdr  printout only once for each step function ISTEP
 cdr  Hidden link: istep and istrai are now not independent.
 cdr  tbd:  make sure that for a given ISTEP
@@ -646,7 +661,7 @@ c  towards surface normal.
                 TESH=TESTEP(ISTEP,K)
 CDR  THIS NEXT LOOP CAN GO OUT: IT IS NEEDED ONLY ONCE, NOT FOR EACH IPLS.
                 DO IP=1,NPLSI
-                  IPLSV = MPLSV(ISPZ)
+                  IPLSV = MPLSV(IP)
                   VPSH(IP)=SQRT(VXSTEP(IPLSV,ISTEP,K)**2
      .                         +VYSTEP(IPLSV,ISTEP,K)**2
      .                         +VZSTEP(IPLSV,ISTEP,K)**2)
@@ -665,8 +680,11 @@ CDR
           ISPZD(1:NANZ)=PACK((/(ISP,ISP=NSPSTI(ISTEP),NSPSTE(ISTEP))/),
      .                  FLX(NSPSTI(ISTEP):NSPSTE(ISTEP)).GT.0.D0)
 C
+          IF (ncAsk%TRCSOU)
+     .      CALL EIRENE_NCOUT_STEPFUN(ISTEP,NSMX,FLX,EKFLX,ESHFLX)
+          IF (TRCSOU) THEN
           WRITE (iunout,*) 'FUNCTION STEP NO. ',ISTEP,': '
-          WRITE (IUNOUT,*) 'FLUXES IN AMP/CM**2 '
+          WRITE (IUNOUT,*) 'FLUXES IN AMP/CM '
           IF (NANZ.LE.5) THEN
             WRITE (iunout,
      .       '(1X,A4,A12,5(2X,A7,I2,A1))')
@@ -703,6 +721,7 @@ C
      .                          ISTEP,ISPZD(ISP),ESHFLX(ISPZD(ISP)))
     5     CONTINUE
           CALL EIRENE_LEER(2)
+          END IF
         ENDIF
 
 C  NEXT: CONTINUE INITIALIZATION FOR STRATUM ISTRAI.
@@ -874,6 +893,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(1,ISRFS,ISTRAI))
             XE(1,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(1,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,1,ISTEP,ISPZ],DP),
+     .         ALEFT(1,ISRFS,ISTRAI),BRGHT(1,ISRFS,ISTRAI),
+     .         XI(1,ISRFS,ISTRAI),XE(1,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,
@@ -895,6 +918,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(2,ISRFS,ISTRAI))
             XE(2,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(2,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,2,ISTEP,ISPZ],DP),
+     .         ALEFT(2,ISRFS,ISTRAI),BRGHT(2,ISRFS,ISTRAI),
+     .         XI(2,ISRFS,ISTRAI),XE(2,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,
@@ -903,7 +930,8 @@ C
               CALL EIRENE_MASR2('XI,XE           ',
      .                       XI(2,ISRFS,ISTRAI),XE(2,ISRFS,ISTRAI))
               DO ISP=1,NANZ
-                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',ISP,
+                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',
+     .                ISPZD(ISP),
      .                (XE(2,ISRFS,ISTRAI)-XI(2,ISRFS,ISTRAI))*
      .                 FLX(ISPZD(ISP))
               END DO
@@ -913,6 +941,10 @@ C
      .           EIRENE_STEP0(ISPZ,ISTEP,ALEFT(3,ISRFS,ISTRAI))
             XE(3,ISRFS,ISTRAI)=
      .           EIRENE_STEP0(ISPZ,ISTEP,BRGHT(3,ISRFS,ISTRAI))
+            IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_STEPSUB,
+     .        [REAL([ISTRAI,ISRFS,3,ISTEP,ISPZ],DP),
+     .         ALEFT(3,ISRFS,ISTRAI),BRGHT(3,ISRFS,ISTRAI),
+     .         XI(3,ISRFS,ISTRAI),XE(3,ISRFS,ISTRAI)])
             IF (TRCSOU) THEN
               WRITE (IUNOUT,*) 'ISPZ, STEP FUNCTION SAMPLING INTERVAL'
               CALL EIRENE_MASJR2('ISPZ, ALEFT, BRGHT      ', ISPZ,
@@ -921,7 +953,8 @@ C
               CALL EIRENE_MASR2('XI,XE           ',
      .                       XI(3,ISRFS,ISTRAI),XE(3,ISRFS,ISTRAI))
               DO ISP=1,NANZ
-                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',ISP,
+                WRITE (IUNOUT,*) 'FLUX ONTO SOURCE SURFACE [A] ',
+     .                ISPZD(ISP),
      .                (XE(3,ISRFS,ISTRAI)-XI(3,ISRFS,ISTRAI))*
      .                 FLX(ISPZD(ISP))
               END DO
@@ -1749,7 +1782,7 @@ C  TAKE BACKGROUND MEDIUM DATA AT PLACE OF BIRTH FROM STEP FUNCTION ISTEP
             IPLSTI=MPLSTI(JPLS)
             IPLSV=MPLSV(JPLS)
           ELSE IF (NLATM(ISTRA)) THEN
-            IF (JPLS.GT.NATMI) CYCLE
+            IF (JPLS.GT.NATMI.AND.L_MACRO.LT.EPS12) CYCLE
             IPLSTI=JPLS
             IPLSV=JPLS
           ELSE IF (NLMOL(ISTRA)) THEN
@@ -1764,6 +1797,7 @@ C  TAKE BACKGROUND MEDIUM DATA AT PLACE OF BIRTH FROM STEP FUNCTION ISTEP
           DIWL(JPLS)=DISTEP(JPLS,ISTEP,IINDEX)
                   FL=FLSTEP(JPLS,ISTEP,IINDEX)
           EFWL(JPLS)=ELSTEP(JPLS,ISTEP,IINDEX)/(FL+EPS30)
+          ZIWL(JPLS)=ZISTEP(JPLS,ISTEP,IINDEX)
  3010   CONTINUE
       ELSEIF (ISTEP.EQ.0) THEN
 C  TAKE BACKGROUND MEDIUM DATA AT PLACE OF BIRTH FROM LOCAL BULK PLASMA DATA
@@ -1835,14 +1869,15 @@ C
       CALL EIRENE_EXIT_OWN(1)
   993 CONTINUE
       WRITE (iunout,*) 'ERROR IN SAMSRF. EXIT CALLED'
-      WRITE (iunout,*) 'SOURCE ON STANDARD SURFACE BUT INVALID "JCALC"'
-      WRITE (iunout,*) 'CHANGE INPUT FLAG "INDTEC"'
+      WRITE (iunout,*)
+     .  'SOURCE ON STANDARD SURFACE BUT INVALID VARYING COORDINATE'
+      WRITE (iunout,*) 'CHANGE INPUT FLAG "SORLIM"'
       CALL EIRENE_EXIT_OWN(1)
  9931 CONTINUE
       WRITE (iunout,*) 'ERROR IN SAMSRF. EXIT CALLED'
       WRITE (iunout,*)
-     .  'SOURCE ON ADDITIONAL SURFACE BUT INVALID "JCALC"'
-      WRITE (iunout,*) 'CHANGE INPUT FLAG "INDTEC"'
+     .  'SOURCE ON ADDITIONAL SURFACE BUT INVALID VARYING COORDINATE'
+      WRITE (iunout,*) 'CHANGE INPUT FLAG "SORLIM"'
       CALL EIRENE_EXIT_OWN(1)
   995 CONTINUE
       WRITE (iunout,*) ' ERROR IN SAMSRF '

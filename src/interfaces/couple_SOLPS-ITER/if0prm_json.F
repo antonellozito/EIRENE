@@ -16,6 +16,7 @@ C   NCPVI :  no. of special couple tallies
 
 c  also set: NDX,NDY,NFL, NDXP, NDYP
 
+#ifndef NO_JSON
       SUBROUTINE EIRENE_IF0PRM_JSON(json,p)
 
       USE EIRMOD_PRECISION
@@ -34,9 +35,9 @@ c  also set: NDX,NDY,NFL, NDXP, NDYP
 
       IMPLICIT NONE
 
-      class(json_core),intent(inout) :: json
+      class(json_core), intent(inout) :: json
       type(json_value), pointer, intent(in) :: p
-      type(json_value), pointer :: pflds, pfld,ptrgs, ptrg, prts, prt
+      type(json_value), pointer :: pflds, pfld, ptrgs, ptrg, prts, prt
 
       INTEGER :: NFLA, NCUTB, NCUTL, NDXA, NDYA, IPL, NTARGI, IT, IPRT,
      .           NAINB, NAOTB, ITRG,
@@ -61,12 +62,13 @@ C  READ INPUT BLOCK 14
 
       IF(.NOT.ALLOCATED(LKINDP)) ALLOCATE(LKINDP(NPLS))
       LKINDP=0
+      COMUSR_FIRST_PASS(5) = .FALSE.
       call json%get_child(p,'B2FLUIDS',pflds)
       DO IPL=1,NPLS
         call json%get_child(pflds,ipl,pfld)
         call json%get(pfld,'IFLB',ifl,found)
         call json%get(pfld,'BMASS',bm,found)
-        call json%get(pfld,'LKIND',lkp,found)
+        call json%get(pfld,'LKINDP',lkp,found)
         if (ifl .gt. 0) then
           if (lkp .gt. 0) then
             lkindp(ipl) = lkp
@@ -84,7 +86,10 @@ C  READ INPUT BLOCK 14
             end if
           end if
         end if
+        nullify(pfld)
       END DO
+      nullify(pflds)
+
 C  GRID SIZE IN 2D PLASMA FLUID CODE
       call json%get(p,'NDXA',ndxa,found)
       call json%get(p,'NDYA',ndya,found)
@@ -187,3 +192,8 @@ C  GLOBALLY KNOWN VARIABLE NLSPCSCL
 
       RETURN
       END SUBROUTINE EIRENE_IF0PRM_JSON
+#else
+      SUBROUTINE EIRENE_IF0PRM_JSON
+      RETURN
+      END SUBROUTINE EIRENE_IF0PRM_JSON
+#endif

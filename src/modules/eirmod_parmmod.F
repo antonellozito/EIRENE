@@ -34,7 +34,7 @@ c    distrib_parm
 
       USE EIRMOD_PRECISION
       USE EIRMOD_CLOGAU, ONLY: NLSPCSCL, NLSPCSCL_ATM, NLSPCSCL_MOL,
-     .                         NLSPCSCL_ION, NLSPCSCL_PHOT
+     .                         NLSPCSCL_ION, NLSPCSCL_PHOT, NLSPCSPT
 
       IMPLICIT NONE
 
@@ -89,7 +89,7 @@ C  BLOCK A FEW RESERVED OUTPUT STREAMS.
 
       INTEGER, PUBLIC, SAVE ::
      I NREAC,
-     I NREC,   NREI,   NRCX,   NREL,   NRPI,   NRPH
+     I NREC,   NREI,   NRCX,   NREL,   NRPI,   NRPH,   NROT,  NRBG
 
       INTEGER, PUBLIC, SAVE ::
      I NHD1,   NHD2,   NHD3,   NHD4,   NHD5,   NHD6
@@ -286,6 +286,7 @@ c                         WITHOUT COUNTING GRADIENT TALLIES:
 c                         INCREASED IN 2014 FROM 21 TO 22
 c                         INCREASED IN 2018 FROM 22 TO 24
 c                         INCREASED IN 2018 FROM 24 TO 30
+cdr  Jan.22               Amongst these: 2 vectorial tallies: 23 and 24
         NTALI=NTALG*4   ! total number of VOLUME INPUT TALLIES
 c                         INCLUDE ALL POSSIBLE GRADIENT TALLIES d(TL)/dX, d(TL)/dY, d(TL)/dZ...
 
@@ -312,15 +313,16 @@ C  MAX SPECIES INDEX, test particles and field particles
         N0MX=MAX(NPHOT,NATM,NMOL,NION,NPLS)
 C  MAX SPECIES INDEX IN VOLUME-AVERAGED OUTPUT TALLIES
 C       N1MX=... !dr  set below, in ICAL=2 section. Why?
+        NSPZ=NPHOT+NATM+NMOL+NION+NPLS  ! TOTAL NUMBER OF MC SPECIES
+                                        ! PLUS BULK
 C  MAX SPECIES INDEX IN SURFACE-AVERAGED OUTPUT TALLIES
-        N2MX=MAX(NPHOT,NATM,NMOL,NION,NPLS,NADS,NALS)
+        N2MX=MAX(NPHOT,NATM,NMOL,NION,NPLS,NADS,NALS,NSPZ)
         IF (NLSPCSCL) THEN
           NMAX=MAX(NATM,NMOL,NION,NPHOT)
           N2MX=MAX(N2MX,NMAX*(NMAX+1))
         END IF
+        IF (NLSPCSPT) N2MX=MAX(N2MX,N0MX*(N0MX+1))
 
-        NSPZ=NPHOT+NATM+NMOL+NION+NPLS  ! TOTAL NUMBER OF MC SPECIES
-                                        ! PLUS BULK
         NSPZP=NSPZ+1
         NSPZMC=NPHOT+NATM+NMOL+NION     ! TOTAL NUMBER OF MC SPECIES
 
@@ -404,7 +406,7 @@ C        and for SCLTAL in mcarlo.f
 !pb  N1MX needs to cover the first dimensions of all tallies
 !pb  NSPZ added because of SPUMP(NSPZ)
 !pb  NSPZ could replace MAX(NPHOT,NATM,NMOL,NION,NPLS), left for clarity
-        N1MX=MAX(NPHOT,NATM,NMOL,NION,NPLS,NADV,NALV,NCLV,NCPV,NBGV,
+        N1MX=MAX(NPHOT,NATM,NMOL,NION,3*NPLS,NADV,NALV,NCLV,NCPV,NBGV,
      .           NSNV,NAIN,NSPZ)
 cdr  same MEANING as n1mx?.  Check: why not n1mx=max(....)
 
@@ -421,13 +423,13 @@ C  NSPZTOT: storage parameter for LMETSP(NSPZTOT) array,
 C           for standard deviation estimators
         NSPZTOTS = NSPZ+NADV+NALV+NCLV+NCPV+NBGV+NSNV
         NSPZTOT = NSPZTOTS + (NATM+NMOL+NION+NPHOT+NPLS)*
-     p                       (NATMP+NMOLP+NION+NPHOTP)
+     p                       (NATMP+NMOLP+NIONP+NPHOTP)
 
 C  NSPZTOTW: storage parameter for LMETSPW(NSPZTOTW) array,
 C            for standard deviation estimators
         NSPZTOTWS = NSPZ+NADS+NALS
         NSPZTOTW = NSPZTOTWS + (NATM+NMOL+NION+NPHOT)*
-     p                        (NATMP+NMOLP+NION+NPHOTP)
+     p                        (NATMP+NMOLP+NIONP+NPHOTP)
 
 C  TOTAL NUMBER OF VOLUME-AVERAGED OUTPUT TALLIES
 C  SET IN SETPRM ACCORDING TO LIVING TALLIES SPECIFIED IN LIVTALV
@@ -435,7 +437,7 @@ C  SET IN SETPRM ACCORDING TO LIVING TALLIES SPECIFIED IN LIVTALV
         NVLTLP=9*(NATMP+NMOLP+NIONP+NPHOTP)+28+6*NPLSP+
      P         4*(NATMP+NMOLP+NIONP+NPHOTP+NPLSP)+
      P         1*NADVP+1*NCLVP+1*NSNVP+1*NCPVP+1*NBGVP+1*NALVP+
-     P         4*NPLSP
+     P         4*(3*NPLSP+1)
 
         IF (NLSPCSCL_ATM) THEN
           NVLTLP=NVLTLP-NATMP-NMOLP-NIONP-NPHOTP-NPLSP
@@ -766,7 +768,7 @@ c
       NLIMPS      = INT_PARM( 79)
       NLMPGS      = INT_PARM( 80)
 
-C     NCPV        = INT_PARM( 81)  !dr  out, NCOP eliminted, only NCPV retained.
+C     NCPV        = INT_PARM( 81)  !dr  out, NCOP eliminated, only NCPV retained.
       NBGV        = INT_PARM( 82)
       NBMAX       = INT_PARM( 83)
       NPTAL       = INT_PARM( 84)
@@ -929,7 +931,7 @@ c     NTALW       = INT_PARM(114)  !dr out, was same as ntals
       USE EIRMOD_MPI
       INTEGER, INTENT(IN) :: ME
       INTEGER :: IER
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 

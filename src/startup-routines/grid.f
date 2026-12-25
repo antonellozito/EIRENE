@@ -1,11 +1,6 @@
 C
 c sept 2014 : some indexing unified, comments added.
-c             ngitt (storage for spatial resolution on single surface) now evaluated in calling program input.f
 c
-!pb  3.12.06: allow INDGRD /= 6 for NLTET option
-!pb  3.12.06: specify NGITT in case of NLTET
-!pb           initialize XDIFF=0
-!pb 22.03.07: LEVGEO=6 --> LEVGEO=10
 !pb 28.06.10: consistency check for LEVGEO=3 or LEVGEO=4 introduced
 !             stop run if cell side is transparent but no neighbor cell
 !             is defined
@@ -66,7 +61,8 @@ C    IND=3:  3RD GRID, Z OR TOROIDAL COORDINATE
       EXTERNAL :: EIRENE_ARELLP, EIRENE_GRID_1, EIRENE_PROUSR,
      .            EIRENE_SNEIGH, EIRENE_SUCHE_NACHBARN,
      .            EIRENE_LEER, EIRENE_MASR2, EIRENE_MASR3,
-     .            EIRENE_MASRR1, EIRENE_MASRR4, EIRENE_EXIT_OWN
+     .            EIRENE_MASRR1, EIRENE_MASRR4, EIRENE_EXIT_OWN,
+     .            EIRENE_SORT_TRI_SURF
 !pb
       TYPE(TRI_ELEM), POINTER :: CUR
 
@@ -525,9 +521,9 @@ C  INDEX IS:          TRIANGLE SIDE
                 IF ((ILIIN(J) < 0) .AND. (ILSWCH(J) < 1000)) THEN
 c  transparent surfaces, that switch into additional cells, are legal.
 c  all other transparent cell faces must either have a neighbor, or a surface boundary condition.
-                WRITE (iunout,*) 'SIDE',IS,' OF TRIANGLE ',IT,
+                  WRITE (iunout,*) 'SIDE',IS,' OF TRIANGLE ',IT,
      .              ' IS TRANSPARENT BUT HAS NO NEIGHBOR'
-                LERROR = .TRUE.
+                  LERROR = .TRUE.
                 END IF
               END IF
               SURF_TRIAN(J)%NUMTR = SURF_TRIAN(J)%NUMTR + 1
@@ -647,7 +643,7 @@ C
           WRITE (iunout,*) ' I,(XTRIAN(J),YTRIAN(J),J=1,3)'
           CALL EIRENE_LEER(1)
           DO 163 I=1,NTRII
-            WRITE (iunout,'(1X,I4,1X,1P,6E12.4)')
+            WRITE (iunout,'(1X,I6,1X,1P,6E12.4)')
      .                               I,(XTRIAN(NECKE(J,I)),
      .                                  YTRIAN(NECKE(J,I)),J=1,3)
   163     CONTINUE
@@ -832,7 +828,7 @@ C
           WRITE (iunout,*) ' NUMBER OF COORDINATES = ',NCOOR
           WRITE (iunout,*) ' I,(XETRA(J),YTETRA(J),ZTETRA(J),J=1,3)'
           DO I=1,NCOOR
-            WRITE (iunout,'(1X,I4,1X,6ES12.4)')
+            WRITE (iunout,'(1X,I6,1X,6ES12.4)')
      .             I,XTETRA(I),YTETRA(I),ZTETRA(I)
           END DO
           CALL EIRENE_LEER(2)
@@ -1046,34 +1042,6 @@ C
           NLJ=NLIM+ISTS
           SAREA(NLJ)=0.
         ENDDO
-!        DO I=1,NTRII
-!          DO J=1,3
-!            IECKE2 = J+1
-!            IF (IECKE2 .EQ. 4) IECKE2 = 1
-!            ISTS=ABS(INMTI(J,I))
-!            IF (ISTS .GT. NLIM) THEN
-C  SEITE J VON DREIECK I GEHOERT ZUM RAND ISTS
-!              XX1=XTRIAN(NECKE(J,I))
-!              YY1=YTRIAN(NECKE(J,I))
-!              XX2=XTRIAN(NECKE(IECKE2,I))
-!              YY2=YTRIAN(NECKE(IECKE2,I))
-!              DSD=((XX1-XX2)**2+(YY1-YY2)**2)**0.5
-!              IF (NLTRA) THEN
-!                XX1=XX1+RMTOR
-!                XX2=XX2+RMTOR
-!                COM=0.5*(XX1+XX2)
-!                DSD=DSD*COM*2.*PIA
-!              ELSE
-!                DSD=DSD*ZDF
-!              ENDIF
-!              IF (NLMPGS.GT.NLIMPS) THEN
-!                MSURFG=NLIM+NSTS+INSPAT(J,I)
-!                SAREA(MSURFG)=DSD
-!              END IF
-!              SAREA(ISTS)=SAREA(ISTS)+DSD
-!            ENDIF
-!          ENDDO
-!        ENDDO
 
         ALLOCATE (VISITED(0:3,0:NTRI))
         VISITED = .FALSE.
@@ -1100,6 +1068,7 @@ cdr       write (iunout,*) ' area for surface ',ists
               VISITED(NSEITE(IS,I),NCHBAR(IS,I)) = .TRUE.
             END IF
             IF (NLTRA) THEN
+cdr account for discretisation in toroidal direction
               XX1=XX1+RMTOR
               XX2=XX2+RMTOR
               COM=0.5*(XX1+XX2)

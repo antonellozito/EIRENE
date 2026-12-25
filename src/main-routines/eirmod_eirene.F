@@ -94,6 +94,11 @@ cdr           It must be cleaned up and documented.
       USE EIRMOD_CCOUPL, ONLY: EIRENE_DEALLOC_CCOUPL
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF4COP, EIRENE_INFCOP_PRE_MCARLO
       USE EIRMOD_PRESSURELOOP
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, EIRENE_NCOUT_BEGIN,
+     .                                EIRENE_NCOUT_STRATUM,
+     .                                EIRENE_NCOUT_BACKGROUND,
+     .                                EIRENE_NCOUT_BACKAVE,
+     .                                EIRENE_NCOUT_END
       USE EIRMOD_OPENFILE, ONLY: EIRENE_OPENFILE
 
       IMPLICIT NONE
@@ -126,14 +131,6 @@ C
 
       IMPLICIT NONE
 
-#ifdef WINDOWS
-      interface
-        subroutine ioflush
-!DIR$attributes c, alias: 'ioflush_' :: ioflush
-        end subroutine
-      end interface
-#endif
-
       REAL(DP), INTENT(IN) :: DT
       LOGICAL, INTENT(IN) :: NLMODE, NLLAST, MPI_INITIALIZE
       INTEGER, INTENT(IN) :: ITNR
@@ -156,13 +153,8 @@ C
 !$OMP MASTER
 #endif
       IF (MPI_INITIALIZE) THEN
-         CALL EIRENE_MPI_INIT(IER)
+        CALL EIRENE_MPI_INIT(IER)
       ENDIF
-#if ( defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
-      WRITE(*,*) 'Cannot run Eirene with both '//
-     .           'USE_EXT_OPENMP and USE_OPENMP simultaneously!'
-      CALL EIRENE_EXIT_OWN(1)
-#endif
 
 Cdmh  MOVED CPU TIME AFTER MPI_INIT BECAUSE MPI CPU-TIME ROUTINE IS USED
       TIMI=EIRENE_SECOND_OWN()
@@ -173,6 +165,12 @@ Cdmh  MOVED CPU TIME AFTER MPI_INIT BECAUSE MPI CPU-TIME ROUTINE IS USED
 
       CALL EIRENE_DEFAULTS_USR
       CALL EIRENE_ALLOC_CPES(2)
+
+#if ( defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
+      WRITE(*,*) 'Cannot run Eirene with both '//
+     .           'USE_EXT_OPENMP and USE_OPENMP simultaneously!'
+      CALL EIRENE_EXIT_OWN(1)
+#endif
 
 cdr  this is currently done in COMPRT. Should be moved to PARMMOD, or somewhere else early enough
 c     IUNIN = 1
@@ -296,14 +294,6 @@ C
 !     ENTRY EIRENE_EIRENE_COUPLE (NLLAST,ITNR,MPI_INITIALIZE)
       SUBROUTINE EIRENE_EIRENE_COUPLE (NLLAST,ITNR,MPI_INITIALIZE)
       IMPLICIT NONE
-
-#ifdef WINDOWS
-      interface
-        subroutine ioflush
-!DIR$attributes c, alias: 'ioflush_' :: ioflush
-        end subroutine
-      end interface
-#endif
 
       LOGICAL, INTENT(IN) :: NLLAST, MPI_INITIALIZE
       INTEGER, INTENT(IN) :: ITNR
@@ -537,10 +527,12 @@ C
       call ioflush_usr
 
       IF (NPRS > 1) CALL EIRENE_BROADCAST
+      CALL EIRENE_NCOUT_BEGIN
       CALL EIRENE_INFCOP_PRE_MCARLO
 
 csw 22dec2011
 CVK ADDITIONAL PRINTOUT
+      IF (ncAsk%TRCINT) CALL EIRENE_NCOUT_BACKAVE(1)
       IF(TRCINT) THEN
         WRITE(iunout,*) "BACKGROUND: BEFORE MCARLO"
         CALL DBG_PRINTOUT
@@ -567,12 +559,14 @@ C
           ISTRA=ISTRAI
           IF (TRCSRC(ISTRA).OR.(NSTRAI.EQ.1.AND.TRCSRC(0)))
      .        CALL EIRENE_OUTEIR(ISTRA)
+          CALL EIRENE_NCOUT_STRATUM(ISTRA)
           IF (PLTSRC(ISTRA).OR.(NSTRAI.EQ.1.AND.PLTSRC(0)))
      .        CALL EIRENE_PLTEIR(ISTRA)
   450 CONTINUE
 C
       IF ((NSTRAI.GT.1) .AND. (NSMSTRA==1)) THEN
         IF (TRCSRC(0)) CALL EIRENE_OUTEIR(0)
+        CALL EIRENE_NCOUT_STRATUM(0)
         IF (PLTSRC(0)) CALL EIRENE_PLTEIR(0)
       ENDIF
 C
@@ -606,6 +600,7 @@ C  POSTPROCESSING FOR BACKGROUND TALLIES, E.G. FOR DIAGNO, ITERATION, ETC.
 C  PRINT THOSE BACKGROUND TALLIES WHICH HAVE BEEN MODIFIED
 C  IN PLASMA_DERIV(1)
       CALL EIRENE_OUTPLA(1)
+      CALL EIRENE_NCOUT_BACKGROUND
 
       END IF  ! MY_PE == 0
 C
@@ -628,6 +623,7 @@ cdr  are there any nonlinear "BGK" reactions?
           IF (NBGK > 0) CALL EIRENE_MODBGK
           CALL EIRENE_MODUSR
 CVK ADDITIONAL PRINTOUT
+          IF (ncAsk%TRCINT) CALL EIRENE_NCOUT_BACKAVE(2)
           IF(TRCINT) THEN
             WRITE(iunout,*) "BACKGROUND: AFTER MODUSR"
             CALL DBG_PRINTOUT
@@ -640,6 +636,7 @@ CVK END
         IITER=IITER+1
         IF (IITER.LE.NITER) THEN
 cdr  prepare next internal iteration
+          CALL EIRENE_NCOUT_END(.FALSE.)
           DUMMY=EIRENE_RESET_SECOND()
           IPRNLI=0
           CALL EIRENE_CHECK_EXIT
@@ -669,6 +666,7 @@ C
 #if ( defined(USE_EXT_OPENMP) && !defined(USE_OPENMP) )
 !$OMP END MASTER
 #endif
+      IF (NTIME.LT.1) CALL EIRENE_NCOUT_END(.TRUE.)
       IF (NTIME.GE.1) THEN
 C  COLLISIONS BETWEEN TEST PARTICLES ON CENSUS, OLD DSMC ALGORITHM, NOT AVAILABLE ANYMORE
 C       CALL STOSS
@@ -680,6 +678,7 @@ C  MODIFY BACKGROUND (TIME DEP. MODE)
 #if ( defined(USE_EXT_OPENMP) && !defined(USE_OPENMP) )
 !$OMP END MASTER
 #endif
+        CALL EIRENE_NCOUT_END(.TRUE.)
         ITIMV=ITIMV+1
         IF (ITIMV.LE.NTIME) THEN
 C  DO ONE MORE COMPLETE TIME CYCLE IN THIS EIRENE RUN
@@ -771,7 +770,7 @@ csw
 #if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
 !$OMP PARALLEL
 #endif
-        CLOSE (UNIT=IUNOUT)
+        IF (MY_PE > 0 .OR. EIRENE_ITHREAD > 0) CLOSE (UNIT=IUNOUT)
         init_open = 0
 #if ( !defined(USE_EXT_OPENMP) && defined(USE_OPENMP) )
 !$OMP END PARALLEL

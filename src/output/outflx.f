@@ -47,6 +47,8 @@ C
       USE EIRMOD_CLGIN
       USE EIRMOD_COUTAU
       USE EIRMOD_CTRIG
+      USE EIRMOD_CLOGAU, ONLY: NLSPCSPT_ATM, NLSPCSPT_MOL, NLSPCSPT_ION,
+     .                         NLSPCSPT_PHOT, NLSPCSPT_PLS
 
       IMPLICIT NONE
 
@@ -73,9 +75,9 @@ C
      .          SUMMEA, SUMMEPH, SUMMTPH, SUMMPH, SUMPH, EN
       REAL(DP) :: TTSPTA, TTSPTM, TTSPTI, TTSPTPH, TTSPTP, TTSPT
       INTEGER :: NR, NP, NT, MSURFG, J, NCELL, NTOTAL, N1, N2, N3, I,
-     .           ITRII, IPLGN, ISPR, ITEXT, ISTS, NFTI, NFTE, NTCO,
+     .           ITRII, IPLGN, ISPR, ITEXT, ISTS, NFTI, NFTE,
      .           K, ITALS, IADS, IALS, IION, IPLS, IATM, N,
-     .           IMOL, IPHOT, ISPC, IOUT, ISF, IE, IT, ILIM, ID,
+     .           IMOL, IPHOT, ISPC, IOUT, ISF, IE, IT, ILIM, ID, N1D,
      .           IRA, IRE, IPA, IPE, IS
       INTEGER :: IADTYP(0:4)
       LOGICAL :: LGVRA1(0:NATM,0:NSTRA),
@@ -95,6 +97,7 @@ C
       LOGICAL :: PRINTED(NLIMPS)
       CHARACTER(8) :: TEXTA(NADS), TEXTL(NALS)
       CHARACTER(10) :: TEXTYP(0:4)
+      CHARACTER(8) :: UNITINT(1:3), UNITOUT
       EXTERNAL :: EIRENE_INTVOL, EIRENE_PRTTLS, EIRENE_LEER,
      .            EIRENE_MASAGE, EIRENE_MASBOX, EIRENE_MASR1,
      .            EIRENE_MASYR1
@@ -127,6 +130,9 @@ C
 C
         ITEXT=0
         I=NPRSRF(ISPR)
+cdr remove disabled additional surfaces from printout
+cdr All tallies are empty at these surfaces anyway
+        if (i.le.nlim .and. iliin(i) == 0) cycle
         CALL EIRENE_LEER(2)
         IF (IGJUM0(I).NE.0) THEN
 C  CHECK, IF SURFACE "I" IS STILL THERE AS ONE SIDE OF A TRIANGLE
@@ -168,6 +174,7 @@ C  SPATIAL RESOLUTION ON NON-DEFAULT STANDARD SURFACE?
 C
           ITALS=NPRTLS(ISPR)
           IF (ITALS.LE.0.OR.ITALS.GT.NTALS) GOTO 11
+          IF (.not.LIVTALS(ITALS)) GOTO 11
           NFTI=1
           NFTE=NFSTWI(ITALS)
           IF (NSPEZS(ISPR,1).GT.0) THEN
@@ -237,7 +244,7 @@ C  TOROIDAL SURFACE
                 nt=1
                 do nr=1,nr1st
                   do np=1,np2nd
-                    MSURFG=Nr+(Np-1)*Nr1p2
+                    MSURFG=NR+(NP-1)*NR1P2
                     MSURFG=NLIM+NSTS+MSURFG+(ISTS-1)*NGITT
                     NCELL=NR+((NP-1)+(NT-1)*NP2T3)*NR1P2
                     HELP(ncell)=HELPP(MSURFG)
@@ -252,9 +259,10 @@ C  TOROIDAL SURFACE
               IRE = IRPTE(ISTS,1)
               IPA = IRPTA(ISTS,2)
               IPE = IRPTE(ISTS,2)
+C  TRIANGULAR GRID
             case (4)
               sum1 = 0._dp
-              nt =  surf_trian_ordered(i)%numtr
+              nt = surf_trian_ordered(i)%numtr
               do j = 1, nt
                  it = surf_trian_ordered(i)%itrias(j)
                  is = surf_trian_ordered(i)%itrisi(j)
@@ -266,7 +274,6 @@ C  TOROIDAL SURFACE
               N1=NT+1
               N2=1
               N3=1
-             
               IRA = 1
               IRE = N1
               IPA = 1
@@ -279,20 +286,20 @@ C  TOROIDAL SURFACE
               IF (NFLAGS(ISPR) > 10) THEN
                  HELP2(NTOTAL,K) = DUMMY
                  TOTAR(K) = DUMMY
-              END IF   
+              END IF
               IF (ABS(DUMMY) > EPS60) THEN
                 CALL EIRENE_PRTTLS(TXTTLW(K,ITALS),TXTSPW(K,ITALS),
      .                  TXTUNW(K,ITALS),
      .                  HELP,N1,N2,N3,1,NTOTAL,MOD(NFLAGS(ISPR),10),
      .                  NTLSFL(ISPR),
      .                  IRA,IRE,IPA,IPE,1,1)
-               ELSE
-                 CALL EIRENE_PRTTLS(TXTTLW(K,ITALS),TXTSPW(K,ITALS),
+              ELSE
+                CALL EIRENE_PRTTLS(TXTTLW(K,ITALS),TXTSPW(K,ITALS),
      .                  TXTUNW(K,ITALS),
      .                  HELP,N1,N2,N3,1,NTOTAL,-1,
      .                  NTLSFL(ISPR),
      .                  IRA,IRE,IPA,IPE,1,1)
-                 CALL EIRENE_MASAGE
+                CALL EIRENE_MASAGE
      .            ('IDENTICALLY ZERO, NOT PRINTED                ')
                 CALL EIRENE_LEER(2)
               END IF
@@ -305,10 +312,10 @@ C  TOROIDAL SURFACE
                 OPEN(UNIT=NTLSFL(ISPR),POSITION='APPEND')
                 CALL EIRENE_PRINT_SURF_TRIAN (NTLSFL(ISPR))
                 CLOSE(UNIT=NTLSFL(ISPR))
-             END IF           
+             END IF
              DEALLOCATE(HELP2)
              DEALLOCATE(TOTAR)
-          END IF   
+          END IF
    11     CONTINUE
         ENDIF  ! non-def. standard surf. with spatial resolution: done
 
@@ -324,6 +331,13 @@ C  SPECTRA
           TEXTYP(2) = 'MOLECULES '
           TEXTYP(3) = 'TEST IONS '
           TEXTYP(4) = 'BULK IONS '
+
+cdr units of energy integrated totals
+          UNITINT(1)= '(AMP)   '
+          UNITINT(2)= '(WATT)  '
+          UNITINT(3)= '(DYN)   '
+          UNITOUT   = '(?)     '
+
           IADTYP(0:4) = (/ 0, NSPH, NSPA, NSPAM, NSPAMI /)
 
           DO ISPC=1,NADSPC
@@ -333,13 +347,16 @@ C  SPECTRA
               WRITE (IOUT,*)
               WRITE (IOUT,*) ' SPECTRUM CALCULATED FOR SURFACE ',I
               IT = ESTIML(ISPC)%ISPCTYP
+              UNITOUT=UNITINT(IT)
               IF (IT == 1) THEN
                 WRITE (IOUT,'(A,A)') ' TYPE OF SPECTRUM : ',
-     .                            'PARTICLE FLUX IN AMP'
+     .                            'PARTICLE FLUX IN AMP/(EV)'
               ELSE
                 WRITE (IOUT,'(A,A)') ' TYPE OF SPECTRUM : ',
-     .                            'ENERGY FLUX IN WATT '
+     .                            'ENERGY FLUX IN WATT/(EV)'
               END IF
+c................................................................
+
               WRITE (IOUT,'(A20,A9)') ' TYPE OF PARTICLE : ',
      .              TEXTYP(ESTIML(ISPC)%IPRTYP)
               IF (ESTIML(ISPC)%IPRSP == 0) THEN
@@ -366,11 +383,14 @@ C  SPECTRA
               WRITE (IOUT,'(A16,4x,I6)') ' NUMBER OF BINS ',
      .               ESTIML(ISPC)%NSPC
               WRITE (IOUT,*)
-              IF (ESTIML(ISPC)%SPCS > EPS60) THEN
+              IF (ABS(ESTIML(ISPC)%SPCS) > EPS60) THEN
                 IF (NSIGI_SPC == 0) THEN
+C  STANDARD DEVIATION IS NOT AVAILABLE
                   DO IE=1, ESTIML(ISPC)%NSPC
+C  DEAL WITH ENERGY BIN NO. IE
+C  central energy bin value
                     EN = ESTIML(ISPC)%SPCMIN +
-     .                   (IE-0.5)*ESTIML(ISPC)%SPCDEL
+     .                   (IE-0.5_DP)*ESTIML(ISPC)%SPCDEL
                     IF (ESTIML(ISPC)%LOG) THEN
                       WRITE (IOUT,'(I6,2ES12.4)') IE,10._DP**EN,
      .                 ESTIML(ISPC)%SPC(IE)
@@ -380,17 +400,20 @@ C  SPECTRA
                     END IF
                   END DO
                 ELSE
+c
+C  STANDARD DEVIATION IS AVAILABLE
+C
                   DO IE=1, ESTIML(ISPC)%NSPC
                     EN = ESTIML(ISPC)%SPCMIN +
-     .                   (IE-0.5)*ESTIML(ISPC)%SPCDEL
+     .                   (IE-0.5_DP)*ESTIML(ISPC)%SPCDEL
                     IF (ESTIML(ISPC)%LOG) THEN
                       WRITE (IOUT,'(I6,3ES12.4)') IE,10._DP**EN,
      .                   ESTIML(ISPC)%SPC(IE),
-     .                   ESTIML(ISPC)%SDV(IE)
+     .                   ESTIML(ISPC)%SGM(IE)
                     ELSE
                       WRITE (IOUT,'(I6,3ES12.4)') IE,EN,
      .                   ESTIML(ISPC)%SPC(IE),
-     .                   ESTIML(ISPC)%SDV(IE)
+     .                   ESTIML(ISPC)%SGM(IE)
                     END IF
                   END DO
                 END IF
@@ -411,6 +434,8 @@ chk Legendre polynomial expansion tallies
               ELSE
                 WRITE (IOUT,*) ' SPECTRUM IDENTICALLY 0 '
               END IF
+C
+C  PRINTOUT OF ENERGY INTEGRAL OVER SPECTRA
               WRITE (IOUT,*)
               WRITE (IOUT,*) ' INTEGRAL OF SPECTRUM ',
      .               ESTIML(ISPC)%SPCS
@@ -424,7 +449,7 @@ chk Legendre polynomial expansion tallies
         IF (PRINTED(I)) CYCLE
 C
 C  *****************************************************
-C   INCIDENT FLUXES, POSITIVE PARTIAL FLUXES, NET FLUXES
+C   INCIDENT FLUXES, POSITIVE PARTIAL CURRENTS, ALSO: NET FLUXES
 C  *****************************************************
 C
 C
@@ -2096,6 +2121,14 @@ C  SURFACE-AVERAGED TALLY NO. 51
      .       SUMA1,LOGATM,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARA1,LGVRA1,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
+        IF (NLSPCSPT_ATM) THEN
+          N1D=NATMP*NATM
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NATMP,N1D
+            IF(SPTAAT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,51),SPTAAT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMM.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 56
@@ -2103,6 +2136,14 @@ C  SURFACE-AVERAGED TALLY NO. 56
      .       SUMM1,LOGMOL,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARM1,LGVRM1,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
+        IF (NLSPCSPT_ATM) THEN
+          N1D=NMOL*NATMP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NMOLP,N1D
+            IF(SPTAML(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,56),SPTAML(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMI.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 61
@@ -2110,6 +2151,14 @@ C  SURFACE-AVERAGED TALLY NO. 61
      .       SUMI1,LOGION,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARI1,LGVRI1,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
+        IF (NLSPCSPT_ATM) THEN
+          N1D=NION*NATMP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NIONP,N1D
+            IF(SPTAIO(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,61),SPTAIO(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMPH.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 66
@@ -2117,6 +2166,14 @@ C  SURFACE-AVERAGED TALLY NO. 66
      .       SUMPH1,LOGPHOT,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARPH1,LGVRPH1,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
+        IF (NLSPCSPT_ATM) THEN
+          N1D=NPHOT*NATMP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPHOTP,N1D
+            IF(SPTAPHT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,66),SPTAPHT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMP.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 71
@@ -2124,6 +2181,14 @@ C  SURFACE-AVERAGED TALLY NO. 71
      .       SUMP1,LOGPLS,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARP1,LGVRP1,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
+        IF (NLSPCSPT_ATM) THEN
+          N1D=NPLS*NATMP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPLSP,N1D
+            IF(SPTAPL(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,71),SPTAPL(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       CALL EIRENE_LEER (1)
       WRITE (IUNOUT,*) 'TOT. FLX SPUTTERED BY INCIDENT ATOMS'
@@ -2287,6 +2352,14 @@ C  SURFACE-AVERAGED TALLY NO. 52
      .       SUMA1,LOGATM,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARA1,LGVRA1,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
+        IF (NLSPCSPT_MOL) THEN
+          N1D=NATM*NMOLP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NATMP,N1D
+            IF(SPTMAT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,52),SPTMAT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMM.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 57
@@ -2294,6 +2367,14 @@ C  SURFACE-AVERAGED TALLY NO. 57
      .       SUMM1,LOGMOL,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARM1,LGVRM1,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
+        IF (NLSPCSPT_MOL) THEN
+          N1D=NMOLP*NMOL
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NMOLP,N1D
+            IF(SPTMML(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,57),SPTMML(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMI.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 62
@@ -2301,6 +2382,14 @@ C  SURFACE-AVERAGED TALLY NO. 62
      .       SUMI1,LOGION,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARI1,LGVRI1,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
+        IF (NLSPCSPT_MOL) THEN
+          N1D=NION*NMOLP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NIONP,N1D
+            IF(SPTMIO(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,62),SPTMIO(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMPH.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 67
@@ -2308,6 +2397,14 @@ C  SURFACE-AVERAGED TALLY NO. 67
      .       SUMPH1,LOGPHOT,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARPH1,LGVRPH1,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
+        IF (NLSPCSPT_MOL) THEN
+          N1D=NPHOT*NMOLP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPHOTP,N1D
+            IF(SPTMPHT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,67),SPTMPHT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMP.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 72
@@ -2315,6 +2412,14 @@ C  SURFACE-AVERAGED TALLY NO. 72
      .       SUMP1,LOGPLS,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARP1,LGVRP1,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
+        IF (NLSPCSPT_MOL) THEN
+          N1D=NPLS*NMOLP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPLSP,N1D
+            IF(SPTMPL(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,72),SPTMPL(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       CALL EIRENE_LEER (1)
       WRITE (IUNOUT,*) 'TOT. FLX SPUTTERED BY INCIDENT MOLECULES '
@@ -2478,6 +2583,14 @@ C  SURFACE-AVERAGED TALLY NO. 53
      .       SUMA1,LOGATM,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARA1,LGVRA1,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
+        IF (NLSPCSPT_ION) THEN
+          N1D=NATM*NIONP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NATMP,N1D
+            IF(SPTIAT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,53),SPTIAT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMM.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 58
@@ -2485,6 +2598,14 @@ C  SURFACE-AVERAGED TALLY NO. 58
      .       SUMM1,LOGMOL,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARM1,LGVRM1,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
+        IF (NLSPCSPT_ION) THEN
+          N1D=NMOL*NIONP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NMOLP,N1D
+            IF(SPTIML(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,58),SPTIML(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMI.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 63
@@ -2492,6 +2613,14 @@ C  SURFACE-AVERAGED TALLY NO. 63
      .       SUMI1,LOGION,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARI1,LGVRI1,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
+        IF (NLSPCSPT_ION) THEN
+          N1D=NIONP*NION
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NIONP,N1D
+            IF(SPTIIO(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,63),SPTIIO(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMPH.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 68
@@ -2499,6 +2628,14 @@ C  SURFACE-AVERAGED TALLY NO. 68
      .       SUMPH1,LOGPHOT,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARPH1,LGVRPH1,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
+        IF (NLSPCSPT_ION) THEN
+          N1D=NPHOT*NIONP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPHOTP,N1D
+            IF(SPTIPHT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,68),SPTIPHT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMP.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 73
@@ -2506,6 +2643,14 @@ C  SURFACE-AVERAGED TALLY NO. 73
      .       SUMP1,LOGPLS,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARP1,LGVRP1,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
+        IF (NLSPCSPT_ION) THEN
+          N1D=NPLS*NIONP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPLSP,N1D
+            IF(SPTIPL(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,73),SPTIPL(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       CALL EIRENE_LEER (1)
       WRITE (IUNOUT,*) 'TOT. FLX SPUTTERED BY INCIDENT TEST IONS'
@@ -2669,6 +2814,14 @@ C  SURFACE-AVERAGED TALLY NO. 54
      .       SUMA1,LOGATM,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARA1,LGVRA1,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
+        IF (NLSPCSPT_PHOT) THEN
+          N1D=NATM*NPHOTP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NATMP,N1D
+            IF(SPTPHAT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,54),SPTPHAT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMM.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 59
@@ -2676,6 +2829,14 @@ C  SURFACE-AVERAGED TALLY NO. 59
      .       SUMM1,LOGMOL,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARM1,LGVRM1,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
+        IF (NLSPCSPT_PHOT) THEN
+          N1D=NMOL*NPHOTP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NMOLP,N1D
+            IF(SPTPHML(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,59),SPTPHML(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMI.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 64
@@ -2683,6 +2844,14 @@ C  SURFACE-AVERAGED TALLY NO. 64
      .       SUMI1,LOGION,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARI1,LGVRI1,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
+        IF (NLSPCSPT_PHOT) THEN
+          N1D=NION*NPHOTP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NIONP,N1D
+            IF(SPTPHIO(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,64),SPTPHIO(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMPH.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 69
@@ -2690,6 +2859,14 @@ C  SURFACE-AVERAGED TALLY NO. 69
      .       SUMPH1,LOGPHOT,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARPH1,LGVRPH1,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
+        IF (NLSPCSPT_PHOT) THEN
+          N1D=NPHOTP*NPHOT
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPHOTP,N1D
+            IF(SPTPHPHT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,69),SPTPHPHT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMP.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 74
@@ -2697,6 +2874,14 @@ C  SURFACE-AVERAGED TALLY NO. 74
      .       SUMP1,LOGPLS,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARP1,LGVRP1,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
+        IF (NLSPCSPT_PHOT) THEN
+          N1D=NPLS*NPHOTP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPLSP,N1D
+            IF(SPTPHPL(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,74),SPTPHPL(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       CALL EIRENE_LEER (1)
       WRITE (IUNOUT,*) 'TOT. FLX SPUTTERED BY INCIDENT PHOTONS '
@@ -2860,6 +3045,14 @@ C  SURFACE-AVERAGED TALLY NO. 55
      .       SUMA1,LOGATM,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARA1,LGVRA1,ISTRA,0,NATM,NATM,0,NSTRA,TEXTS(NSPH+1))
+        IF (NLSPCSPT_PLS) THEN
+          N1D=NATM*NPLSP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NATMP,N1D
+            IF(SPTPAT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,55),SPTPAT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMM.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 60
@@ -2867,6 +3060,14 @@ C  SURFACE-AVERAGED TALLY NO. 60
      .       SUMM1,LOGMOL,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARM1,LGVRM1,ISTRA,0,NMOL,NMOL,0,NSTRA,TEXTS(NSPA+1))
+        IF (NLSPCSPT_PLS) THEN
+          N1D=NMOL*NPLSP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NMOLP,N1D
+            IF(SPTPML(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,60),SPTPML(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMI.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 65
@@ -2874,6 +3075,14 @@ C  SURFACE-AVERAGED TALLY NO. 65
      .       SUMI1,LOGION,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARI1,LGVRI1,ISTRA,0,NION,NION,0,NSTRA,TEXTS(NSPAM+1))
+        IF (NLSPCSPT_PLS) THEN
+          N1D=NION*NPLSP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NIONP,N1D
+            IF(SPTPIO(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,65),SPTPIO(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMPH.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 70
@@ -2881,6 +3090,14 @@ C  SURFACE-AVERAGED TALLY NO. 70
      .       SUMPH1,LOGPHOT,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARPH1,LGVRPH1,ISTRA,0,NPHOT,NPHOT,0,NSTRA,TEXTS(0+1))
+        IF (NLSPCSPT_PLS) THEN
+          N1D=NPHOT*NPLSP
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPHOTP,N1D
+            IF(SPTPPHT(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                        TXTSPW(K,70),SPTPPHT(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       IF (SUMMP.NE.0._DP) THEN
 C  SURFACE-AVERAGED TALLY NO. 75
@@ -2888,6 +3105,14 @@ C  SURFACE-AVERAGED TALLY NO. 75
      .       SUMP1,LOGPLS,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
         CALL EIRENE_MASYR1('ST.DEV.% ',
      .       VARP1,LGVRP1,ISTRA,0,NPLS,NPLS,0,NSTRA,TEXTS(NSPAMI+1))
+        IF (NLSPCSPT_PLS) THEN
+          N1D=NPLSP*NPLS
+          WRITE(iunout,*) 'SPECIES RESOLVED CONTRIBUTIONS (not scaled):'
+          DO K=NPLSP,N1D
+            IF(SPTPPL(K,I)>0._DP) WRITE(iunout,'(1X,1A24,1X,1ES12.4)')
+     .                                       TXTSPW(K,75),SPTPPL(K,I)
+          ENDDO
+        ENDIF
       ENDIF
       CALL EIRENE_LEER (1)
       WRITE (IUNOUT,*) 'TOT. FLX SPUTTERED BY INCIDENT BULK IONS'
@@ -2953,7 +3178,7 @@ C  SURFACE-AVERAGED TALLY NO. 75
 C
 C   ADDITIONAL SURFACE-AVERAGED TALLIES
 C
-C   SURFACE-AVERAGED TALLY NO. 82
+C   SURFACE-AVERAGED TALLY NO. 82 (=NTLSA)
 C
       SUMMS=0.
       SUMS(:,ISTRA)=0._DP
@@ -3043,8 +3268,7 @@ C  SURFACE-AVERAGED TALLY NO. 83
 C
   405 CONTINUE
 C
-
-C  SPECTRA
+C   SURFACE AVERAGED SPECTRA, INTEGRALS, SURFACE I, ISP
       TEXTYP(0) = 'PHOTONS   '
       TEXTYP(1) = 'ATOMS     '
       TEXTYP(2) = 'MOLECULES '
@@ -3060,11 +3284,12 @@ C  SPECTRA
           IT = ESTIML(ISPC)%ISPCTYP
           IF (IT == 1) THEN
             WRITE (iunout,'(A20,A40)') ' TYPE OF SPECTRUM : ',
-     .                'INCIDENT PARTICLE FLUX IN AMP/BIN(EV)   '
+     .                'INCIDENT PARTICLE FLUX IN AMP/(EV)      '
           ELSEIF (IT == 2) THEN
             WRITE (iunout,'(A20,A40)') ' TYPE OF SPECTRUM : ',
-     .                'INCIDENT ENERGY FLUX IN WATT/BIN(EV)    '
+     .                'INCIDENT ENERGY FLUX IN WATT/(EV)       '
           END IF
+
           WRITE (iunout,'(A20,A8)') ' TYPE OF PARTICLE : ',
      .                       TEXTYP(ESTIML(ISPC)%IPRTYP)
           IF (ESTIML(ISPC)%IPRSP == 0) THEN
@@ -3084,14 +3309,13 @@ C  SPECTRA
       END DO
 
         PRINTED(I) = .TRUE.
-10000 CONTINUE  ! END OF LOOP OVER SURFACES,
+10000 CONTINUE  ! END OF LOOP OVER SURFACES I OR IST,
                 ! FOR WHICH PRINTOUT WAS REQUESTED
       RETURN
  9999 FORMAT (1X,A32)
 
-
       CONTAINS
-      
+
       SUBROUTINE EIRENE_PRINT_SURF_TRIAN(IUN)
 
       INTEGER, INTENT(IN) :: IUN
@@ -3127,9 +3351,9 @@ C  SPECTRA
          WRITE (IUN,FORM)
      .      II, XTRIAN(I1), YTRIAN(I1), XTRIAN(i2), YTRIAN(I2),
      .      SURF_TRIAN_ORDERED(I)%BGLT(II+1),
-     .      (HELP2(II,KK),KK=NFTI,NFTE)    
+     .      (HELP2(II,KK),KK=NFTI,NFTE)
       END DO
-      
+
       WRITE (IUN,'(A)') 'TOTALS'
       FORM = '(63X,  ES12.4)'
       WRITE (FORM(6:7),'(I2)') NFTE-NFTI+1
@@ -3138,5 +3362,4 @@ C  SPECTRA
       RETURN
       END SUBROUTINE EIRENE_PRINT_SURF_TRIAN
 
-      
       END SUBROUTINE EIRENE_OUTFLX

@@ -42,11 +42,6 @@ C     (MODULE: COMPRT.F)
 c
 c
 c
-c
-c
-c
-c
-C
 C  ON INPUT:
 C     ITYP=0 OR ITYP=1 OR ITYP=2
 C     IC_ION = 0  NEWBORN NEUTRAL PARTICLE, OR CONTINUATION FROM TEST ION FULL TRACK
@@ -128,7 +123,8 @@ C
      .           EIRENE_LEARC2, J, NCOUS, NLE, NRC, JCOL, NLI, ISTS,
      .           NPCOLC, COLTYP,
      .           JJ, NPCELC, NTCELC, NTCOLC, IFLAG, I, IM,
-     .           NCLLN, IRET, IRT_STAT, KK
+     .           NCLLN, IRET, IRT_STAT, KK,
+     .           NEVNT
       LOGICAL :: NLPR, LCNDEXP
       TYPE(CELL_INFO), POINTER :: NEW_CELL
       EXTERNAL :: EIRENE_CLLTST, EIRENE_COLPHOT, EIRENE_ESCAPE,
@@ -146,6 +142,8 @@ c  IC_NEUT, IC_ION: counter for generations within static loop
       IC_NEUT=IC_ION
 C  XGENER: COUNTER FOR GENERATION LIMIT
       XGENER=0.D0
+C  NEVNT: EVENT COUNTER
+      NEVNT=0
 !PB UNNECESSARY, JUST FOR SAFETY
       VELXS=VELX
       VELYS=VELY
@@ -258,7 +256,7 @@ C  PREPARE CELL NUMBERS FOR FIRST FLIGHT
                  IF (IRET .EQ. 2) GOTO 380
               ENDIF
             case (4)
-!dr NLIM already added in ISTS ?
+!dr NLIM is already added in ISTS
               ISTS=ABS(INMTI(IPOLGN,MRSURF))
               MSURFG=INSPAT(IPOLGN,MRSURF)
               IF (ILIIN(ISTS) .NE. 0) THEN
@@ -267,7 +265,7 @@ C  PREPARE CELL NUMBERS FOR FIRST FLIGHT
                  IF (IRET .EQ. 2) GOTO 380
               ENDIF
             case (5)
-!dr NLIM already added in ISTS ?
+!dr is NLIM already added in ISTS ?
               ISTS=ABS(INMTIT(IPOLGN,MRSURF))
 C             MSURFG= ??
               IF (ILIIN(ISTS) .NE. 0) THEN
@@ -374,7 +372,7 @@ C                            REFRESH MFP SAMPLING
       ZTST=1.D30
       ZT=0.0
 C
-  110 CONTINUE
+  110 CONTINUE  ! restart here after cond. exp. estimator
 
       NCOU=1
       NUPC(1)=0
@@ -429,11 +427,35 @@ C  SCAN OVER SEGMENT
 C
   210 CONTINUE
 C
+C CHECK IF MAXIMUM NUMBER OF EVENTS IS REACHED
+      IF (NEVNTMAX.GT.0) THEN
+        NEVNT=NEVNT+1
+        IF (NEVNT.GT.NEVNTMAX) THEN
+          LGPART=.FALSE.
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL
+#endif
+          KCFF=KCFF+1
+          XVNMX(1)=XVNMX(1)+X0
+          XVNMX(2)=XVNMX(2)+Y0
+          XVNMX(3)=XVNMX(3)+Z0
+          XVNMX2(1)=XVNMX2(1)+X0**2.
+          XVNMX2(2)=XVNMX2(2)+Y0**2.
+          XVNMX2(3)=XVNMX2(3)+Z0**2.
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL
+#endif
+        ENDIF
+      END IF
+C
 !PB VELS, VEL.S are only used with test ions, irrelevant here
       CALL EIRENE_TIME_TO_STANDARD_SURFACE
      .    (TL, TF, TT, TS, ZDT1, ZT, ZTST,
-     .     VELXS, VELYS, VELZS, VELS, ISRFCL, IRET)
-      IF (IRET /= 0) GOTO 995
+     .     VELXS, VELYS, VELZS, VELS, ISRFCL, IRET, NEVNT)
+      IF (IRET /= 0) THEN
+        IF (NEVNTMAX.GT.0.AND.NEVNT.GT.NEVNTMAX) GOTO 9913
+        GOTO 995
+      END IF
 
       IF (ZTST.GE.1.D30) GOTO 990
 C
@@ -661,9 +683,10 @@ C  ESCAPE AT 3RD GRID SURFACE (Z OR TOROIDAL) MTSURF
           ENDIF
         ENDIF
 C
-C  ESCAPE AT GRID SURFACE BUILT FROM TRIANGLE SIDES IN X-Y PLANE: MRSURF
+C  ESCAPE AT GRID SURFACE BUILT FROM TRIANGLE SIDES IN X-Y PLANE:
+C                         TRIANGLE NO. MRSURF
       case (4)
-!dr NLIM already added in ISTS ?
+!dr NLIM is already added in ISTS
         ISTS=ABS(INMTI(IPOLGN,MRSURF))
         IF (NLRAD.AND.ISTS.NE.0) THEN
           SG=SIGN(1._DP,VELX*PTRIX(IPOLGN,MRSURF)+
@@ -725,6 +748,9 @@ C  ESCAPE TO GRID SURFACE ON USER-DEFINED GEOMETRY BLOCK: MRSURF
           ENDIF
         ENDIF
       end select
+CDR  ISTS=0 OR IRET=0
+C
+C  CONTINUE TRACK IN NEXT CELL
 C
       NRCELL=NRCELL+NINCX
       IF (NRCELL.GT.NR1STM) GOTO 990
@@ -928,7 +954,6 @@ c     PR= cond. exp probability to reach this surface. PR=1. by default
 C
 C  UPDATE EFFLUXES ONTO SURFACE AND REFLECT PARTICLE
 C
-!pb   CALL EIRENE_ESCAPE(PPR,SG,*100,*104,*512)
       CALL EIRENE_ESCAPE(PPR,SG,IRET)
       IF (IRET == 1) GOTO 100
       IF (IRET == 2) GOTO 104
@@ -1168,6 +1193,37 @@ cym
 !$OMP END CRITICAL
 #endif
       ENDIF
+      GOTO 999
+ 9913 IF (LVNMXTR) THEN
+        WRITE (iunout,*) 'MRSURF,MPSURF,MTSURF,MASURF ',
+     .                    MRSURF,MPSURF,MTSURF,MASURF
+        X0ERR=X0+ZT*VELX
+        Y0ERR=Y0+ZT*VELY
+        Z0ERR=Z0+ZT*VELZ
+        IF (NLTRC) THEN
+cym
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL
+#endif
+          CALL EIRENE_CHCTRC(X0ERR,Y0ERR,Z0ERR,16,18)
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL
+#endif
+        ELSE
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP CRITICAL
+#endif
+          WRITE (iunout,'(A,1P,4(1X,1E14.7))') 'X0,Y0,Z0,ZT ',
+     .                                          X0,Y0,Z0,ZT
+          WRITE (iunout,'(A,1P,4(1X,1E14.7))') 'VELX,VELY,VELZ,VEL ',
+     .                                          VELX,VELY,VELZ,VEL
+          WRITE (iunout,'(A,1P,3(1X,1E14.7))') 'X0ERR,Y0ERR,Z0ERR ',
+     .                                          X0ERR,Y0ERR,Z0ERR
+#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+!$OMP END CRITICAL
+#endif
+        ENDIF
+      END IF
       GOTO 999
   997 CALL EIRENE_MASAGE('ERROR IN FOLNEUT, DETECTED IN SUBR. CLLTST')
       CALL EIRENE_MASAGE('PARTICLE IS KILLED')

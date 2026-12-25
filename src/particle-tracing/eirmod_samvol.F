@@ -8,6 +8,9 @@
       USE EIRMOD_CPOLYG
       USE EIRMOD_CGRID
       USE EIRMOD_CZT1
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_VOLSRC,
+     .                                EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_RECOMB
       USE EIRMOD_CTRCEI
       USE EIRMOD_CGEOM
       USE EIRMOD_COMPRT
@@ -21,7 +24,6 @@
       USE EIRMOD_SAMUSR, ONLY: EIRENE_SAMUSR, EIRENE_SAMUSR_INIT
 
       IMPLICIT NONE
-      PRIVATE
 
       PUBLIC :: EIRENE_SAMVL0, EIRENE_SAMVL1,
      .          EIRENE_SAMVOL_REINIT
@@ -36,12 +38,20 @@
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP THREADPRIVATE(ISTROLD)
+!$OMP THREADPRIVATE(FREC,VSOURC,VSMXI,RQ21,PS21,ASIMP)
+!$OMP THREADPRIVATE(ISOURC,ICMX,IFREC)
+!$OMP THREADPRIVATE(LPLSSR,LATSSR)
 #endif
 
       CONTAINS
 
 cdr Aug.  22 : notation, and bugfix: sumn,sumnt vs. sum (only affecting
 cdr            diagnostic output)
+cdr June  22 : vectorial momentum source rates.
+cdr            as in collide, update, etc...
+cdr            These momentum source tallies follow the
+cdr            different sign convention that came with
+cdr            this extension.
 cdr Sep.  21 : a bit more and corrected documentation
 cdr Nov.  19 : Nested do 6 loop: erroneous exit from loop
 cdr            corrected (300919): Possible significant
@@ -96,10 +106,10 @@ C
       SUBROUTINE EIRENE_SAMVL0
       IMPLICIT NONE
       REAL(DP) :: ADD, EIRENE_FTABRC1, CDYN, REC, XC, YC, ZC,
-     .            BX, BY, BZ, BF,
+     .            ADD_VEC(0:2), BX(0:2), BY(0:2), BZ(0:2), BF,
      .            VX, VY, VZ, EIRENE_FEELRC1,
-     .            VPARA, EELRC,
-     .            MOMPARA,
+     .            VPARA, VPERA, VDIAA, EELRC,
+     .            MOMPARA, MOMPERA, MOMDIAA,
      .            TOT_BREMS(NPLS), Z,
      .            BREMS, EIRENE_BREMS,
 cdr  sum over sub-strata
@@ -109,12 +119,18 @@ cdr  sum over sub-strata
      .           IFPLS, IIRC, IRRC, I, J, ICCT, IPLSTI, IPLSV,
      .           IR1, IR2, IP1, IP2, IT1, IT2, IR, IP, IT,
      .           ICC, IRC, ISTEP, IFRC, IND, JPLS, ISTRAI,
-     .           KK
+     .           KK, ICO
       EXTERNAL :: EIRENE_LEER, EIRENE_MASAJR, EIRENE_MASJ2R,
      .            EIRENE_MASJ3, EIRENE_MASJR2, EIRENE_MASAJR3,
      .            EIRENE_EXIT_OWN, EIRENE_BFIELD, EIRENE_VECUSR,
      .            EIRENE_FTABRC1, EIRENE_FEELRC1, EIRENE_BREMS
 
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DEFAULT(none)
+!$OMP& SHARED(NATMI,NPLS,NPLSI,NSTRAI,NPRCI,NRAD,NSRFS,N1ST,N2ND,NSPEZ)
+!$OMP& SHARED(LEVGEO,FLUX,NLVOL,NLPLS)
+!$OMP& PRIVATE(MXREC,MXPLS)
+#endif
       IF (.NOT.ALLOCATED(FREC)) THEN
 
 cdr  some preparatory work, for plasma (field particle) sources (strata with NLPLS=T),
@@ -156,6 +172,9 @@ c  same, but compressed: only non-zero entries thereof, for faster NCELL samplin
         ALLOCATE (ICMX(NSRFS))
         ALLOCATE (IFREC(NPLS))
       END IF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL
+#endif
 C
       FREC=0.
       SREC=0.
@@ -229,11 +248,11 @@ C  SUM OVER SPECIES AND RECOMBINATION TYPE INDICES
     4 CONTINUE
 C
 C
-      IF (TRCSOU.AND.IFPLS.GT.0) THEN
+      IF ((TRCSOU.OR.ncAsk%TRCSOU).AND.IFPLS.GT.0) THEN
 cdr  for diagnostics only: further global primary volume source rates
         EIO=0.
         EEL=0.
-        MOM=0.
+        MOM_VEC=0.
 C
         DO 7 JPLS=1,NPLSI
           IPLS=JPLS
@@ -271,27 +290,48 @@ cdr  take center of gravity in cell, if needed (last parameter (logical) in bfie
                 xc=0.
                 yc=0.
                 zc=0.
+                mompara=0.
+                mompera=0.
+                momdiaa=0.
                 CALL EIRENE_BFIELD (J, XC,YC,ZC, BX,BY,BZ, BF,.FALSE.)
                 IF (INDPRO(4) == 8) THEN
                   CALL EIRENE_VECUSR(2,J,XC,YC,ZC,VX,VY,VZ,IPLS,.FALSE.)
-                  VPARA=VX*BX+VY*BY+VZ*BZ
-                  MOMPARA=VPARA*CDYN*SIGN(1._DP,VPARA)
+                  VPARA=VX*BX(0)+VY*BY(0)+VZ*BZ(0)
+                  MOMPARA=VPARA*CDYN
+                  VPERA=VX*BX(1)+VY*BY(1)+VZ*BZ(1)
+                  MOMPERA=VPERA*CDYN
+                  VDIAA=VX*BX(2)+VY*BY(2)+VZ*BZ(2)
+                  MOMDIAA=VDIAA*CDYN
                 ELSE IF (INDPRO(5) == 8) THEN
                   VX = VXIN(IPLSV,J)
                   VY = VYIN(IPLSV,J)
                   VZ = VZIN(IPLSV,J)
-                  VPARA=VX*BX+VY*BY+VZ*BZ
-                  MOMPARA=VPARA*CDYN*SIGN(1._DP,VPARA)
+                  VPARA=VX*BX(0)+VY*BY(0)+VZ*BZ(0)
+                  MOMPARA=VPARA*CDYN
+                  VPERA=VX*BX(1)+VY*BY(1)+VZ*BZ(1)
+                  MOMPERA=VPERA*CDYN
+                  VDIAA=VX*BX(2)+VY*BY(2)+VZ*BZ(2)
+                  MOMDIAA=VDIAA*CDYN
                 ELSE
-                  MOMPARA=PARMOM(IPLS,J)
+cdr  check if storage for pmom_vec(:,:) is available, else: use zero
+                  IF (LPMOM_VEC) THEN
+                    MOMPARA=PMOM_VEC(IPLS,J)
+                    MOMPERA=PMOM_VEC(IPLS+NPLS,J)
+                    MOMDIAA=PMOM_VEC(IPLS+2*NPLS,J)
+                  ENDIF
                 ENDIF
-                ADD=MOMPARA*REC
+                ADD_VEC(0)=MOMPARA*REC
+                ADD_VEC(1)=MOMPERA*REC
+                ADD_VEC(2)=MOMDIAA*REC
 
                 IF (ICCT > 0)
-     .            ADD = ADD*(XINTLEFT(ICCT,J) +
+     .            ADD_VEC(0:2) = ADD_VEC(0:2)*(XINTLEFT(ICCT,J) +
      .                       XINT_INF(ICCT,J) - XINTRIGHT(ICCT,J))
-                MOM(IPLS,IRRC)=MOM(IPLS,IRRC)-ADD
-                MOM(IPLS,0)   =MOM(IPLS,0   )-ADD
+                DO ICO=0,2
+                  KK=ICO*NPLS+IPLS
+                  MOM_VEC(KK,IRRC)=MOM_VEC(KK,IRRC)-ADD_VEC(ICO)
+                  MOM_VEC(KK,0)   =MOM_VEC(KK,0   )-ADD_VEC(ICO)
+                ENDDO
               ENDIF
             END DO
     6     CONTINUE
@@ -362,6 +402,9 @@ cnh         28.10.2019
           END DO
         END DO
 C
+        IF (ncAsk%TRCSOU)
+     .    CALL EIRENE_NCOUT_RECOMB(LPLSSR,TOT_BREMS)
+        IF (TRCSOU) THEN
         CALL EIRENE_LEER(1)
         WRITE (iunout,*) 'DIAGNOSTICS FROM SUBR. SAMVL0: '
         CALL EIRENE_LEER(1)
@@ -424,12 +467,14 @@ C
           ISPZ=ISPEZ(ITYP,IPHOT,IATM,IMOL,IION,IPLS)
           DO 17 IIRC=1,NPRCI(IPLS)
             IRRC=LGPRC(IPLS,IIRC)
-            CALL EIRENE_MASAJR('IPLS,IRRC,MOM           ',
-     .                   TEXTS(ISPZ),IRRC,MOM(IPLS,IRRC))
+            CALL EIRENE_MASAJR3('IPLS,IRRC,MOM_VEC       ',
+     .               TEXTS(ISPZ),IRRC,MOM_VEC(IPLS,IRRC),
+     .               MOM_VEC(IPLS+NPLS,IRRC),MOM_VEC(IPLS+2*NPLS,IRRC))
    17     CONTINUE
           IF (NPRCI(IPLS).GT.1) THEN
-            CALL EIRENE_MASAJR('IPLS,TOT.,MOM(IPLS,0)   ',
-     .                   TEXTS(ISPZ),0   ,MOM(IPLS,0))
+            CALL EIRENE_MASAJR3('IPLS,TOT.,MOM_VEC(IPL,0)',
+     .               TEXTS(ISPZ),0   ,MOM_VEC(IPLS,0),
+     .               MOM_VEC(IPLS+NPLS,0),MOM_VEC(IPLS+2*NPLS,0))
           ENDIF
    16   CONTINUE
         CALL EIRENE_LEER(1)
@@ -440,6 +485,7 @@ C
           CALL EIRENE_MASAJR('IPLS,TOT.BREMSSTRAHLUNG ',
      .                 TEXTS(ISPZ),JPLS,TOT_BREMS(JPLS))
         END DO
+        END IF
 
       ENDIF    !trcsou
 C
@@ -597,6 +643,8 @@ c
               WRITE (iunout,*) 'SUB-STRATUM WEIGHT REDEFINED'
               CALL EIRENE_MASJ2R
      .          ('IVOLSI,ISTRA,SORWGT     ',IVOLSI,ISTRA,SUMN)
+              IF (ncAsk%TRCSOU) CALL EIRENE_NCOUT_ROW(NCT_VOLSRC,
+     .          [REAL([ISTRA,IVOLSI,IRC,IPLS,ICC],DP),SUMN])
               IF (TRCSOU) THEN
                 CALL EIRENE_MASJ3 ('IRRC,IPLS,ICMX          ',
      .                              IRC ,IPLS,ICC)
@@ -667,13 +715,13 @@ C
 C  AT THIS POINT: CALLED FROM PARTICLE LOOP TO INITIALIZE TEST FLIGHT
 C
       SUBROUTINE EIRENE_SAMVL1
-     .      (NVLM,TIWL,TEWL,DIWL,VXWL,VYWL,VZWL,EFWL,SHWL,ZIWL,WEISPZ)
+     . (ISTRAI,NVLM,TIWL,TEWL,DIWL,VXWL,VYWL,VZWL,EFWL,SHWL,ZIWL,WEISPZ)
       IMPLICIT NONE
 
       REAL(DP), INTENT(OUT) :: TEWL, SHWL, TIWL(*), DIWL(*),
      .                         VXWL(*), VYWL(*), VZWL(*),
      .                         EFWL(*), ZIWL(*), WEISPZ(*)
-      INTEGER, INTENT(IN) :: NVLM
+      INTEGER, INTENT(IN) :: ISTRAI, NVLM
       REAL(DP) :: ADD, X1, Y1, X2, Y2, X3, Y3, ZEP1, ZRM1, WINK,
      .            RR, RRI, RRD, RRN, EPR, ELR, Z1, Z2, Z3, ZZ,
      .            X4, Y4, Z4, X01, CNORM
@@ -686,11 +734,11 @@ C
 
 C  USER-SUPPLIED SOURCE
 C
-      IF (SORLIM(NVLM,ISTRA).LT.0) THEN
+      IF (SORLIM(NVLM,ISTRAI).LT.0) THEN
         CALL EIRENE_SAMUSR(NVLM,X0,Y0,Z0,
-     .              SORAD1(NVLM,ISTRA),SORAD2(NVLM,ISTRA),
-     .              SORAD3(NVLM,ISTRA),SORAD4(NVLM,ISTRA),
-     .              SORAD5(NVLM,ISTRA),SORAD6(NVLM,ISTRA),
+     .              SORAD1(NVLM,ISTRAI),SORAD2(NVLM,ISTRAI),
+     .              SORAD3(NVLM,ISTRAI),SORAD4(NVLM,ISTRAI),
+     .              SORAD5(NVLM,ISTRAI),SORAD6(NVLM,ISTRAI),
      .              IRUSR,IPUSR,ITUSR,IAUSR,IBUSR,
      .              TIWL,TEWL,DIWL,VXWL,VYWL,VZWL,EFWL,SHWL,ZIWL,
      .              WEISPZ)
@@ -718,38 +766,38 @@ C  TENTATIVELY ASSUME: A BULK ION WILL BE GENERATED
       LGPART=.TRUE.
       ITYP=4
 C
-      IF (.NOT.NLPLS(ISTRA)) GOTO 999
+      IF (.NOT.NLPLS(ISTRAI)) GOTO 999
 
-      IF (ISTROLD /= ISTRA) THEN
-        ISTROLD=ISTRA
-        IPLS=NSPEZ(ISTRA)
-        DO IVOLSI=1,NSRFSI(ISTRA)
+      IF (ISTROLD /= ISTRAI) THEN
+        ISTROLD=ISTRAI
+        IPLS=NSPEZ(ISTRAI)
+        DO IVOLSI=1,NSRFSI(ISTRAI)
           IVL=IVOLSI
           ICC=0
           VSOURC(IVL,0)=0.D0
           IF (NLRAD) THEN
-            IR1=MAX0(1,INGRDA(IVL,ISTRA,1))
-            IR2=MIN0(NR1ST,INGRDE(IVL,ISTRA,1))
+            IR1=MAX0(1,INGRDA(IVL,ISTRAI,1))
+            IR2=MIN0(NR1ST,INGRDE(IVL,ISTRAI,1))
           ELSE
             IR1=1
             IR2=2
           ENDIF
           IF (NLPOL) THEN
-            IP1=MAX0(1,INGRDA(IVL,ISTRA,2))
-            IP2=MIN0(NP2ND,INGRDE(IVL,ISTRA,2))
+            IP1=MAX0(1,INGRDA(IVL,ISTRAI,2))
+            IP2=MIN0(NP2ND,INGRDE(IVL,ISTRAI,2))
           ELSE
             IP1=1
             IP2=2
           ENDIF
           IF (NLTOR) THEN
-            IT1=MAX0(1,INGRDA(IVL,ISTRA,3))
-            IT2=MIN0(NT3RD,INGRDE(IVL,ISTRA,3))
+            IT1=MAX0(1,INGRDA(IVL,ISTRAI,3))
+            IT2=MIN0(NT3RD,INGRDE(IVL,ISTRAI,3))
           ELSE
             IT1=1
             IT2=2
           ENDIF
 
-          ISTEP=NINT(SORIND(IVL,ISTRA))
+          ISTEP=NINT(SORIND(IVL,ISTRAI))
           IFPLS=IFREC(IPLS)
           DO IIRC=1,NPRCI(IPLS)
             IRRC=LGPRC(IPLS,IIRC)
@@ -786,7 +834,7 @@ C
 C
 C  FIND CELL NUMBER: NCELL
 C
-      IF (INDIM(NVLM,ISTRA) .GE. 0) THEN
+      IF (INDIM(NVLM,ISTRAI) .GE. 0) THEN
 cdr analog sampling, no weighting
 !PB  choose cell according to cell contribution to total source strength
         IC1=0
@@ -1001,7 +1049,7 @@ C
 C  NOT IN USE ANYMORE
 C  CURRENTLY: ONLY SINGLE SPECIES VOLUME SOURCES POSSIBLE
 C  MULTI SPECIES VOL-SOURCES HAVE TO BE TREATED BY STRATIFIED SAMPLING
-C     IF (NSPEZ(ISTRA).LE.0) THEN
+C     IF (NSPEZ(ISTRAI).LE.0) THEN
 C       IF (NCELL.EQ.1) THEN
 C         DO 640 IPL=1,NPLSI
 C           IREC=0
@@ -1020,9 +1068,9 @@ C 645     CONTINUE
 C       ENDIF
 C     ENDIF
 C
-      CRTX=SORAD4(NVLM,ISTRA)
-      CRTY=SORAD5(NVLM,ISTRA)
-      CRTZ=SORAD6(NVLM,ISTRA)
+      CRTX=SORAD4(NVLM,ISTRAI)
+      CRTY=SORAD5(NVLM,ISTRAI)
+      CRTZ=SORAD6(NVLM,ISTRAI)
       CNORM=SQRT(CRTX**2+CRTY**2+CRTZ**2)+EPS60
       CRTX=CRTX/CNORM
       CRTY=CRTY/CNORM
@@ -1061,6 +1109,10 @@ C     the following SUBROUTINE is for reinitialization of EIRENE (DMH)
       SUBROUTINE EIRENE_SAMVOL_REINIT
       IMPLICIT NONE
 
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DEFAULT(none)
+!$OMP& SHARED(LEVGEO)
+#endif
       ISTROLD = -1
 
       DEALLOCATE (LPLSSR)
@@ -1074,6 +1126,9 @@ C     the following SUBROUTINE is for reinitialization of EIRENE (DMH)
       DEALLOCATE (ISOURC)
       DEALLOCATE (ICMX)
       DEALLOCATE (IFREC)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL
+#endif
 
       return
 

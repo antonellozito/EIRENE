@@ -31,7 +31,6 @@ cdr  via iterative loops or stepping.
       USE EIRMOD_COMSOU
       USE EIRMOD_COMSPL
       USE EIRMOD_COMSIG
-      USE EIRMOD_COMXS
       USE EIRMOD_CLGIN
       USE EIRMOD_COUTAU
       USE EIRMOD_CSPEI
@@ -49,7 +48,10 @@ cdr  via iterative loops or stepping.
 #ifdef USE_OPENMP
 #ifndef USE_EXT_OPENMP
 cym these variables need copyin
+      USE EIRMOD_COMXS, ONLY: XSTOR, XSTORV
       USE EIRMOD_SPUTER, ONLY: ETH, Q, M2M1, ES, ETF
+      USE EIRMOD_SAMVOL, ONLY: FREC, VSOURC, VSMXI, RQ21, PS21, ASIMP,
+     .                         ISOURC, ICMX, IFREC, LPLSSR, LATSSR
 #endif
 #endif
       USE EIRMOD_STATIS, ONLY: EIRENE_STATS0, EIRENE_STATS1,
@@ -59,6 +61,11 @@ cym these variables need copyin
 cym variables that need to be allocated/associated for worker threads
 cym will disappear when parallel zone will encompass the whole code
      .                         IREDUC, FREDUC, EREDUC
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+      USE EIRMOD_REFLEC, ONLY: ZIDED, ZENGY, ZRANGE,
+     .                         ZDE, ZDEL, ZR, ZIDE,
+     .                         E0AV, QUOTE, QUOTR
+#endif
       USE EIRMOD_PLT2D, ONLY: EIRENE_CHCTRC
       USE EIRMOD_OPENMP
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF3COP, EIRENE_INFCOP_PRE_STRATA,
@@ -66,7 +73,13 @@ cym will disappear when parallel zone will encompass the whole code
      .                         EIRENE_IF3COP_SUM
       USE EIRMOD_CALSTR_BUFFERED
       USE EIRMOD_BALANCED_STRATEGY
+      USE EIRMOD_IMPROVED_STRATEGY
       USE EIRMOD_PRESSURELOOP
+      USE EIRMOD_NETCDF_OUTPUT, ONLY: ncAsk, NCT_SEED, NCT_FIRST,
+     .                                NCT_HISTORY, EIRENE_NCOUT_ROW,
+     .                                EIRENE_NCOUT_ROWI,
+     .                                EIRENE_NCOUT_PHASE,
+     .                                EIRENE_NCOUT_LAST
 
       IMPLICIT NONE
       PRIVATE
@@ -143,7 +156,7 @@ C
 cym IC ?
       INTEGER :: NPTS_SAVE(NSTRA), NINITL_SAVE(NSTRA), IPTSI
       INTEGER, SAVE :: ISDV, IALS, ISTRAA, ISTRAE, ICELL, ISTRAI,
-     .           IENTRY, IGFFT, IALV, IDV, I, IER, IRC, NMX,
+     .           IENTRY, IGFFT, IALV, IDV, I, IRC, NMX,
      .           NINIST, IPANU, ISEED_ISTRA, ISEED_IPTSI, IDUMRAN,
      .           NDIGITS, NINIMAX, NAVAIL,
      .           ISTR, NPTTOT, NREC11,
@@ -173,6 +186,9 @@ cdr 4.11.20
 
       real(dp) :: timused
       integer :: itimstart, itimend, itimrate
+
+C     used only for IMPROVED strategy
+      integer :: mapping(nstrai), order(nstrai), istr1, istr2, priority
 C
       LOGICAL :: LOGHELP(NSTRA)
       LOGICAL :: LSTP
@@ -262,6 +278,7 @@ C  TO RANDOM SAMPLING ROUTINES
       IRNDVH=IRNDVC/2
 
       TIMen=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('init of mcarlo',timen-tim1)
       IF (TRCTIM)
      > write (iunout,*) 'CPU time for init of mcarlo ', timen-tim1
       tim1 = timen
@@ -271,42 +288,50 @@ C
       CALL EIRENE_LEER(1)
       CALL EIRENE_STATS0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('stats0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for stats0 ', tim2-tim1
       tim1 = tim2
       CALL EIRENE_STATS0_SPC
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('stats0_spc',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for stats0_spc ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. REFLEC AND SPUTER
       CALL EIRENE_REFLC0
       TIM2=EIRENE_SECOND_OWN()
-      IF (TRCTIM) write (iunout,*) 'CPU time for reflec0 ', tim2-tim1
+      CALL EIRENE_NCOUT_PHASE('reflc0',tim2-tim1)
+      IF (TRCTIM) write (iunout,*) 'CPU time for reflc0 ', tim2-tim1
       tim1 = tim2
       IF (NPHOT > 0) THEN
         CALL EIRENE_REFLC0_PHOTON
         CALL EIRENE_LINE_CUTOFF
         TIM2=EIRENE_SECOND_OWN()
+        CALL EIRENE_NCOUT_PHASE('reflc0_photon',tim2-tim1)
         IF (TRCTIM)
      >   write (iunout,*) 'CPU time for reflc0_photon ', tim2-tim1
         tim1 = tim2
       END IF
       CALL EIRENE_SPUTR0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('sputr0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for sputr0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. SAMVOL
       CALL EIRENE_SAMVL0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('samvl0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for samvl0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. SAMSRF
       CALL EIRENE_SAMSF0
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('samsf0',tim2-tim1)
       IF (TRCTIM) write (iunout,*) 'CPU time for samsf0 ', tim2-tim1
       tim1 = tim2
 C  INITIALIZE SUBR. UPDLIN
       CALL EIRENE_PREPARE_UPDLIN
       TIM2=EIRENE_SECOND_OWN()
+      CALL EIRENE_NCOUT_PHASE('prepare_updlin',tim2-tim1)
       IF (TRCTIM)
      >  write (iunout,*) 'CPU time for prepare_updlin ', tim2-tim1
       tim1 = tim2
@@ -435,7 +460,7 @@ C
 
       CALL EIRENE_LEER(2)
       CALL EIRENE_MASAGE('LOOP OVER STRATA STARTS AT CPU TIME (SEC) :')
-      CALL EIRENE_MASR1 ('STARTTIM',SECND) !VKMPI
+      CALL EIRENE_MASR1 ('STARTTIM',SECND)
       CALL EIRENE_MASAGE('CPU TIME ASSIGNED TO STRATA (SEC) :')
       IF (ALLOC.EQ.0.D0) THEN
         CALL EIRENE_MASAGE('PROPORTIONAL NPTS(ISTRA)')
@@ -498,6 +523,9 @@ c  to ensure: ALL particles from census are re-launched, one by one (not: by sam
 !tf          IF (ISTRA.EQ.NSTRAI-1) THEN
 C  TOTAL STORAGE STILL AVAILABLE ON NEW CENSUS
 C  AFTER ONE TO ONE RESTART FROM OLD CENSUS IS COMPLETED
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP ATOMIC WRITE
+#endif
         NPTTOT=NPRNLI-IPRNLI
 C  REDEFINE NPTS ACCORDING TO XTIM(ISTRA)
         CALL EIRENE_LEER(2)
@@ -579,6 +607,31 @@ C
 CHJL Need to check this removal of over_acc
 !      OVER_ACC=0.D0
       NEW_ITER=0
+C
+C     ordering of the strata for IMPROVED strategy
+      if (work_distribution_strategy == STRATEGY_IMPROVED) then
+        do  istr1 = 1, nstrai
+          if (.not. calc_stratum(istr1)) then
+            order(istr1) = 1
+          elseif (nparts_loc(istr1) == npts(istr1)) then
+            order(istr1) = 2
+          elseif (.not. i_am_leader(istr1)) then
+            order(istr1) = 3
+          else
+            order(istr1) = 4
+          endif
+        enddo
+        istr2 = 1
+        do priority = 1, 4
+          do istr1 = 1, nstrai
+            if (order(istr1) == priority) then
+              mapping(istr2) = istr1
+              istr2 = istr2 + 1
+            endif
+          enddo
+        enddo
+      endif
+C
 #if ( defined(USE_EXT_OPENMP) && !defined(USE_OPENMP) )
 !$OMP END MASTER
 !$OMP BARRIER
@@ -589,14 +642,15 @@ CHJL Need to check this removal of over_acc
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
 !$OMP  PARALLEL DEFAULT(SHARED)
 !$OMP& COPYIN(ETH,Q,M2M1,ES,ETF,ISDVI,IPSTD,RPST,
-!$OMP& RCMSPL,ICMSPL,LCMSOU,XSTOR,XSTORV)
+!$OMP& RCMSPL,ICMSPL,LCMSOU,XSTOR,XSTORV,
+!$OMP& ZIDED,ZENGY,ZRANGE,ZDE,ZDEL,ZR,ZIDE,E0AV,QUOTE,QUOTR,
+!$OMP& FREC,VSOURC,VSMXI,RQ21,PS21,ASIMP,
+!$OMP& ISOURC,ICMX,IFREC,LPLSSR,LATSSR)
 !$OMP& PRIVATE(ISTR)
 #endif
       DO ISTR=1,NSTRAI   ! main loop over strata
 
         timan=EIRENE_second_own()
-
-        ISTRA=ISTR
 
 C  SPECIAL TREATMENT FOR MOVIE OPTION, OR FOR ONE-BY ONE RELAUNCH FROM CENSUS ARRAY
 C  IN TIME DEP. MODE
@@ -626,6 +680,12 @@ C  REDEFINE NPTS ACCORDING TO XTIM(ISTRA)
               WRITE(iunout,*) 'ISTRA, NPTS = ',IS,NPTS(IS)
             ENDDO
           ENDIF
+        ELSE
+          if (work_distribution_strategy == STRATEGY_IMPROVED) then
+            istra = mapping(istr)
+          else
+            istra = istr
+          endif
         ENDIF
 
 C  MOVIE OPTION (NLMOVIE): DONE,
@@ -634,7 +694,6 @@ C                    one by one re-launch of ALL particles from census
 c    if not nlmovie: census stratum istra=nstrai comes last.
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
         CALL EIRENE_CHECK_EXIT
-        CALL MPI_BARRIER(MPI_COMM_WORLD,ier)
 !$OMP BARRIER
 #endif
         IF (.NOT.NLSRON(ISTRA)) THEN
@@ -757,6 +816,8 @@ C  INTERNAL DEFAULT FIRST SEED IS TAKEN FOR FIRST STRATUM. FROM THEN ON: NO FURT
 
           ENDIF
 
+          IF (ncAsk%TRCRNF) CALL EIRENE_NCOUT_ROWI(NCT_SEED,
+     .                           [ISTRA,NINITL(ISTRA),ISEED_ISTRA])
           IF (TRCRNF) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP CRITICAL
@@ -816,6 +877,11 @@ C Should this not go into EIRENE_CLEAR_STRATUM as it resets a quantity
 C for this stratum?
           IPRNLS=0
 C
+          LVNMXTR=NVNMXTR.GT.0.AND.KVNMXTR(ISTRA).LT.NVNMXTR
+          KCFF=0
+          XVNMX=0._DP
+          XVNMX2=0._DP
+C
 C This will never happen as NLSRON status have not changed...
 cym fortunate that it 'never happens' because not compatible with OpenMP
 cym if NLSRON status is 'fixed' would require another way of implementing
@@ -873,15 +939,12 @@ csw 19feb2013
 csw
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
           call eirene_check_exit
-          call mpi_barrier(mpi_comm_world,ier)
 !$OMP BARRIER
 #endif
 C  PARTICLE LOOP WITHIN STRATUM ISTRA
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP  DO REDUCTION(.OR.:LOGATM,LOGMOL,LOGION,LOGPLS,
-!$OMP&                   LOGPHOT,LMETSPW,LMETSP)
-!$OMP& REDUCTION(+:WTOTA,WTOTM,WTOTI,WTOTPH,WTOTP,
-!$OMP&             ETOTA,ETOTM,ETOTI,ETOTPH,XMCP)
+!$OMP  DO REDUCTION(.OR.:LMETSPW,LMETSP)
+!$OMP& REDUCTION(+:XMCP)
 !$OMP& PRIVATE(I,J,IN,ISPC,INODES,ISEED_IPTSI,IDUMRAN)
 !$OMP& PRIVATE(SECND1,SECND2,SECDEL)
 #endif
@@ -947,6 +1010,7 @@ cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
                 CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
               ENDIF
               IF (TRCLST) CALL EIRENE_OUTLST
+              IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cym exit from the loop not allowed with OpenMP
 cym currently time limit not enforced
@@ -973,6 +1037,7 @@ cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
               WRITE (iunout,*) 'M.C. HISTORIES THAT SCORED AT CENSUS'
               CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
               IF (TRCLST) CALL EIRENE_OUTLST
+              IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
 cym see comment above
 cym cccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -1023,10 +1088,18 @@ C  FOR TEST ONLY: PRINT FIRST RANDOM NUMBER PER TRAJECTORY
               IF (TRCRNF) THEN
                 call eirene_leer(1)
                 write (iunout,*) 'new particle ',iptsi
-                RN1=RANF_EIRENE()  ! sacrifice one random number
-                                   ! for testing random sequence
-                write (iunout,*) 'iseed,iseed_next,rn',
+                RN1=RANF_EIRENE()
+c  start the sequence again: the printout must not change the history
+                idumran=ranset_eirene(iseed_iptsi)
+                write (iunout,*) 'iseed,iseed_stratum,rn',
      .                            iseed_iptsi,iseed_istra,RN1
+              ENDIF
+              IF (ncAsk%TRCRNF) THEN
+                RN1=RANF_EIRENE()
+c  start the sequence again: the output must not change the history
+                idumran=ranset_eirene(iseed_iptsi)
+                CALL EIRENE_NCOUT_ROW(NCT_FIRST,[REAL([ISTRA,IPTSI,
+     .                               iseed_iptsi,iseed_istra],DP),RN1])
               ENDIF
 
 c  derive one more seed, for reflec.f. cdr: unfinished....
@@ -1188,6 +1261,11 @@ C
               if (secdel.gt.0.1)
      .          write (iunout,*) 'LONG HISTORY ',npanu,secdel
             ENDIF
+            IF (ncAsk%TRCTIM) THEN
+              IF (.NOT.TRCTIM) SECND2=EIRENE_SECOND_OWN( )
+              CALL EIRENE_NCOUT_ROW(NCT_HISTORY,[REAL(ISTRA,DP),
+     .                              REAL(NPANU,DP),SECND2-SECND1])
+            ENDIF
   100     CONTINUE    !  nparts_loc(istra)
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
@@ -1215,6 +1293,7 @@ C
               CALL EIRENE_MASJ1 ('IPRNLS= ',IPRNLS)
             ENDIF
             IF (TRCLST) CALL EIRENE_OUTLST
+            IF (ncAsk%TRCLST) CALL EIRENE_NCOUT_LAST
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP END MASTER
 #endif
@@ -1234,8 +1313,24 @@ C
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP MASTER
 #endif
+C
+          IF (KCFF.GT.0) THEN
+            CALL EIRENE_LEER(1)
+            WRITE(iunout,*) KCFF,' HISTORIES CUT OFF(',
+     .        NEVNTMAX,' EVENTS)'
+            DO I=1,3
+              XVNMX2(I)=SQRT((XVNMX2(I)-XVNMX(I)**2./KCFF)/KCFF)
+              XVNMX(I)=XVNMX(I)/KCFF
+            ENDDO
+            WRITE(iunout,'(t12,3(6x,a1,5x))') 'X','Y','Z'
+            WRITE(iunout,'(a,1p,t12,3e12.4)') 'AVERAGE',XVNMX,
+     .        'SPREAD',XVNMX2
+            KVNMXTR(ISTRA)=KVNMXTR(ISTRA)+1
+          END IF
+C
           XMCT(istra)=timused
           call time_particles(istra, timused, ipanu)
+          call time_particles_improved(istra, timused, ipanu)
 csw
           SECND=EIRENE_SECOND_OWN()
 C
@@ -1251,8 +1346,11 @@ c
             call system_clock(itimend, itimrate)
             call time_calstr(istra, real(itimend-itimstart,DP)
      &                     /REAL(itimrate,DP))
+            call time_calstr_improved(istra,
+     &           real(itimend-itimstart,DP) / REAL(itimrate,DP))
           else
             call time_calstr(istra, 0.0_dp)
+            call time_calstr_improved(istra, 0.0_dp)
           endif
 
           if (I_AM_LEADER(istra)) then
@@ -1418,7 +1516,7 @@ C  WORK WITH VOLUME-AVERAGED TALLIES FOR THIS STRATUM FINISHED
 C
 C  SCALE SURFACE-AVERAGED ESTIMATORS AND OTHER FLUXES 600 - 630
 C
-            CALL EIRENE_SCAL_SURF_TALLIES (ISTRA)
+            CALL EIRENE_SCAL_SURF_TALLIES (ISTRA,ZWW,ZW)
 C
 C
 C   SUM OVER SURFACE INDEX
@@ -1474,7 +1572,7 @@ C
             CALL EIRENE_SCALE_DEVIATION(ISTRA, ZWW, ZW, ZVOLNT, ZVOLWT,
      .                                  ZVOLIN, ZVOLIW, SCLTAL, N1MX)
 C
-  950     CONTINUE
+  950       CONTINUE
 
             IESTR=ISTRA
 C
@@ -1510,14 +1608,13 @@ C
 csw 18jul2011
 csw 08mar2013 added check nprs < nstrai
 cdr npesta is the master processor for stratum no ISTRA
-              if (nprs==1.or.I_am_leader(istra).or.
-     .          ((nprll == 1) .and. (nprs < nstrai))) then  ! not for embarrassingly parallel
+              if (nprs==1.or.I_am_leader(istra)) then
                 CALL EIRENE_WRSTRT(ISTRA,NSTRAI,
      .              NESTM1,NESTM2,NADSPC,
      .              ESTIMV,ESTIMS,ESTIML,
      .              NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .              NSIGI_SPC,TRCFLE)
+     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .              TRCFLE)
               endif
             ENDIF
 C
@@ -1573,6 +1670,8 @@ C
             call system_clock(itimend, itimrate)
             call time_postproc(istra, real(itimend-itimstart,DP)/
      &                         REAL(itimrate,DP))
+            call time_postproc_improved(istra,
+     &           real(itimend-itimstart,DP) / REAL(itimrate,DP))
           else
             IF (NMODE.GT.0) THEN
 !  This routine has to be called by all processors
@@ -1586,6 +1685,7 @@ C
         ELSE
          ! We update calstr timings even if we skipped the stratum
           call time_calstr(istra, 0.0_dp)
+          call time_calstr_improved(istra, 0.0_dp)
         END IF                  ! CALC_STRATUM(ISTRA)
 cdr  do another sub-stratum, for missing rare events stored on census
 cdr     If...
@@ -1594,7 +1694,6 @@ cdr  not ready. currently we do this in next time-cycle
         call ioflush_usr
 #if( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
         CALL EIRENE_CHECK_EXIT
-        CALL MPI_BARRIER(MPI_COMM_WORLD,ier)
 !$OMP BARRIER
 #endif
 
@@ -1675,8 +1774,8 @@ C  STRATA
      .              NESTM1,NESTM2,NADSPC,
      .              ESTIMV,ESTIMS,ESTIML,
      .              NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .              NSIGI_SPC,TRCFLE)
+     .              NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
+     .              TRCFLE)
         ENDIF
 #if ( defined(USE_EXT_OPENMP) && !defined(USE_OPENMP) )
 !$OMP END MASTER
@@ -1774,8 +1873,7 @@ cdr spectrum tally variances are already in ESTIML
      .                NESTM1,NESTM2,NADSPC,
      .                ESTIMV,ESTIMS,ESTIML,
      .                NSDVI1,SDVI1,NSDVI2,SDVI2,
-     .                NSDVC1,SIGMAC,NSDVC2,SGMCS,
-     .                NSIGI_SPC,
+     .                NSDVC1,SIGMAC,NSDVC2,SGMCS,NSIGI_SPC,
      .                TRCFLE)
         ENDIF
       ENDIF ! NSMSTRA == 1
@@ -1805,7 +1903,7 @@ C
         WRITE (111+ifoff,*) 'LOGATM,LOGION,LOGMOL,LOGPLS,LOGPHOT ',
      .                 LOGATM,LOGION,LOGMOL,LOGPLS,LOGPHOT
 #endif
-        IF (TRCFLE)   WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
+        IF (TRCFLE) WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
         IRC=2
         ALLOCATE (OUTAU(NOUTAU))
         CALL EIRENE_WRITE_COUTAU (OUTAU, IUNOUT)
@@ -1817,7 +1915,7 @@ C
         end do
 #endif
         DEALLOCATE (OUTAU)
-        IF (TRCFLE)   WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
+        IF (TRCFLE) WRITE (iunout,*) 'WRITE 11  IRC= ',IRC
 
       ELSEIF (NFILEN.EQ.2.OR.NFILEN.EQ.7) THEN
 cdr  in this case the entire MC calculation has been skipped ("recall option" only)
@@ -1846,7 +1944,6 @@ cdr  see above. Routine UPDLIN.f contains linear combination of tallies
       if (nmode.gt.0) call eirene_reset_updlin
 
       CALL EIRENE_CHECK_EXIT
-      CALL MPI_BARRIER (MPI_COMM_WORLD,IER)
 #if ( defined(USE_EXT_OPENMP) && !defined(USE_OPENMP) )
 !$OMP END MASTER
 #endif

@@ -122,7 +122,7 @@ C
      .            EIRENE_PLSTRT, EIRENE_PLEND,
      .            EIRENE_REPLACE_STORED, EIRENE_RPLAM, EIRENE_SETAMD,
      .            EIRENE_WRPLAM, EIRENE_EXIT_OWN
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 C
@@ -225,7 +225,7 @@ C  REACTIVATE INDEX MAPPING, EVEN WITHOUT READING INPUT BLOCK 14 AGAIN
           NCUTB_SAVE=NCUTB
 C
           DTIMVO=DTIMV
-          IF (DTIMVN.NE.DELTAT) THEN
+          IF (DTIMVN.NE.DELTAT.AND.DELTAT.GT.0.0_DP) THEN
             DTIMVN=DELTAT
             WRITE (iunout,'(a,1pe12.5,a,a)')
      .       ' EIRENE TIMESTEP CHANGED TO ',DTIMVN,
@@ -270,6 +270,7 @@ C  ISTRA=NSTRAI: RESCALE CENSUS ARRAY FLUX, DUE TO DIFFERENT TIME STEPS
 C                IN PREVIOUS AND CURRENT EIRENE STEP
           IF (DTIMVN.NE.DTIMVO) THEN
             FLUX(NSTRAI)=FLUX(NSTRAI)*DTIMVO/DTIMVN
+            FLXCEN=FLUX(NSTRAI)
 C
             WRITE (iunout,*) 'FLUX IS RESCALED BY DTIMV_OLD/DTIMV_NEW'
             CALL EIRENE_MASR1('FLUX    ',FLUX(NSTRAI))
@@ -732,7 +733,7 @@ C
 
         LSTP = LSTOP
         NCUTB_SAVE=NCUTB
-        IF (DTIMVN.NE.DELTAT) THEN
+        IF (DTIMVN.NE.DELTAT.AND.DELTAT.GT.0.0_DP) THEN
           DTIMVN=DELTAT
           WRITE (iunout,'(a,1pe12.5,a,a)')
      .     ' EIRENE TIMESTEP CHANGED TO ', DTIMVN,
@@ -1029,7 +1030,7 @@ C
       implicit none
       integer :: ierr_mpi
       LOGICAL :: LOGHELP(NSTRA)
-#if ( defined(USE_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
+#if ( defined(USE_MPI) && !defined(OPEN_MPI) && !defined(GFORTRAN) && !defined(CRAY) )
       EXTERNAL :: MPI_BCAST
 #endif
 
