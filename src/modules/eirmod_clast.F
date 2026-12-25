@@ -17,12 +17,12 @@ cdr  In case of parallel execution: set TRCLST = false
       PUBLIC :: EIRENE_ALLOC_CLAST, EIRENE_DEALLOC_CLAST,
      P          EIRENE_INIT_CLAST
 
-      REAL(DP), PUBLIC, ALLOCATABLE, SAVE ::
+      REAL(DP), PUBLIC, ALLOCATABLE, SAVE, TARGET ::
      R          XCMEAN(:), SGCVMX(:),
      R          XEMEAN(:), SGEVMX(:),
      R          XPMEAN(:), SGPVMX(:)
 
-      INTEGER, PUBLIC, ALLOCATABLE, SAVE ::
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE, TARGET ::
      I         NCMEAN(:),IFLRCX(:),
      I         NEMEAN(:),IFLREL(:),
      I         NPMEAN(:),IFLRPI(:)
