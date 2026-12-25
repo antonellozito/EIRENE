@@ -186,12 +186,13 @@ C  WITH SUPPRESSION OF ABSORPTION
         WABS=WEIGHT*(1.D0-RPROB)
         IF (WABS.GT.0.D0) THEN
           IF (LSPUMP) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+            CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             SPUMP(ISPZO,MSURF)=SPUMP(ISPZO,MSURF)+WABS
             IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               SPUMP(ISPZO,MSURFG)=SPUMP(ISPZO,MSURFG)+WABS
@@ -250,14 +251,15 @@ C  ABSORB PARTICLE AT THIS SURFACE
 C
   700 CONTINUE
       IF (LSPUMP) THEN
+        CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
         IF (MSURF.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           SPUMP(ISPZO,MSURF)=SPUMP(ISPZO,MSURF)+WEIGHT
         ENDIF
         IF (MSURFG.GT.0) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           SPUMP(ISPZO,MSURFG)=SPUMP(ISPZO,MSURFG)+WEIGHT

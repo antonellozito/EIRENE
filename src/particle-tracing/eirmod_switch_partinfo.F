@@ -70,6 +70,7 @@ c
 c  Input:  istra, ityp, iphot, iatm, imol, iion, ipls
 c  Output: ixspz, nmetoff, logphot, logatm, logmol, logion
 
+      USE eirmod_tptab, ONLY: eirene_tptab_switch
       implicit none
 
       real(dp) :: tim_spent
@@ -317,7 +318,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNPH(IPHOT)
        CVRSSX => CVRSSPH(IPHOT)
 
-       LOGPHOT(IPHOT,ISTRA)=.TRUE.
+       IF (.NOT.LOGPHOT(IPHOT,ISTRA)) LOGPHOT(IPHOT,ISTRA)=.TRUE.
        LOGXSPZ => LOGPHOT(IPHOT,ISTRA)
 
       case(1)
@@ -457,7 +458,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNA(IATM)
        CVRSSX => CVRSSA(IATM)
 
-       LOGATM(IATM,ISTRA)=.TRUE.
+       IF (.NOT.LOGATM(IATM,ISTRA)) LOGATM(IATM,ISTRA)=.TRUE.
        LOGXSPZ => LOGATM(IATM,ISTRA)
 
       case(2)
@@ -598,7 +599,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNM(IMOL)
        CVRSSX => CVRSSM(IMOL)
 
-       LOGMOL(IMOL,ISTRA)=.TRUE.
+       IF (.NOT.LOGMOL(IMOL,ISTRA)) LOGMOL(IMOL,ISTRA)=.TRUE.
        LOGXSPZ => LOGMOL(IMOL,ISTRA)
 
       case(3)
@@ -739,7 +740,7 @@ cdr now: allocatable, rather than pointer
        CNDYNX => CNDYNI(IION)
        CVRSSX => CVRSSI(IION)
 
-       LOGION(IION,ISTRA)=.TRUE.
+       IF (.NOT.LOGION(IION,ISTRA)) LOGION(IION,ISTRA)=.TRUE.
        LOGXSPZ => LOGION(IION,ISTRA)
 
       case(4)
@@ -750,6 +751,9 @@ cdr now: allocatable, rather than pointer
          write (iunout,*) ' ITYP = ',ITYP
       end select
 
+c  refresh the pointer table entries re-pointed above (eirmod_tptab);
+c  the early return above leaves all pointers as they are
+      CALL eirene_tptab_switch()
       return
 
       end subroutine eirene_switch_partinfo

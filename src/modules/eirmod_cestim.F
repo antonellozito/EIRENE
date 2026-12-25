@@ -20,7 +20,10 @@ cdr          unnecessary array dimensions removed: PXX, PXX2. tbd: RXEL?
 
       PUBLIC :: EIRENE_ALLOC_CESTIM, EIRENE_DEALLOC_CESTIM,
      P          EIRENE_ASSOCIATE_CESTIM,  ! pointers to tally targets
-     P          EIRENE_INIT_CESTIM, EIRENE_BROADCAST_CESTIM
+     P          EIRENE_INIT_CESTIM, EIRENE_BROADCAST_CESTIM,
+     P          EIRENE_ALLOC_CESTIM_THREAD,
+     P          EIRENE_DEALLOC_CESTIM_THREAD,
+     P          EIRENE_CESTIM_VIEW, EIRENE_MARK_SURFACE
 
 
       TYPE(EIRENE_SPECTRUM), PUBLIC, ALLOCATABLE, TARGET, SAVE ::
@@ -278,7 +281,7 @@ c  POINTER FOR "A,M,I,PH"-UNIFIED SUBROUTINES
      L LMXPL_VEC,   LRXEL,   LPXX,    LEXX,
      L LSCX
 
-      INTEGER, PUBLIC, SAVE :: NDXX, NDXXA, NDXXE,
+      INTEGER, PUBLIC, SAVE, TARGET :: NDXX, NDXXA, NDXXE,
      I NTS_PXATA, NTS_PXATE, NTS_PXMLA, NTS_PXMLE,
      I NTS_PXIOA, NTS_PXIOE, NTS_PXPHA, NTS_PXPHE,
      I NTS_PXPLA, NTS_PXPLE
@@ -422,12 +425,90 @@ C
 #endif
 C
 
+
+C  PRIVATE-TALLY OPENMP SCHEME (USE_OPENMP, internal parallel region):
+C  threadEstimV/threadEstimS/threadCemeteryV/threadCemeteryS point to
+C  the tally storage owned by the calling thread. The master thread
+C  points them to ESTIMV/ESTIMS/CEMETERYV/S;
+C  every other thread allocates its own copy
+C  (EIRENE_ALLOC_CESTIM_THREAD). All tally pointers below are associated
+C  with the thread's own storage, so scoring needs no atomics. Thread
+C  copies are summed into ESTIMV/ESTIMS after each stratum
+C  (EIRENE_REDUCE_TALLIES_OPENMP in eirmod_openmp).
+C  Only the master's pointers address the global tallies: code that
+C  reads tallies outside the particle loop must run on the master.
+C  Compile with -DEIRENE_SHARED_TALLIES to restore the old shared/atomic
+C  scheme.
+      REAL(DP), PUBLIC, POINTER, SAVE ::
+     R        threadEstimV(:,:) => NULL(), threadEstimS(:,:) => NULL(),
+     R        threadCemeteryV(:,:) => NULL(),
+     R        threadCemeteryS(:,:) => NULL()
+C  threadScoredV, threadScoredS: cells and surfaces in which this thread
+C  has scored since its copy was cleared, set by the scoring routines;
+C  associated only for the threads with own copies (EIRMOD_OPENMP)
+      LOGICAL, PUBLIC, POINTER, SAVE :: threadScoredV(:) => NULL(),
+     L        threadScoredS(:) => NULL()
+C  Cells in which the present stratum has scored, in ascending order
+C  (EIRENE_SET_SCORED_CELLS): scoredCells(1:numScoredCells), up to
+C  NSBOX_TAL, scoredCells(1:numScoredTotal), up to NRTAL. In all other
+C  cells ESTIMV is zero, except for the rows ADDV to ALGV (written for
+C  all cells by EIRENE_EMISSIVITY and EIRENE_ALGTAL).
+C  scoredCell(J): is cell J in the list?
+C  scoredSurfs(1:numScoredSurfs), scoredSurf: the same for the surfaces
+C  and their segments (ESTIMS; rows ADDS and ALGS for all surfaces)
+C  scoredCellsKnown: the lists are those of the scores now on ESTIMV and
+C  ESTIMS; otherwise they contain all cells and surfaces
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE :: scoredCells(:)
+      LOGICAL, PUBLIC, ALLOCATABLE, SAVE :: scoredCell(:)
+      INTEGER, PUBLIC, SAVE :: numScoredCells = 0, numScoredTotal = 0
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE :: scoredSurfs(:)
+      LOGICAL, PUBLIC, ALLOCATABLE, SAVE :: scoredSurf(:)
+      INTEGER, PUBLIC, SAVE :: numScoredSurfs = 0
+      LOGICAL, PUBLIC, SAVE :: scoredCellsKnown = .FALSE.
+C  ownsEstim: set only by non-master threads once they own their copy
+C  (never set on the master, so it cannot leak into other threads).
+      LOGICAL, SAVE :: ownsEstim = .FALSE.
+C  globalEstimView: the tally pointers of a non-master thread address
+C  the global tallies ESTIMV/ESTIMS (EIRENE_CESTIM_VIEW); its own copies
+C  are kept in keptEstimV/keptEstimS meanwhile.
+      LOGICAL, SAVE :: globalEstimView = .FALSE.
+      REAL(DP), POINTER, SAVE ::
+     R        keptEstimV(:,:) => NULL(), keptEstimS(:,:) => NULL()
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+!$OMP  THREADPRIVATE(threadEstimV,threadEstimS,threadCemeteryV)
+!$OMP  THREADPRIVATE(threadCemeteryS,ownsEstim)
+!$OMP  THREADPRIVATE(threadScoredV,threadScoredS)
+!$OMP  THREADPRIVATE(globalEstimView,keptEstimV,keptEstimS)
+!$OMP  THREADPRIVATE(PDENA,PDENM,PDENI,PDENPH,EDENA,EDENM,EDENI,EDENPH,
+!$OMP& PAEL,PAAT,PAML,PAIO,PAPHT,PAPL,PMEL,PMAT,PMML,PMIO,PMPHT,PMPL,
+!$OMP& PIEL,PIAT,PIML,PIIO,PIPHT,PIPL,PPHEL,PPHAT,PPHML,PPHIO,PPHPHT,
+!$OMP& PPHPL,EAEL,EAAT,EAML,EAIO,EAPHT,EAPL,EMEL,EMAT,EMML,EMIO,EMPHT,
+!$OMP& EMPL,EIEL,EIAT,EIML,EIIO,EIPHT,EIPL,EPHEL,EPHAT,EPHML,EPHIO,
+!$OMP& EPHPHT,EPHPL,ADDV,COLV,SNAPV,COPV,BGKV,ALGV,PGENA,PGENM,PGENI,
+!$OMP& PGENPH,EGENA,EGENM,EGENI,EGENPH,VGENA,VGENM,VGENI,VGENPH,PPAT,
+!$OMP& PPML,PPIO,PPPHT,PPPL,EPAT,EPML,EPIO,EPPHT,EPPL,VXDENA,VXDENM,
+!$OMP& VXDENI,VXDENPH,VYDENA,VYDENM,VYDENI,VYDENPH,VZDENA,VZDENM,
+!$OMP& VZDENI,VZDENPH,MAPL_VEC,MMPL_VEC,MIPL_VEC,MPHPL_VEC,RAEL,RMEL,
+!$OMP& RIEL,RPHEL,POTAT,PRFAAT,PRFMAT,PRFIAT,PRFPHAT,PRFPAT,POTML,
+!$OMP& PRFAML,PRFMML,PRFIML,PRFPHML,PRFPML,POTIO,PRFAIO,PRFMIO,PRFIIO,
+!$OMP& PRFPHIO,PRFPIO,POTPHT,PRFAPHT,PRFMPHT,PRFIPHT,PRFPHPHT,PRFPPHT,
+!$OMP& POTPL,EOTAT,ERFAAT,ERFMAT,ERFIAT,ERFPHAT,ERFPAT,EOTML,ERFAML,
+!$OMP& ERFMML,ERFIML,ERFPHML,ERFPML,EOTIO,ERFAIO,ERFMIO,ERFIIO,ERFPHIO,
+!$OMP& ERFPIO,EOTPHT,ERFAPHT,ERFMPHT,ERFIPHT,ERFPHPHT,ERFPPHT,EOTPL,
+!$OMP& SPTAAT,SPTMAT,SPTIAT,SPTPHAT,SPTPAT,SPTAML,SPTMML,SPTIML,
+!$OMP& SPTPHML,SPTPML,SPTAIO,SPTMIO,SPTIIO,SPTPHIO,SPTPIO,SPTAPHT,
+!$OMP& SPTMPHT,SPTIPHT,SPTPHPHT,SPTPPHT,SPTAPL,SPTMPL,SPTIPL,SPTPHPL,
+!$OMP& SPTPPL,SPTATOT,SPTMTOT,SPTITOT,SPTPHTOT,SPTPLTOT,SPTTOT,ADDS,
+!$OMP& ALGS,SPUMP)
+#endif
+
       CONTAINS
 
 
       SUBROUTINE EIRENE_ALLOC_CESTIM(ICAL)
 
       INTEGER, INTENT(IN) :: ICAL
+      INTEGER :: J
 
       IF (ICAL == 1) THEN
 
@@ -450,17 +531,40 @@ C
 
       ELSE IF (ICAL == 2) THEN
 
-        IF (ALLOCATED(ESTIMV)) RETURN
+        IF (ALLOCATED(ESTIMV)) THEN
+          threadEstimV => ESTIMV
+          threadEstimS => ESTIMS
+          threadCemeteryV => CEMETERYV
+          threadCemeteryS => CEMETERYS
+          RETURN
+        END IF
 
         NESTM1=NVOLTL*NRTAL
         NESTM2=NSRFTL*NLMPGS
         NESTIM=NESTM1+NESTM2
 
         ALLOCATE (ESTIMV(NVOLTL,NRTAL))
+        ALLOCATE (scoredCells(NRTAL))
+        ALLOCATE (scoredCell(NRTAL))
+        ALLOCATE (scoredSurfs(NLMPGS))
+        ALLOCATE (scoredSurf(NLMPGS))
+        scoredCell = .TRUE.
+        scoredSurf = .TRUE.
+        scoredCells = (/ (J,J=1,NRTAL) /)
+        scoredSurfs = (/ (J,J=1,NLMPGS) /)
+        numScoredCells = NRTAL
+        numScoredTotal = NRTAL
+        numScoredSurfs = NLMPGS
+        scoredCellsKnown = .FALSE.
         ALLOCATE (ESTIMS(NSRFTL,NLMPGS))
 
         ALLOCATE (CEMETERYV(0:0,NRTAL))
         ALLOCATE (CEMETERYS(0:0,NLMPGS))
+
+        threadEstimV => ESTIMV
+        threadEstimS => ESTIMS
+        threadCemeteryV => CEMETERYV
+        threadCemeteryS => CEMETERYS
 
         WRITE (IUNMEM,'(A,T25,I15)')
      .      ' CESTIM(2) ',(NESTIM+NRTAL+NLMPGS)*8
@@ -480,1014 +584,1014 @@ C     if tally is active in this run     : Pointer to allocatable array ESTIMV
 C     if tally is deactivated in this run: Pointer to CEMETERYV
 
       IF (LPDENA) THEN
-        PDENA => ESTIMV(NADDV(1)+1:NADDV(2),:)
+        PDENA => threadEstimV(NADDV(1)+1:NADDV(2),:)
       ELSE
-        PDENA => CEMETERYV(0:0,:)
+        PDENA => threadCemeteryV(0:0,:)
       END IF
       IF (LPDENM) THEN
-        PDENM => ESTIMV(NADDV(2)+1:NADDV(3),:)
+        PDENM => threadEstimV(NADDV(2)+1:NADDV(3),:)
       ELSE
-        PDENM => CEMETERYV(0:0,:)
+        PDENM => threadCemeteryV(0:0,:)
       END IF
       IF (LPDENI) THEN
-        PDENI => ESTIMV(NADDV(3)+1:NADDV(4),:)
+        PDENI => threadEstimV(NADDV(3)+1:NADDV(4),:)
       ELSE
-        PDENI => CEMETERYV(0:0,:)
+        PDENI => threadCemeteryV(0:0,:)
       END IF
       IF (LPDENPH) THEN
-        PDENPH => ESTIMV(NADDV(4)+1:NADDV(5),:)
+        PDENPH => threadEstimV(NADDV(4)+1:NADDV(5),:)
       ELSE
-        PDENPH => CEMETERYV(0:0,:)
+        PDENPH => threadCemeteryV(0:0,:)
       END IF
 
       IF (LEDENA) THEN
-        EDENA => ESTIMV(NADDV(5)+1:NADDV(6),:)
+        EDENA => threadEstimV(NADDV(5)+1:NADDV(6),:)
       ELSE
-        EDENA => CEMETERYV(0:0,:)
+        EDENA => threadCemeteryV(0:0,:)
       END IF
       IF (LEDENM) THEN
-        EDENM => ESTIMV(NADDV(6)+1:NADDV(7),:)
+        EDENM => threadEstimV(NADDV(6)+1:NADDV(7),:)
       ELSE
-        EDENM => CEMETERYV(0:0,:)
+        EDENM => threadCemeteryV(0:0,:)
       END IF
       IF (LEDENI) THEN
-        EDENI => ESTIMV(NADDV(7)+1:NADDV(8),:)
+        EDENI => threadEstimV(NADDV(7)+1:NADDV(8),:)
       ELSE
-        EDENI => CEMETERYV(0:0,:)
+        EDENI => threadCemeteryV(0:0,:)
       END IF
       IF (LEDENPH) THEN
-        EDENPH => ESTIMV(NADDV(8)+1:NADDV(9),:)
+        EDENPH => threadEstimV(NADDV(8)+1:NADDV(9),:)
       ELSE
-        EDENPH => CEMETERYV(0:0,:)
+        EDENPH => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPAEL) THEN
 cdr  1D tally no. 9. Here: naddv(9)+1 = naddv(10)
-cdr     PAEL => ESTIMV(NADDV(9)+1:NADDV(10),:), but this target has rank 1 only.
-        PAEL => ESTIMV(NADDV(9)+1,:)
+cdr     PAEL => threadEstimV(NADDV(9)+1:NADDV(10),:), but this target has rank 1 only.
+        PAEL => threadEstimV(NADDV(9)+1,:)
       ELSE
-        PAEL => CEMETERYV(0,:)
+        PAEL => threadCemeteryV(0,:)
       END IF
       IF (LPAAT) THEN
-        PAAT => ESTIMV(NADDV(10)+1:NADDV(11),:)
+        PAAT => threadEstimV(NADDV(10)+1:NADDV(11),:)
       ELSE
-        PAAT => CEMETERYV(0:0,:)
+        PAAT => threadCemeteryV(0:0,:)
       END IF
       IF (LPAML) THEN
-        PAML => ESTIMV(NADDV(11)+1:NADDV(12),:)
+        PAML => threadEstimV(NADDV(11)+1:NADDV(12),:)
       ELSE
-        PAML => CEMETERYV(0:0,:)
+        PAML => threadCemeteryV(0:0,:)
       END IF
       IF (LPAIO) THEN
-        PAIO => ESTIMV(NADDV(12)+1:NADDV(13),:)
+        PAIO => threadEstimV(NADDV(12)+1:NADDV(13),:)
       ELSE
-        PAIO => CEMETERYV(0:0,:)
+        PAIO => threadCemeteryV(0:0,:)
       END IF
       IF (LPAPHT) THEN
-        PAPHT => ESTIMV(NADDV(13)+1:NADDV(14),:)
+        PAPHT => threadEstimV(NADDV(13)+1:NADDV(14),:)
       ELSE
-        PAPHT => CEMETERYV(0:0,:)
+        PAPHT => threadCemeteryV(0:0,:)
       END IF
       IF (LPAPL) THEN
-        PAPL => ESTIMV(NADDV(14)+1:NADDV(15),:)
+        PAPL => threadEstimV(NADDV(14)+1:NADDV(15),:)
       ELSE
-        PAPL => CEMETERYV(0:0,:)
+        PAPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPMEL) THEN
-        PMEL => ESTIMV(NADDV(16),:)
+        PMEL => threadEstimV(NADDV(16),:)
       ELSE
-        PMEL => CEMETERYV(0,:)
+        PMEL => threadCemeteryV(0,:)
       END IF
       IF (LPMAT) THEN
-        PMAT => ESTIMV(NADDV(16)+1:NADDV(17),:)
+        PMAT => threadEstimV(NADDV(16)+1:NADDV(17),:)
       ELSE
-        PMAT => CEMETERYV(0:0,:)
+        PMAT => threadCemeteryV(0:0,:)
       END IF
       IF (LPMML) THEN
-        PMML => ESTIMV(NADDV(17)+1:NADDV(18),:)
+        PMML => threadEstimV(NADDV(17)+1:NADDV(18),:)
       ELSE
-        PMML => CEMETERYV(0:0,:)
+        PMML => threadCemeteryV(0:0,:)
       END IF
       IF (LPMIO) THEN
-        PMIO => ESTIMV(NADDV(18)+1:NADDV(19),:)
+        PMIO => threadEstimV(NADDV(18)+1:NADDV(19),:)
       ELSE
-        PMIO => CEMETERYV(0:0,:)
+        PMIO => threadCemeteryV(0:0,:)
       END IF
       IF (LPMPHT) THEN
-        PMPHT => ESTIMV(NADDV(19)+1:NADDV(20),:)
+        PMPHT => threadEstimV(NADDV(19)+1:NADDV(20),:)
       ELSE
-        PMPHT => CEMETERYV(0:0,:)
+        PMPHT => threadCemeteryV(0:0,:)
       END IF
       IF (LPMPL) THEN
-        PMPL => ESTIMV(NADDV(20)+1:NADDV(21),:)
+        PMPL => threadEstimV(NADDV(20)+1:NADDV(21),:)
       ELSE
-        PMPL => CEMETERYV(0:0,:)
+        PMPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPIEL) THEN
-        PIEL => ESTIMV(NADDV(22),:)
+        PIEL => threadEstimV(NADDV(22),:)
       ELSE
-        PIEL => CEMETERYV(0,:)
+        PIEL => threadCemeteryV(0,:)
       END IF
       IF (LPIAT) THEN
-        PIAT => ESTIMV(NADDV(22)+1:NADDV(23),:)
+        PIAT => threadEstimV(NADDV(22)+1:NADDV(23),:)
       ELSE
-        PIAT => CEMETERYV(0:0,:)
+        PIAT => threadCemeteryV(0:0,:)
       END IF
       IF (LPIML) THEN
-        PIML => ESTIMV(NADDV(23)+1:NADDV(24),:)
+        PIML => threadEstimV(NADDV(23)+1:NADDV(24),:)
       ELSE
-        PIML => CEMETERYV(0:0,:)
+        PIML => threadCemeteryV(0:0,:)
       END IF
       IF (LPIIO) THEN
-        PIIO => ESTIMV(NADDV(24)+1:NADDV(25),:)
+        PIIO => threadEstimV(NADDV(24)+1:NADDV(25),:)
       ELSE
-        PIIO => CEMETERYV(0:0,:)
+        PIIO => threadCemeteryV(0:0,:)
       END IF
       IF (LPIPHT) THEN
-        PIPHT => ESTIMV(NADDV(25)+1:NADDV(26),:)
+        PIPHT => threadEstimV(NADDV(25)+1:NADDV(26),:)
       ELSE
-        PIPHT => CEMETERYV(0:0,:)
+        PIPHT => threadCemeteryV(0:0,:)
       END IF
       IF (LPIPL) THEN
-        PIPL => ESTIMV(NADDV(26)+1:NADDV(27),:)
+        PIPL => threadEstimV(NADDV(26)+1:NADDV(27),:)
       ELSE
-        PIPL => CEMETERYV(0:0,:)
+        PIPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPPHEL) THEN
-        PPHEL => ESTIMV(NADDV(28),:)
+        PPHEL => threadEstimV(NADDV(28),:)
       ELSE
-        PPHEL => CEMETERYV(0,:)
+        PPHEL => threadCemeteryV(0,:)
       END IF
       IF (LPPHAT) THEN
-        PPHAT => ESTIMV(NADDV(28)+1:NADDV(29),:)
+        PPHAT => threadEstimV(NADDV(28)+1:NADDV(29),:)
       ELSE
-        PPHAT => CEMETERYV(0:0,:)
+        PPHAT => threadCemeteryV(0:0,:)
       END IF
       IF (LPPHML) THEN
-        PPHML => ESTIMV(NADDV(29)+1:NADDV(30),:)
+        PPHML => threadEstimV(NADDV(29)+1:NADDV(30),:)
       ELSE
-        PPHML => CEMETERYV(0:0,:)
+        PPHML => threadCemeteryV(0:0,:)
       END IF
       IF (LPPHIO) THEN
-        PPHIO => ESTIMV(NADDV(30)+1:NADDV(31),:)
+        PPHIO => threadEstimV(NADDV(30)+1:NADDV(31),:)
       ELSE
-        PPHIO => CEMETERYV(0:0,:)
+        PPHIO => threadCemeteryV(0:0,:)
       END IF
       IF (LPPHPHT) THEN
-        PPHPHT => ESTIMV(NADDV(31)+1:NADDV(32),:)
+        PPHPHT => threadEstimV(NADDV(31)+1:NADDV(32),:)
       ELSE
-        PPHPHT => CEMETERYV(0:0,:)
+        PPHPHT => threadCemeteryV(0:0,:)
       END IF
       IF (LPPHPL) THEN
-        PPHPL => ESTIMV(NADDV(32)+1:NADDV(33),:)
+        PPHPL => threadEstimV(NADDV(32)+1:NADDV(33),:)
       ELSE
-        PPHPL => CEMETERYV(0:0,:)
+        PPHPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LEAEL) THEN
 cdr  1D tally no. 33. Here: naddv(33)+1 = naddv(34)
-cdr     EAEL => ESTIMV(NADDV(33)+1:NADDV(34),:), but this target has rank 1 only.
-        EAEL => ESTIMV(NADDV(33)+1,:)
+cdr     EAEL => threadEstimV(NADDV(33)+1:NADDV(34),:), but this target has rank 1 only.
+        EAEL => threadEstimV(NADDV(33)+1,:)
       ELSE
-        EAEL => CEMETERYV(0,:)
+        EAEL => threadCemeteryV(0,:)
       END IF
       IF (LEAAT) THEN
-        EAAT => ESTIMV(NADDV(35),:)
+        EAAT => threadEstimV(NADDV(35),:)
       ELSE
-        EAAT => CEMETERYV(0,:)
+        EAAT => threadCemeteryV(0,:)
       END IF
       IF (LEAML) THEN
-        EAML => ESTIMV(NADDV(36),:)
+        EAML => threadEstimV(NADDV(36),:)
       ELSE
-        EAML => CEMETERYV(0,:)
+        EAML => threadCemeteryV(0,:)
       END IF
       IF (LEAIO) THEN
-        EAIO => ESTIMV(NADDV(37),:)
+        EAIO => threadEstimV(NADDV(37),:)
       ELSE
-        EAIO => CEMETERYV(0,:)
+        EAIO => threadCemeteryV(0,:)
       END IF
       IF (LEAPHT) THEN
-        EAPHT => ESTIMV(NADDV(38),:)
+        EAPHT => threadEstimV(NADDV(38),:)
       ELSE
-        EAPHT => CEMETERYV(0,:)
+        EAPHT => threadCemeteryV(0,:)
       END IF
       IF (LEAPL) THEN
-        EAPL => ESTIMV(NADDV(38)+1:NADDV(39),:)
+        EAPL => threadEstimV(NADDV(38)+1:NADDV(39),:)
       ELSE
-        EAPL => CEMETERYV(0:0,:)
+        EAPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LEMEL) THEN
-        EMEL => ESTIMV(NADDV(40),:)
+        EMEL => threadEstimV(NADDV(40),:)
       ELSE
-        EMEL => CEMETERYV(0,:)
+        EMEL => threadCemeteryV(0,:)
       END IF
       IF (LEMAT) THEN
-        EMAT => ESTIMV(NADDV(41),:)
+        EMAT => threadEstimV(NADDV(41),:)
       ELSE
-        EMAT => CEMETERYV(0,:)
+        EMAT => threadCemeteryV(0,:)
       END IF
       IF (LEMML) THEN
-        EMML => ESTIMV(NADDV(42),:)
+        EMML => threadEstimV(NADDV(42),:)
       ELSE
-        EMML => CEMETERYV(0,:)
+        EMML => threadCemeteryV(0,:)
       END IF
       IF (LEMIO) THEN
-        EMIO => ESTIMV(NADDV(43),:)
+        EMIO => threadEstimV(NADDV(43),:)
       ELSE
-        EMIO => CEMETERYV(0,:)
+        EMIO => threadCemeteryV(0,:)
       END IF
       IF (LEMPHT) THEN
-        EMPHT => ESTIMV(NADDV(44),:)
+        EMPHT => threadEstimV(NADDV(44),:)
       ELSE
-        EMPHT => CEMETERYV(0,:)
+        EMPHT => threadCemeteryV(0,:)
       END IF
       IF (LEMPL) THEN
-        EMPL => ESTIMV(NADDV(44)+1:NADDV(45),:)
+        EMPL => threadEstimV(NADDV(44)+1:NADDV(45),:)
       ELSE
-        EMPL => CEMETERYV(0:0,:)
+        EMPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LEIEL) THEN
-        EIEL => ESTIMV(NADDV(46),:)
+        EIEL => threadEstimV(NADDV(46),:)
       ELSE
-        EIEL => CEMETERYV(0,:)
+        EIEL => threadCemeteryV(0,:)
       END IF
       IF (LEIAT) THEN
-        EIAT => ESTIMV(NADDV(47),:)
+        EIAT => threadEstimV(NADDV(47),:)
       ELSE
-        EIAT => CEMETERYV(0,:)
+        EIAT => threadCemeteryV(0,:)
       END IF
       IF (LEIML) THEN
-        EIML => ESTIMV(NADDV(48),:)
+        EIML => threadEstimV(NADDV(48),:)
       ELSE
-        EIML => CEMETERYV(0,:)
+        EIML => threadCemeteryV(0,:)
       END IF
       IF (LEIIO) THEN
-        EIIO => ESTIMV(NADDV(49),:)
+        EIIO => threadEstimV(NADDV(49),:)
       ELSE
-        EIIO => CEMETERYV(0,:)
+        EIIO => threadCemeteryV(0,:)
       END IF
       IF (LEIPHT) THEN
-        EIPHT => ESTIMV(NADDV(50),:)
+        EIPHT => threadEstimV(NADDV(50),:)
       ELSE
-        EIPHT => CEMETERYV(0,:)
+        EIPHT => threadCemeteryV(0,:)
       END IF
       IF (LEIPL) THEN
-        EIPL => ESTIMV(NADDV(50)+1:NADDV(51),:)
+        EIPL => threadEstimV(NADDV(50)+1:NADDV(51),:)
       ELSE
-        EIPL => CEMETERYV(0:0,:)
+        EIPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LEPHEL) THEN
-        EPHEL => ESTIMV(NADDV(52),:)
+        EPHEL => threadEstimV(NADDV(52),:)
       ELSE
-        EPHEL => CEMETERYV(0,:)
+        EPHEL => threadCemeteryV(0,:)
       END IF
       IF (LEPHAT) THEN
-        EPHAT => ESTIMV(NADDV(53),:)
+        EPHAT => threadEstimV(NADDV(53),:)
       ELSE
-        EPHAT => CEMETERYV(0,:)
+        EPHAT => threadCemeteryV(0,:)
       END IF
       IF (LEPHML) THEN
-        EPHML => ESTIMV(NADDV(54),:)
+        EPHML => threadEstimV(NADDV(54),:)
       ELSE
-        EPHML => CEMETERYV(0,:)
+        EPHML => threadCemeteryV(0,:)
       END IF
       IF (LEPHIO) THEN
-        EPHIO => ESTIMV(NADDV(55),:)
+        EPHIO => threadEstimV(NADDV(55),:)
       ELSE
-        EPHIO => CEMETERYV(0,:)
+        EPHIO => threadCemeteryV(0,:)
       END IF
       IF (LEPHPHT) THEN
-        EPHPHT => ESTIMV(NADDV(56),:)
+        EPHPHT => threadEstimV(NADDV(56),:)
       ELSE
-        EPHPHT => CEMETERYV(0,:)
+        EPHPHT => threadCemeteryV(0,:)
       END IF
       IF (LEPHPL) THEN
-        EPHPL => ESTIMV(NADDV(56)+1:NADDV(57),:)
+        EPHPL => threadEstimV(NADDV(56)+1:NADDV(57),:)
       ELSE
-        EPHPL => CEMETERYV(0:0,:)
+        EPHPL => threadCemeteryV(0:0,:)
       END IF
 
       IF (LADDV) THEN
 c  ntala =57
-        ADDV => ESTIMV(NADDV(NTALA)+1:NADDV(NTALA+1),:)
+        ADDV => threadEstimV(NADDV(NTALA)+1:NADDV(NTALA+1),:)
       ELSE
-        ADDV => CEMETERYV(0:0,:)
+        ADDV => threadCemeteryV(0:0,:)
       END IF
       IF (LCOLV) THEN
 c  ntalc =58
-        COLV => ESTIMV(NADDV(NTALC)+1:NADDV(NTALC+1),:)
+        COLV => threadEstimV(NADDV(NTALC)+1:NADDV(NTALC+1),:)
       ELSE
-        COLV => CEMETERYV(0:0,:)
+        COLV => threadCemeteryV(0:0,:)
       END IF
       IF (LSNAPV) THEN
 c  ntalt =59
-        SNAPV => ESTIMV(NADDV(NTALT)+1:NADDV(NTALT+1),:)
+        SNAPV => threadEstimV(NADDV(NTALT)+1:NADDV(NTALT+1),:)
       ELSE
-        SNAPV => CEMETERYV(0:0,:)
+        SNAPV => threadCemeteryV(0:0,:)
       END IF
       IF (LCOPV) THEN
 c  ntalm =60
-        COPV => ESTIMV(NADDV(NTALM)+1:NADDV(NTALM+1),:)
+        COPV => threadEstimV(NADDV(NTALM)+1:NADDV(NTALM+1),:)
       ELSE
-        COPV => CEMETERYV(0:0,:)
+        COPV => threadCemeteryV(0:0,:)
       END IF
       IF (LBGKV) THEN
 c  ntalb =61
-        BGKV => ESTIMV(NADDV(NTALB)+1:NADDV(NTALB+1),:)
+        BGKV => threadEstimV(NADDV(NTALB)+1:NADDV(NTALB+1),:)
       ELSE
-        BGKV => CEMETERYV(0:0,:)
+        BGKV => threadCemeteryV(0:0,:)
       END IF
       IF (LALGV) THEN
 c  ntalr =62
-        ALGV => ESTIMV(NADDV(NTALR)+1:NADDV(NTALR+1),:)
+        ALGV => threadEstimV(NADDV(NTALR)+1:NADDV(NTALR+1),:)
       ELSE
-        ALGV => CEMETERYV(0:0,:)
+        ALGV => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPGENA) THEN
-        PGENA => ESTIMV(NADDV(63)+1:NADDV(64),:)
+        PGENA => threadEstimV(NADDV(63)+1:NADDV(64),:)
       ELSE
-        PGENA => CEMETERYV(0:0,:)
+        PGENA => threadCemeteryV(0:0,:)
       END IF
       IF (LPGENM) THEN
-        PGENM => ESTIMV(NADDV(64)+1:NADDV(65),:)
+        PGENM => threadEstimV(NADDV(64)+1:NADDV(65),:)
       ELSE
-        PGENM => CEMETERYV(0:0,:)
+        PGENM => threadCemeteryV(0:0,:)
       END IF
       IF (LPGENI) THEN
-        PGENI => ESTIMV(NADDV(65)+1:NADDV(66),:)
+        PGENI => threadEstimV(NADDV(65)+1:NADDV(66),:)
       ELSE
-        PGENI => CEMETERYV(0:0,:)
+        PGENI => threadCemeteryV(0:0,:)
       END IF
       IF (LPGENPH) THEN
-        PGENPH => ESTIMV(NADDV(66)+1:NADDV(67),:)
+        PGENPH => threadEstimV(NADDV(66)+1:NADDV(67),:)
       ELSE
-        PGENPH => CEMETERYV(0:0,:)
+        PGENPH => threadCemeteryV(0:0,:)
       END IF
       IF (LEGENA) THEN
-        EGENA => ESTIMV(NADDV(67)+1:NADDV(68),:)
+        EGENA => threadEstimV(NADDV(67)+1:NADDV(68),:)
       ELSE
-        EGENA => CEMETERYV(0:0,:)
+        EGENA => threadCemeteryV(0:0,:)
       END IF
       IF (LEGENM) THEN
-        EGENM => ESTIMV(NADDV(68)+1:NADDV(69),:)
+        EGENM => threadEstimV(NADDV(68)+1:NADDV(69),:)
       ELSE
-        EGENM => CEMETERYV(0:0,:)
+        EGENM => threadCemeteryV(0:0,:)
       END IF
       IF (LEGENI) THEN
-        EGENI => ESTIMV(NADDV(69)+1:NADDV(70),:)
+        EGENI => threadEstimV(NADDV(69)+1:NADDV(70),:)
       ELSE
-        EGENI => CEMETERYV(0:0,:)
+        EGENI => threadCemeteryV(0:0,:)
       END IF
       IF (LEGENPH) THEN
-        EGENPH => ESTIMV(NADDV(70)+1:NADDV(71),:)
+        EGENPH => threadEstimV(NADDV(70)+1:NADDV(71),:)
       ELSE
-        EGENPH => CEMETERYV(0:0,:)
+        EGENPH => threadCemeteryV(0:0,:)
       END IF
       IF (LVGENA) THEN
-        VGENA => ESTIMV(NADDV(71)+1:NADDV(72),:)
+        VGENA => threadEstimV(NADDV(71)+1:NADDV(72),:)
       ELSE
-        VGENA => CEMETERYV(0:0,:)
+        VGENA => threadCemeteryV(0:0,:)
       END IF
       IF (LVGENM) THEN
-        VGENM => ESTIMV(NADDV(72)+1:NADDV(73),:)
+        VGENM => threadEstimV(NADDV(72)+1:NADDV(73),:)
       ELSE
-        VGENM => CEMETERYV(0:0,:)
+        VGENM => threadCemeteryV(0:0,:)
       END IF
       IF (LVGENI) THEN
-        VGENI => ESTIMV(NADDV(73)+1:NADDV(74),:)
+        VGENI => threadEstimV(NADDV(73)+1:NADDV(74),:)
       ELSE
-        VGENI => CEMETERYV(0:0,:)
+        VGENI => threadCemeteryV(0:0,:)
       END IF
       IF (LVGENPH) THEN
-        VGENPH => ESTIMV(NADDV(74)+1:NADDV(75),:)
+        VGENPH => threadEstimV(NADDV(74)+1:NADDV(75),:)
       ELSE
-        VGENPH => CEMETERYV(0:0,:)
+        VGENPH => threadCemeteryV(0:0,:)
       END IF
 
       IF (LPPAT) THEN
-        PPAT => ESTIMV(NADDV(75)+1:NADDV(76),:)
+        PPAT => threadEstimV(NADDV(75)+1:NADDV(76),:)
       ELSE
-        PPAT => CEMETERYV(0:0,:)
+        PPAT => threadCemeteryV(0:0,:)
       END IF
       IF (LPPML) THEN
-        PPML => ESTIMV(NADDV(76)+1:NADDV(77),:)
+        PPML => threadEstimV(NADDV(76)+1:NADDV(77),:)
       ELSE
-        PPML => CEMETERYV(0:0,:)
+        PPML => threadCemeteryV(0:0,:)
       END IF
       IF (LPPIO) THEN
-        PPIO => ESTIMV(NADDV(77)+1:NADDV(78),:)
+        PPIO => threadEstimV(NADDV(77)+1:NADDV(78),:)
       ELSE
-        PPIO => CEMETERYV(0:0,:)
+        PPIO => threadCemeteryV(0:0,:)
       END IF
       IF (LPPPHT) THEN
-        PPPHT => ESTIMV(NADDV(78)+1:NADDV(79),:)
+        PPPHT => threadEstimV(NADDV(78)+1:NADDV(79),:)
       ELSE
-        PPPHT => CEMETERYV(0:0,:)
+        PPPHT => threadCemeteryV(0:0,:)
       END IF
       IF (LPPPL) THEN
-        PPPL => ESTIMV(NADDV(79)+1:NADDV(80),:)
+        PPPL => threadEstimV(NADDV(79)+1:NADDV(80),:)
       ELSE
-        PPPL => CEMETERYV(0:0,:)
+        PPPL => threadCemeteryV(0:0,:)
       END IF
 cdr:  here should come the missing ppel tally?
 cdr   naddv(80)+1:naddv(81)
 
       IF (LEPAT) THEN
-        EPAT => ESTIMV(NADDV(81),:)
+        EPAT => threadEstimV(NADDV(81),:)
       ELSE
-        EPAT => CEMETERYV(0,:)
+        EPAT => threadCemeteryV(0,:)
       END IF
       IF (LEPML) THEN
-        EPML => ESTIMV(NADDV(82),:)
+        EPML => threadEstimV(NADDV(82),:)
       ELSE
-        EPML => CEMETERYV(0,:)
+        EPML => threadCemeteryV(0,:)
       END IF
       IF (LEPIO) THEN
-        EPIO => ESTIMV(NADDV(83),:)
+        EPIO => threadEstimV(NADDV(83),:)
       ELSE
-        EPIO => CEMETERYV(0,:)
+        EPIO => threadCemeteryV(0,:)
       END IF
       IF (LEPPHT) THEN
-        EPPHT => ESTIMV(NADDV(84),:)
+        EPPHT => threadEstimV(NADDV(84),:)
       ELSE
-        EPPHT => CEMETERYV(0,:)
+        EPPHT => threadCemeteryV(0,:)
       END IF
       IF (LEPPL) THEN
-        EPPL => ESTIMV(NADDV(84)+1:NADDV(85),:)
+        EPPL => threadEstimV(NADDV(84)+1:NADDV(85),:)
       ELSE
-        EPPL => CEMETERYV(0:0,:)
+        EPPL => threadCemeteryV(0:0,:)
       END IF
 cdr:  here we would put epel tally. E.g. electron energy source
 cdr:  from recombination processes RC
 
       IF (LVXDENA) THEN
-        VXDENA => ESTIMV(NADDV(85)+1:NADDV(86),:)
+        VXDENA => threadEstimV(NADDV(85)+1:NADDV(86),:)
       ELSE
-        VXDENA => CEMETERYV(0:0,:)
+        VXDENA => threadCemeteryV(0:0,:)
       END IF
       IF (LVXDENM) THEN
-        VXDENM => ESTIMV(NADDV(86)+1:NADDV(87),:)
+        VXDENM => threadEstimV(NADDV(86)+1:NADDV(87),:)
       ELSE
-        VXDENM => CEMETERYV(0:0,:)
+        VXDENM => threadCemeteryV(0:0,:)
       END IF
       IF (LVXDENI) THEN
-        VXDENI => ESTIMV(NADDV(87)+1:NADDV(88),:)
+        VXDENI => threadEstimV(NADDV(87)+1:NADDV(88),:)
       ELSE
-        VXDENI => CEMETERYV(0:0,:)
+        VXDENI => threadCemeteryV(0:0,:)
       END IF
       IF (LVXDENPH) THEN
-        VXDENPH => ESTIMV(NADDV(88)+1:NADDV(89),:)
+        VXDENPH => threadEstimV(NADDV(88)+1:NADDV(89),:)
       ELSE
-        VXDENPH => CEMETERYV(0:0,:)
+        VXDENPH => threadCemeteryV(0:0,:)
       END IF
       IF (LVYDENA) THEN
-        VYDENA => ESTIMV(NADDV(89)+1:NADDV(90),:)
+        VYDENA => threadEstimV(NADDV(89)+1:NADDV(90),:)
       ELSE
-        VYDENA => CEMETERYV(0:0,:)
+        VYDENA => threadCemeteryV(0:0,:)
       END IF
       IF (LVYDENM) THEN
-        VYDENM => ESTIMV(NADDV(90)+1:NADDV(91),:)
+        VYDENM => threadEstimV(NADDV(90)+1:NADDV(91),:)
       ELSE
-        VYDENM => CEMETERYV(0:0,:)
+        VYDENM => threadCemeteryV(0:0,:)
       END IF
       IF (LVYDENI) THEN
-        VYDENI => ESTIMV(NADDV(91)+1:NADDV(92),:)
+        VYDENI => threadEstimV(NADDV(91)+1:NADDV(92),:)
       ELSE
-        VYDENI => CEMETERYV(0:0,:)
+        VYDENI => threadCemeteryV(0:0,:)
       END IF
       IF (LVYDENPH) THEN
-        VYDENPH => ESTIMV(NADDV(92)+1:NADDV(93),:)
+        VYDENPH => threadEstimV(NADDV(92)+1:NADDV(93),:)
       ELSE
-        VYDENPH => CEMETERYV(0:0,:)
+        VYDENPH => threadCemeteryV(0:0,:)
       END IF
       IF (LVZDENA) THEN
-        VZDENA => ESTIMV(NADDV(93)+1:NADDV(94),:)
+        VZDENA => threadEstimV(NADDV(93)+1:NADDV(94),:)
       ELSE
-        VZDENA => CEMETERYV(0:0,:)
+        VZDENA => threadCemeteryV(0:0,:)
       END IF
       IF (LVZDENM) THEN
-        VZDENM => ESTIMV(NADDV(94)+1:NADDV(95),:)
+        VZDENM => threadEstimV(NADDV(94)+1:NADDV(95),:)
       ELSE
-        VZDENM => CEMETERYV(0:0,:)
+        VZDENM => threadCemeteryV(0:0,:)
       END IF
       IF (LVZDENI) THEN
-        VZDENI => ESTIMV(NADDV(95)+1:NADDV(96),:)
+        VZDENI => threadEstimV(NADDV(95)+1:NADDV(96),:)
       ELSE
-        VZDENI => CEMETERYV(0:0,:)
+        VZDENI => threadCemeteryV(0:0,:)
       END IF
       IF (LVZDENPH) THEN
-        VZDENPH => ESTIMV(NADDV(96)+1:NADDV(97),:)
+        VZDENPH => threadEstimV(NADDV(96)+1:NADDV(97),:)
       ELSE
-        VZDENPH => CEMETERYV(0:0,:)
+        VZDENPH => threadCemeteryV(0:0,:)
       END IF
       IF (LMAPL_VEC) THEN
-        MAPL_VEC => ESTIMV(NADDV(97)+1:NADDV(98),:)
+        MAPL_VEC => threadEstimV(NADDV(97)+1:NADDV(98),:)
       ELSE
-        MAPL_VEC => CEMETERYV(0:0,:)
+        MAPL_VEC => threadCemeteryV(0:0,:)
       END IF
       IF (LMMPL_VEC) THEN
-        MMPL_VEC => ESTIMV(NADDV(98)+1:NADDV(99),:)
+        MMPL_VEC => threadEstimV(NADDV(98)+1:NADDV(99),:)
       ELSE
-        MMPL_VEC => CEMETERYV(0:0,:)
+        MMPL_VEC => threadCemeteryV(0:0,:)
       END IF
       IF (LMIPL_VEC) THEN
-        MIPL_VEC => ESTIMV(NADDV(99)+1:NADDV(100),:)
+        MIPL_VEC => threadEstimV(NADDV(99)+1:NADDV(100),:)
       ELSE
-        MIPL_VEC => CEMETERYV(0:0,:)
+        MIPL_VEC => threadCemeteryV(0:0,:)
       END IF
       IF (LMPHPL_VEC) THEN
-        MPHPL_VEC => ESTIMV(NADDV(100)+1:NADDV(101),:)
+        MPHPL_VEC => threadEstimV(NADDV(100)+1:NADDV(101),:)
       ELSE
-        MPHPL_VEC => CEMETERYV(0:0,:)
+        MPHPL_VEC => threadCemeteryV(0:0,:)
       END IF
       IF (LRAEL) THEN
-        RAEL => ESTIMV(NADDV(101)+1:NADDV(102),:)
+        RAEL => threadEstimV(NADDV(101)+1:NADDV(102),:)
       ELSE
-        RAEL => CEMETERYV(0:0,:)
+        RAEL => threadCemeteryV(0:0,:)
       END IF
       IF (LRMEL) THEN
-        RMEL => ESTIMV(NADDV(102)+1:NADDV(103),:)
+        RMEL => threadEstimV(NADDV(102)+1:NADDV(103),:)
       ELSE
-        RMEL => CEMETERYV(0:0,:)
+        RMEL => threadCemeteryV(0:0,:)
       END IF
       IF (LRIEL) THEN
 !pb   I would have expected the compiler to find the length of
 !pb   array ESTIMV automatically but ifort version 12.0.4 does not
-!       RIEL => ESTIMV(NADDV(103)+1: ,:)
-        RIEL => ESTIMV(NADDV(103)+1:NVOLTL ,:)
-cdr     RIEL => ESTIMV(NADDV(103)+1:NADDV(104),:)  ! Clearer.
+!       RIEL => threadEstimV(NADDV(103)+1: ,:)
+        RIEL => threadEstimV(NADDV(103)+1:NVOLTL ,:)
+cdr     RIEL => threadEstimV(NADDV(103)+1:NADDV(104),:)  ! Clearer.
 cdr Instead check: nvoltl=naddv(104) for consistency?
       ELSE
-        RIEL => CEMETERYV(0:0,:)
+        RIEL => threadCemeteryV(0:0,:)
       END IF
-      RPHEL => CEMETERYV(0:0,:)
+      RPHEL => threadCemeteryV(0:0,:)
 
 C  SURFACE-AVERAGED TALLIES:
 cdr particle currents, outgoing, atoms, wrt. surface normal
 C     if tally is active in this run     : Pointer to allocatable array ESTIMS
 C     if tally is deactivated in this run: Pointer to CEMETERYS
       IF (LPOTAT) THEN
-        POTAT => ESTIMS(1:NADDW(2),:)
+        POTAT => threadEstimS(1:NADDW(2),:)
       ELSE
-        POTAT => CEMETERYS(0:0,:)
+        POTAT => threadCemeteryS(0:0,:)
       END IF
 cdr particle currents, ingoing, atoms, wrt. surface normal
       IF (LPRFAAT) THEN
-        PRFAAT => ESTIMS(NADDW(2)+1:NADDW(3),:)
+        PRFAAT => threadEstimS(NADDW(2)+1:NADDW(3),:)
       ELSE
-        PRFAAT => CEMETERYS(0:0,:)
+        PRFAAT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFMAT) THEN
-        PRFMAT => ESTIMS(NADDW(3)+1:NADDW(4),:)
+        PRFMAT => threadEstimS(NADDW(3)+1:NADDW(4),:)
       ELSE
-        PRFMAT => CEMETERYS(0:0,:)
+        PRFMAT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFIAT) THEN
-        PRFIAT => ESTIMS(NADDW(4)+1:NADDW(5),:)
+        PRFIAT => threadEstimS(NADDW(4)+1:NADDW(5),:)
       ELSE
-        PRFIAT => CEMETERYS(0:0,:)
+        PRFIAT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPHAT) THEN
-        PRFPHAT => ESTIMS(NADDW(5)+1:NADDW(6),:)
+        PRFPHAT => threadEstimS(NADDW(5)+1:NADDW(6),:)
       ELSE
-        PRFPHAT => CEMETERYS(0:0,:)
+        PRFPHAT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPAT) THEN
-        PRFPAT => ESTIMS(NADDW(6)+1:NADDW(7),:)
+        PRFPAT => threadEstimS(NADDW(6)+1:NADDW(7),:)
       ELSE
-        PRFPAT => CEMETERYS(0:0,:)
+        PRFPAT => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LPOTML) THEN
-        POTML => ESTIMS(NADDW(7)+1:NADDW(8),:)
+        POTML => threadEstimS(NADDW(7)+1:NADDW(8),:)
       ELSE
-        POTML => CEMETERYS(0:0,:)
+        POTML => threadCemeteryS(0:0,:)
       END IF
 
       IF (LPRFAML) THEN
-        PRFAML => ESTIMS(NADDW(8)+1:NADDW(9),:)
+        PRFAML => threadEstimS(NADDW(8)+1:NADDW(9),:)
       ELSE
-        PRFAML => CEMETERYS(0:0,:)
+        PRFAML => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFMML) THEN
-        PRFMML => ESTIMS(NADDW(9)+1:NADDW(10),:)
+        PRFMML => threadEstimS(NADDW(9)+1:NADDW(10),:)
       ELSE
-        PRFMML => CEMETERYS(0:0,:)
+        PRFMML => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFIML) THEN
-        PRFIML => ESTIMS(NADDW(10)+1:NADDW(11),:)
+        PRFIML => threadEstimS(NADDW(10)+1:NADDW(11),:)
       ELSE
-        PRFIML => CEMETERYS(0:0,:)
+        PRFIML => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPHML) THEN
-        PRFPHML => ESTIMS(NADDW(11)+1:NADDW(12),:)
+        PRFPHML => threadEstimS(NADDW(11)+1:NADDW(12),:)
       ELSE
-        PRFPHML => CEMETERYS(0:0,:)
+        PRFPHML => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPML) THEN
-        PRFPML => ESTIMS(NADDW(12)+1:NADDW(13),:)
+        PRFPML => threadEstimS(NADDW(12)+1:NADDW(13),:)
       ELSE
-        PRFPML => CEMETERYS(0:0,:)
+        PRFPML => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LPOTIO) THEN
-        POTIO => ESTIMS(NADDW(13)+1:NADDW(14),:)
+        POTIO => threadEstimS(NADDW(13)+1:NADDW(14),:)
       ELSE
-        POTIO => CEMETERYS(0:0,:)
+        POTIO => threadCemeteryS(0:0,:)
       END IF
 
       IF (LPRFAIO) THEN
-        PRFAIO => ESTIMS(NADDW(14)+1:NADDW(15),:)
+        PRFAIO => threadEstimS(NADDW(14)+1:NADDW(15),:)
       ELSE
-        PRFAIO => CEMETERYS(0:0,:)
+        PRFAIO => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFMIO) THEN
-        PRFMIO => ESTIMS(NADDW(15)+1:NADDW(16),:)
+        PRFMIO => threadEstimS(NADDW(15)+1:NADDW(16),:)
       ELSE
-        PRFMIO => CEMETERYS(0:0,:)
+        PRFMIO => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFIIO) THEN
-        PRFIIO => ESTIMS(NADDW(16)+1:NADDW(17),:)
+        PRFIIO => threadEstimS(NADDW(16)+1:NADDW(17),:)
       ELSE
-        PRFIIO => CEMETERYS(0:0,:)
+        PRFIIO => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPHIO) THEN
-        PRFPHIO => ESTIMS(NADDW(17)+1:NADDW(18),:)
+        PRFPHIO => threadEstimS(NADDW(17)+1:NADDW(18),:)
       ELSE
-        PRFPHIO => CEMETERYS(0:0,:)
+        PRFPHIO => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPIO) THEN
-        PRFPIO => ESTIMS(NADDW(18)+1:NADDW(19),:)
+        PRFPIO => threadEstimS(NADDW(18)+1:NADDW(19),:)
       ELSE
-        PRFPIO => CEMETERYS(0:0,:)
+        PRFPIO => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LPOTPHT) THEN
-        POTPHT => ESTIMS(NADDW(19)+1:NADDW(20),:)
+        POTPHT => threadEstimS(NADDW(19)+1:NADDW(20),:)
       ELSE
-        POTPHT => CEMETERYS(0:0,:)
+        POTPHT => threadCemeteryS(0:0,:)
       END IF
 
       IF (LPRFAPHT) THEN
-        PRFAPHT => ESTIMS(NADDW(20)+1:NADDW(21),:)
+        PRFAPHT => threadEstimS(NADDW(20)+1:NADDW(21),:)
       ELSE
-        PRFAPHT => CEMETERYS(0:0,:)
+        PRFAPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFMPHT) THEN
-        PRFMPHT => ESTIMS(NADDW(21)+1:NADDW(22),:)
+        PRFMPHT => threadEstimS(NADDW(21)+1:NADDW(22),:)
       ELSE
-        PRFMPHT => CEMETERYS(0:0,:)
+        PRFMPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFIPHT) THEN
-        PRFIPHT => ESTIMS(NADDW(22)+1:NADDW(23),:)
+        PRFIPHT => threadEstimS(NADDW(22)+1:NADDW(23),:)
       ELSE
-        PRFIPHT => CEMETERYS(0:0,:)
+        PRFIPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPHPHT) THEN
-        PRFPHPHT => ESTIMS(NADDW(23)+1:NADDW(24),:)
+        PRFPHPHT => threadEstimS(NADDW(23)+1:NADDW(24),:)
       ELSE
-        PRFPHPHT => CEMETERYS(0:0,:)
+        PRFPHPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LPRFPPHT) THEN
-        PRFPPHT => ESTIMS(NADDW(24)+1:NADDW(25),:)
+        PRFPPHT => threadEstimS(NADDW(24)+1:NADDW(25),:)
       ELSE
-        PRFPPHT => CEMETERYS(0:0,:)
+        PRFPPHT => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LPOTPL) THEN
-        POTPL => ESTIMS(NADDW(25)+1:NADDW(26),:)
+        POTPL => threadEstimS(NADDW(25)+1:NADDW(26),:)
       ELSE
-        POTPL => CEMETERYS(0:0,:)
+        POTPL => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LEOTAT) THEN
-        EOTAT => ESTIMS(NADDW(26)+1:NADDW(27),:)
+        EOTAT => threadEstimS(NADDW(26)+1:NADDW(27),:)
       ELSE
-        EOTAT => CEMETERYS(0:0,:)
+        EOTAT => threadCemeteryS(0:0,:)
       END IF
 
       IF (LERFAAT) THEN
-        ERFAAT => ESTIMS(NADDW(27)+1:NADDW(28),:)
+        ERFAAT => threadEstimS(NADDW(27)+1:NADDW(28),:)
       ELSE
-        ERFAAT => CEMETERYS(0:0,:)
+        ERFAAT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFMAT) THEN
-        ERFMAT => ESTIMS(NADDW(28)+1:NADDW(29),:)
+        ERFMAT => threadEstimS(NADDW(28)+1:NADDW(29),:)
       ELSE
-        ERFMAT => CEMETERYS(0:0,:)
+        ERFMAT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFIAT) THEN
-        ERFIAT => ESTIMS(NADDW(29)+1:NADDW(30),:)
+        ERFIAT => threadEstimS(NADDW(29)+1:NADDW(30),:)
       ELSE
-        ERFIAT => CEMETERYS(0:0,:)
+        ERFIAT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPHAT) THEN
-        ERFPHAT => ESTIMS(NADDW(30)+1:NADDW(31),:)
+        ERFPHAT => threadEstimS(NADDW(30)+1:NADDW(31),:)
       ELSE
-        ERFPHAT => CEMETERYS(0:0,:)
+        ERFPHAT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPAT) THEN
-        ERFPAT => ESTIMS(NADDW(31)+1:NADDW(32),:)
+        ERFPAT => threadEstimS(NADDW(31)+1:NADDW(32),:)
       ELSE
-        ERFPAT => CEMETERYS(0:0,:)
+        ERFPAT => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LEOTML) THEN
-        EOTML => ESTIMS(NADDW(32)+1:NADDW(33),:)
+        EOTML => threadEstimS(NADDW(32)+1:NADDW(33),:)
       ELSE
-        EOTML => CEMETERYS(0:0,:)
+        EOTML => threadCemeteryS(0:0,:)
       END IF
       IF (LERFAML) THEN
-        ERFAML => ESTIMS(NADDW(33)+1:NADDW(34),:)
+        ERFAML => threadEstimS(NADDW(33)+1:NADDW(34),:)
       ELSE
-        ERFAML => CEMETERYS(0:0,:)
+        ERFAML => threadCemeteryS(0:0,:)
       END IF
       IF (LERFMML) THEN
-        ERFMML => ESTIMS(NADDW(34)+1:NADDW(35),:)
+        ERFMML => threadEstimS(NADDW(34)+1:NADDW(35),:)
       ELSE
-        ERFMML => CEMETERYS(0:0,:)
+        ERFMML => threadCemeteryS(0:0,:)
       END IF
       IF (LERFIML) THEN
-        ERFIML => ESTIMS(NADDW(35)+1:NADDW(36),:)
+        ERFIML => threadEstimS(NADDW(35)+1:NADDW(36),:)
       ELSE
-        ERFIML => CEMETERYS(0:0,:)
+        ERFIML => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPHML) THEN
-        ERFPHML => ESTIMS(NADDW(36)+1:NADDW(37),:)
+        ERFPHML => threadEstimS(NADDW(36)+1:NADDW(37),:)
       ELSE
-        ERFPHML => CEMETERYS(0:0,:)
+        ERFPHML => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPML) THEN
-        ERFPML => ESTIMS(NADDW(37)+1:NADDW(38),:)
+        ERFPML => threadEstimS(NADDW(37)+1:NADDW(38),:)
       ELSE
-        ERFPML => CEMETERYS(0:0,:)
+        ERFPML => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LEOTIO) THEN
-        EOTIO => ESTIMS(NADDW(38)+1:NADDW(39),:)
+        EOTIO => threadEstimS(NADDW(38)+1:NADDW(39),:)
       ELSE
-        EOTIO => CEMETERYS(0:0,:)
+        EOTIO => threadCemeteryS(0:0,:)
       END IF
       IF (LERFAIO) THEN
-        ERFAIO => ESTIMS(NADDW(39)+1:NADDW(40),:)
+        ERFAIO => threadEstimS(NADDW(39)+1:NADDW(40),:)
       ELSE
-        ERFAIO => CEMETERYS(0:0,:)
+        ERFAIO => threadCemeteryS(0:0,:)
       END IF
       IF (LERFMIO) THEN
-        ERFMIO => ESTIMS(NADDW(40)+1:NADDW(41),:)
+        ERFMIO => threadEstimS(NADDW(40)+1:NADDW(41),:)
       ELSE
-        ERFMIO => CEMETERYS(0:0,:)
+        ERFMIO => threadCemeteryS(0:0,:)
       END IF
       IF (LERFIIO) THEN
-        ERFIIO => ESTIMS(NADDW(41)+1:NADDW(42),:)
+        ERFIIO => threadEstimS(NADDW(41)+1:NADDW(42),:)
       ELSE
-        ERFIIO => CEMETERYS(0:0,:)
+        ERFIIO => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPHIO) THEN
-        ERFPHIO => ESTIMS(NADDW(42)+1:NADDW(43),:)
+        ERFPHIO => threadEstimS(NADDW(42)+1:NADDW(43),:)
       ELSE
-        ERFPHIO => CEMETERYS(0:0,:)
+        ERFPHIO => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPIO) THEN
-        ERFPIO => ESTIMS(NADDW(43)+1:NADDW(44),:)
+        ERFPIO => threadEstimS(NADDW(43)+1:NADDW(44),:)
       ELSE
-        ERFPIO => CEMETERYS(0:0,:)
+        ERFPIO => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LEOTPHT) THEN
-        EOTPHT => ESTIMS(NADDW(44)+1:NADDW(45),:)
+        EOTPHT => threadEstimS(NADDW(44)+1:NADDW(45),:)
       ELSE
-        EOTPHT => CEMETERYS(0:0,:)
+        EOTPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFAPHT) THEN
-        ERFAPHT => ESTIMS(NADDW(45)+1:NADDW(46),:)
+        ERFAPHT => threadEstimS(NADDW(45)+1:NADDW(46),:)
       ELSE
-        ERFAPHT => CEMETERYS(0:0,:)
+        ERFAPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFMPHT) THEN
-        ERFMPHT => ESTIMS(NADDW(46)+1:NADDW(47),:)
+        ERFMPHT => threadEstimS(NADDW(46)+1:NADDW(47),:)
       ELSE
-        ERFMPHT => CEMETERYS(0:0,:)
+        ERFMPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFIPHT) THEN
-        ERFIPHT => ESTIMS(NADDW(47)+1:NADDW(48),:)
+        ERFIPHT => threadEstimS(NADDW(47)+1:NADDW(48),:)
       ELSE
-        ERFIPHT => CEMETERYS(0:0,:)
+        ERFIPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPHPHT) THEN
-        ERFPHPHT =>ESTIMS(NADDW(48)+1:NADDW(49),:)
+        ERFPHPHT =>threadEstimS(NADDW(48)+1:NADDW(49),:)
       ELSE
-        ERFPHPHT => CEMETERYS(0:0,:)
+        ERFPHPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LERFPPHT) THEN
-        ERFPPHT => ESTIMS(NADDW(49)+1:NADDW(50),:)
+        ERFPPHT => threadEstimS(NADDW(49)+1:NADDW(50),:)
       ELSE
-        ERFPPHT => CEMETERYS(0:0,:)
+        ERFPPHT => threadCemeteryS(0:0,:)
       END IF
 C
       IF (LEOTPL) THEN
-        EOTPL => ESTIMS(NADDW(50)+1:NADDW(51),:)
+        EOTPL => threadEstimS(NADDW(50)+1:NADDW(51),:)
       ELSE
-        EOTPL => CEMETERYS(0:0,:)
+        EOTPL => threadCemeteryS(0:0,:)
       END IF
 C
 C  SPUTTER TALLIES
 C
 C  EMITTED TYPE: ATOMS
       IF (LSPTAAT) THEN
-        SPTAAT => ESTIMS(NADDW(51)+1:NADDW(52),:)
+        SPTAAT => threadEstimS(NADDW(51)+1:NADDW(52),:)
       ELSE
-        SPTAAT => CEMETERYS(0:0,:)
+        SPTAAT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTMAT) THEN
-        SPTMAT => ESTIMS(NADDW(52)+1:NADDW(53),:)
+        SPTMAT => threadEstimS(NADDW(52)+1:NADDW(53),:)
       ELSE
-        SPTMAT => CEMETERYS(0:0,:)
+        SPTMAT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTIAT) THEN
-        SPTIAT => ESTIMS(NADDW(53)+1:NADDW(54),:)
+        SPTIAT => threadEstimS(NADDW(53)+1:NADDW(54),:)
       ELSE
-        SPTIAT => CEMETERYS(0:0,:)
+        SPTIAT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPHAT) THEN
-        SPTPHAT => ESTIMS(NADDW(54)+1:NADDW(55),:)
+        SPTPHAT => threadEstimS(NADDW(54)+1:NADDW(55),:)
       ELSE
-        SPTPHAT => CEMETERYS(0:0,:)
+        SPTPHAT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPAT) THEN
-        SPTPAT => ESTIMS(NADDW(55)+1:NADDW(56),:)
+        SPTPAT => threadEstimS(NADDW(55)+1:NADDW(56),:)
       ELSE
-        SPTPAT => CEMETERYS(0:0,:)
+        SPTPAT => threadCemeteryS(0:0,:)
       END IF
 
 C  EMITTED TYPE: MOLECULES
       IF (LSPTAML) THEN
-        SPTAML => ESTIMS(NADDW(56)+1:NADDW(57),:)
+        SPTAML => threadEstimS(NADDW(56)+1:NADDW(57),:)
       ELSE
-        SPTAML => CEMETERYS(0:0,:)
+        SPTAML => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTMML) THEN
-        SPTMML => ESTIMS(NADDW(57)+1:NADDW(58),:)
+        SPTMML => threadEstimS(NADDW(57)+1:NADDW(58),:)
       ELSE
-        SPTMML => CEMETERYS(0:0,:)
+        SPTMML => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTIML) THEN
-        SPTIML => ESTIMS(NADDW(58)+1:NADDW(59),:)
+        SPTIML => threadEstimS(NADDW(58)+1:NADDW(59),:)
       ELSE
-        SPTIML => CEMETERYS(0:0,:)
+        SPTIML => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPHML) THEN
-        SPTPHML => ESTIMS(NADDW(59)+1:NADDW(60),:)
+        SPTPHML => threadEstimS(NADDW(59)+1:NADDW(60),:)
       ELSE
-        SPTPHML => CEMETERYS(0:0,:)
+        SPTPHML => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPML) THEN
-        SPTPML => ESTIMS(NADDW(60)+1:NADDW(61),:)
+        SPTPML => threadEstimS(NADDW(60)+1:NADDW(61),:)
       ELSE
-        SPTPML => CEMETERYS(0:0,:)
+        SPTPML => threadCemeteryS(0:0,:)
       END IF
 
 C  EMITTED TYPE: TEST IONS
       IF (LSPTAIO) THEN
-        SPTAIO => ESTIMS(NADDW(61)+1:NADDW(62),:)
+        SPTAIO => threadEstimS(NADDW(61)+1:NADDW(62),:)
       ELSE
-        SPTAIO => CEMETERYS(0:0,:)
+        SPTAIO => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTMIO) THEN
-        SPTMIO => ESTIMS(NADDW(62)+1:NADDW(63),:)
+        SPTMIO => threadEstimS(NADDW(62)+1:NADDW(63),:)
       ELSE
-        SPTMIO => CEMETERYS(0:0,:)
+        SPTMIO => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTIIO) THEN
-        SPTIIO => ESTIMS(NADDW(63)+1:NADDW(64),:)
+        SPTIIO => threadEstimS(NADDW(63)+1:NADDW(64),:)
       ELSE
-        SPTIIO => CEMETERYS(0:0,:)
+        SPTIIO => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPHIO) THEN
-        SPTPHIO => ESTIMS(NADDW(64)+1:NADDW(65),:)
+        SPTPHIO => threadEstimS(NADDW(64)+1:NADDW(65),:)
       ELSE
-        SPTPHIO => CEMETERYS(0:0,:)
+        SPTPHIO => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPIO) THEN
-        SPTPIO => ESTIMS(NADDW(65)+1:NADDW(66),:)
+        SPTPIO => threadEstimS(NADDW(65)+1:NADDW(66),:)
       ELSE
-        SPTPIO => CEMETERYS(0:0,:)
+        SPTPIO => threadCemeteryS(0:0,:)
       END IF
 
 C  EMITTED TYPE: PHOTONS
       IF (LSPTAPHT) THEN
-        SPTAPHT => ESTIMS(NADDW(66)+1:NADDW(67),:)
+        SPTAPHT => threadEstimS(NADDW(66)+1:NADDW(67),:)
       ELSE
-        SPTAPHT => CEMETERYS(0:0,:)
+        SPTAPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTMPHT) THEN
-        SPTMPHT => ESTIMS(NADDW(67)+1:NADDW(68),:)
+        SPTMPHT => threadEstimS(NADDW(67)+1:NADDW(68),:)
       ELSE
-        SPTMPHT => CEMETERYS(0:0,:)
+        SPTMPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTIPHT) THEN
-        SPTIPHT => ESTIMS(NADDW(68)+1:NADDW(69),:)
+        SPTIPHT => threadEstimS(NADDW(68)+1:NADDW(69),:)
       ELSE
-        SPTIPHT => CEMETERYS(0:0,:)
+        SPTIPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPHPHT) THEN
-        SPTPHPHT => ESTIMS(NADDW(69)+1:NADDW(70),:)
+        SPTPHPHT => threadEstimS(NADDW(69)+1:NADDW(70),:)
       ELSE
-        SPTPHPHT => CEMETERYS(0:0,:)
+        SPTPHPHT => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPPHT) THEN
-        SPTPPHT => ESTIMS(NADDW(70)+1:NADDW(71),:)
+        SPTPPHT => threadEstimS(NADDW(70)+1:NADDW(71),:)
       ELSE
-        SPTPPHT => CEMETERYS(0:0,:)
+        SPTPPHT => threadCemeteryS(0:0,:)
       END IF
 
 C  EMITTED TYPE: BULK IONS
       IF (LSPTAPL) THEN
-        SPTAPL => ESTIMS(NADDW(71)+1:NADDW(72),:)
+        SPTAPL => threadEstimS(NADDW(71)+1:NADDW(72),:)
       ELSE
-        SPTAPL => CEMETERYS(0:0,:)
+        SPTAPL => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTMPL) THEN
-        SPTMPL => ESTIMS(NADDW(72)+1:NADDW(73),:)
+        SPTMPL => threadEstimS(NADDW(72)+1:NADDW(73),:)
       ELSE
-        SPTMPL => CEMETERYS(0:0,:)
+        SPTMPL => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTIPL) THEN
-        SPTIPL => ESTIMS(NADDW(73)+1:NADDW(74),:)
+        SPTIPL => threadEstimS(NADDW(73)+1:NADDW(74),:)
       ELSE
-        SPTIPL => CEMETERYS(0:0,:)
+        SPTIPL => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPHPL) THEN
-        SPTPHPL => ESTIMS(NADDW(74)+1:NADDW(75),:)
+        SPTPHPL => threadEstimS(NADDW(74)+1:NADDW(75),:)
       ELSE
-        SPTPHPL => CEMETERYS(0:0,:)
+        SPTPHPL => threadCemeteryS(0:0,:)
       END IF
       IF (LSPTPPL) THEN
-        SPTPPL => ESTIMS(NADDW(75)+1:NADDW(76),:)
+        SPTPPL => threadEstimS(NADDW(75)+1:NADDW(76),:)
       ELSE
-        SPTPPL => CEMETERYS(0:0,:)
+        SPTPPL => threadCemeteryS(0:0,:)
       END IF
 
 C  TOTALS
       IF (LSPTATOT) THEN
-        SPTATOT => ESTIMS(NADDW(76)+1,:)
+        SPTATOT => threadEstimS(NADDW(76)+1,:)
       ELSE
-        SPTATOT => CEMETERYS(0,:)
+        SPTATOT => threadCemeteryS(0,:)
       END IF
       IF (LSPTMTOT) THEN
-        SPTMTOT => ESTIMS(NADDW(77)+1,:)
+        SPTMTOT => threadEstimS(NADDW(77)+1,:)
       ELSE
-        SPTMTOT => CEMETERYS(0,:)
+        SPTMTOT => threadCemeteryS(0,:)
       END IF
       IF (LSPTITOT) THEN
-        SPTITOT => ESTIMS(NADDW(78)+1,:)
+        SPTITOT => threadEstimS(NADDW(78)+1,:)
       ELSE
-        SPTITOT => CEMETERYS(0,:)
+        SPTITOT => threadCemeteryS(0,:)
       END IF
       IF (LSPTPHTOT) THEN
-        SPTPHTOT => ESTIMS(NADDW(79)+1,:)
+        SPTPHTOT => threadEstimS(NADDW(79)+1,:)
       ELSE
-        SPTPHTOT => CEMETERYS(0,:)
+        SPTPHTOT => threadCemeteryS(0,:)
       END IF
       IF (LSPTPLTOT) THEN
-        SPTPLTOT => ESTIMS(NADDW(80)+1,:)
+        SPTPLTOT => threadEstimS(NADDW(80)+1,:)
       ELSE
-        SPTPLTOT => CEMETERYS(0,:)
+        SPTPLTOT => threadCemeteryS(0,:)
       END IF
       IF (LSPTTOT) THEN
-        SPTTOT => ESTIMS(NADDW(81)+1,:)
+        SPTTOT => threadEstimS(NADDW(81)+1,:)
       ELSE
-        SPTTOT => CEMETERYS(0,:)
+        SPTTOT => threadCemeteryS(0,:)
       END IF
 
 C  ADDITIONAL SURFACE TALLIES
       IF (LADDS) THEN
-        ADDS => ESTIMS(NADDW(82)+1:NADDW(83),:)
+        ADDS => threadEstimS(NADDW(82)+1:NADDW(83),:)
       ELSE
-        ADDS => CEMETERYS(0:0,:)
+        ADDS => threadCemeteryS(0:0,:)
       END IF
 
 C  ALGEBRAIC SURFACE TALLIES
       IF (LALGS) THEN
-        ALGS => ESTIMS(NADDW(83)+1:NADDW(84),:)
+        ALGS => threadEstimS(NADDW(83)+1:NADDW(84),:)
       ELSE
-        ALGS => CEMETERYS(0:0,:)
+        ALGS => threadCemeteryS(0:0,:)
       END IF
 
 C  PUMPED FLUXES
       IF (LSPUMP) THEN
 cdr this coding now seems inconsistent with corresponding coding for last vol. av. tally.
-        SPUMP => ESTIMS(NADDW(84)+1:,:)
-cdr     SPUMP => ESTIMS(NADDW(84)+1:NADDW(85),:)   ! clearer, safer ? see above, for vol. av. tallies
+        SPUMP => threadEstimS(NADDW(84)+1:,:)
+cdr     SPUMP => threadEstimS(NADDW(84)+1:NADDW(85),:)   ! clearer, safer ? see above, for vol. av. tallies
       ELSE
-        SPUMP => CEMETERYS(0:0,:)
+        SPUMP => threadCemeteryS(0:0,:)
       END IF
 
       RETURN
@@ -1498,6 +1602,10 @@ cdr     SPUMP => ESTIMS(NADDW(84)+1:NADDW(85),:)   ! clearer, safer ? see above,
 C
       IF (ALLOCATED(ESTIMV)) THEN
          DEALLOCATE (ESTIMV)
+         DEALLOCATE (scoredCells)
+         DEALLOCATE (scoredCell)
+         DEALLOCATE (scoredSurfs)
+         DEALLOCATE (scoredSurf)
          DEALLOCATE (ESTIMS)
          IF (NADSPC > 0) THEN
 c  spectra tallies: standard deviation
@@ -1536,6 +1644,8 @@ cdr  heinke frerichs, juli 2016
 
          DEALLOCATE (CEMETERYV)
          DEALLOCATE (CEMETERYS)
+         NULLIFY (threadEstimV, threadEstimS, threadCemeteryV,
+     .     threadCemeteryS)
       END IF
 
       IF (ALLOCATED(LIVTALV)) THEN
@@ -1549,9 +1659,94 @@ cdr  heinke frerichs, juli 2016
       END SUBROUTINE EIRENE_DEALLOC_CESTIM
 
 
+
+      SUBROUTINE EIRENE_ALLOC_CESTIM_THREAD
+C  Called by each non-master OpenMP thread (inside a parallel region):
+C  allocate private tally storage and point all tally pointers at it.
+C  Storage is zeroed here by the owning thread (first touch ->
+C  NUMA-local).
+      CALL EIRENE_CESTIM_VIEW(.FALSE.)
+      IF (ownsEstim) THEN
+        IF (SIZE(threadEstimV,1) == NVOLTL
+     .    .AND. SIZE(threadEstimV,2) == NRTAL .AND.
+     .      SIZE(threadEstimS,1) == NSRFTL
+     .      .AND. SIZE(threadEstimS,2) == NLMPGS) THEN
+          CALL EIRENE_ASSOCIATE_CESTIM
+          RETURN
+        END IF
+        CALL EIRENE_DEALLOC_CESTIM_THREAD
+      END IF
+      ALLOCATE (threadEstimV(NVOLTL,NRTAL))
+      ALLOCATE (threadEstimS(NSRFTL,NLMPGS))
+      ALLOCATE (threadCemeteryV(0:0,NRTAL))
+      ALLOCATE (threadCemeteryS(0:0,NLMPGS))
+      threadEstimV = 0._DP
+      threadEstimS = 0._DP
+      threadCemeteryV = 0._DP
+      threadCemeteryS = 0._DP
+      ownsEstim = .TRUE.
+      CALL EIRENE_ASSOCIATE_CESTIM
+      RETURN
+      END SUBROUTINE EIRENE_ALLOC_CESTIM_THREAD
+
+
+      SUBROUTINE EIRENE_DEALLOC_CESTIM_THREAD
+C  Non-master threads only: release private tally storage.
+      IF (.NOT.ownsEstim) RETURN
+      CALL EIRENE_CESTIM_VIEW(.FALSE.)
+      DEALLOCATE (threadEstimV)
+      DEALLOCATE (threadEstimS)
+      DEALLOCATE (threadCemeteryV)
+      DEALLOCATE (threadCemeteryS)
+      NULLIFY (threadEstimV, threadEstimS, threadCemeteryV,
+     .  threadCemeteryS)
+      ownsEstim = .FALSE.
+      RETURN
+      END SUBROUTINE EIRENE_DEALLOC_CESTIM_THREAD
+
+
+      SUBROUTINE EIRENE_CESTIM_VIEW(useGlobal)
+C  Non-master threads with own tally copies only (no effect elsewhere):
+C  useGlobal = .TRUE.: all tally pointers of the calling thread address
+C  the global tallies ESTIMV/ESTIMS, so that the post-processing of a
+C  stratum, run by the master, may hand loops over these tallies to
+C  other threads;
+C  useGlobal = .FALSE.: back to the thread's own copies.
+      LOGICAL, INTENT(IN) :: useGlobal
+      IF (.NOT.ownsEstim) RETURN
+      IF (useGlobal .EQV. globalEstimView) RETURN
+      IF (useGlobal) THEN
+        keptEstimV => threadEstimV
+        keptEstimS => threadEstimS
+        threadEstimV => ESTIMV
+        threadEstimS => ESTIMS
+      ELSE
+        threadEstimV => keptEstimV
+        threadEstimS => keptEstimS
+        NULLIFY (keptEstimV, keptEstimS)
+      END IF
+      globalEstimView = useGlobal
+      CALL EIRENE_ASSOCIATE_CESTIM
+      RETURN
+      END SUBROUTINE EIRENE_CESTIM_VIEW
+
+
+      SUBROUTINE EIRENE_MARK_SURFACE(MSURF,MSURFG)
+C  mark surface MSURF and its segment MSURFG as scored (private tallies
+C  of OpenMP threads); called wherever a surface tally is scored
+      INTEGER, INTENT(IN) :: MSURF, MSURFG
+
+      IF (.NOT.ASSOCIATED(threadScoredS)) RETURN
+      IF (MSURF > 0) threadScoredS(MSURF) = .TRUE.
+      IF (MSURFG > 0) threadScoredS(MSURFG) = .TRUE.
+      RETURN
+      END SUBROUTINE EIRENE_MARK_SURFACE
+
+
       SUBROUTINE EIRENE_INIT_CESTIM(ICAL)
 
       INTEGER, INTENT(IN) :: ICAL
+      INTEGER :: J
 C
       IF (ICAL == 0) THEN
 
@@ -2058,7 +2253,17 @@ C
 
       ELSE IF (ICAL == 2) THEN
 
-        ESTIMV = 0._DP
+C  by all threads, distributed as in EIRENE_REDUCE_TALLIES_OPENMP:
+C  spreads the array over the memory of all threads
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC,32)
+#endif
+        DO J=1,NRTAL
+          ESTIMV(:,J) = 0._DP
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END PARALLEL DO
+#endif
         ESTIMS = 0._DP
 
         CEMETERYV = 0._DP

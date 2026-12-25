@@ -96,6 +96,7 @@ C          (BOTH SOURCE (DUE TO C) AND SINK (DUE TO B))
       USE EIRMOD_UPTBGK, ONLY: EIRENE_UPTBGK
       USE EIRMOD_UPTUSR
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 C
       REAL(DP), INTENT(IN OUT) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
@@ -145,6 +146,60 @@ C EI PROCESSES
 #endif
       EXTERNAL :: EIRENE_BFIELD, EIRENE_UPDPHOT, EIRENE_UPTCOP,
      .            EIRENE_VECUSR
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, NPBGKX => tpTab%NPBGKX,
+     .  IUPDTE => tpTab%IUPDTE,
+     .  NCOU => tpTab%NCOU, CLPD => tpTab%CLPD, E0 => tpTab%E0,
+     .  CNDYNX => tpTab%CNDYNX, NUPC => tpTab%NUPC,
+     .  NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA, IMETCL => tpTab%IMETCL,
+     .  LEDENX => tpTab%LEDENX, LVXDENX => tpTab%LVXDENX,
+     .  LVYDENX => tpTab%LVYDENX, LVZDENX => tpTab%LVZDENX,
+     .  LPDENX => tpTab%LPDENX, PDENX => tpTab%PDENX,
+     .  NMETOFF => tpTab%NMETOFF, IXSPZ => tpTab%IXSPZ,
+     .  VXDENX => tpTab%VXDENX, VELX => tpTab%VELX,
+     .  VYDENX => tpTab%VYDENX,
+     .  VELY => tpTab%VELY, VZDENX => tpTab%VZDENX, VELZ => tpTab%VELZ,
+     .  SIGTOT => tpTab%SIGTOT, SIGBGK => tpTab%SIGBGK,
+     .  LPXX => tpTab%LPXX,
+     .  LSCX => tpTab%LSCX, NDXX => tpTab%NDXX, NDXXA => tpTab%NDXXA,
+     .  LEXX => tpTab%LEXX, EXX => tpTab%EXX, LGXCX => tpTab%LGXCX,
+     .  LGXEL => tpTab%LGXEL, LGXEI => tpTab%LGXEI,
+     .  LGXPI => tpTab%LGXPI,
+     .  LMXPL_VEC => tpTab%LMXPL_VEC, NCLMT => tpTab%NCLMT,
+     .  ICLMT => tpTab%ICLMT, EDENX => tpTab%EDENX,
+     .  XSTOR => tpTab%XSTOR,
+     .  XSTORV => tpTab%XSTORV, NXPII => tpTab%NXPII,
+     .  IPLS => tpTab%IPLS,
+     .  ISTRA => tpTab%ISTRA, SIGVPI => tpTab%SIGVPI,
+     .  LEXEL => tpTab%LEXEL,
+     .  EXEL => tpTab%EXEL, ESIGPI => tpTab%ESIGPI,
+     .  LRXEL => tpTab%LRXEL,
+     .  RXEL => tpTab%RXEL, LEX => tpTab%LEX, LPXPL => tpTab%LPXPL,
+     .  NTS_PXPLA => tpTab%NTS_PXPLA, LPXEL => tpTab%LPXEL,
+     .  LPXAT => tpTab%LPXAT, NTS_PXATA => tpTab%NTS_PXATA,
+     .  LPXML => tpTab%LPXML, NTS_PXMLA => tpTab%NTS_PXMLA,
+     .  LPXIO => tpTab%LPXIO, NTS_PXIOA => tpTab%NTS_PXIOA,
+     .  LEXAT => tpTab%LEXAT, EXAT => tpTab%EXAT, LEXML => tpTab%LEXML,
+     .  EXML => tpTab%EXML, LEXIO => tpTab%LEXIO, EXIO => tpTab%EXIO,
+     .  LEXPL => tpTab%LEXPL, EXPL => tpTab%EXPL, X0 => tpTab%X0,
+     .  Y0 => tpTab%Y0, Z0 => tpTab%Z0, NXEII => tpTab%NXEII,
+     .  RMASSX => tpTab%RMASSX, SIGVEI => tpTab%SIGVEI,
+     .  MXPL_VEC => tpTab%MXPL_VEC, NXELI => tpTab%NXELI,
+     .  SIGVEL => tpTab%SIGVEL, ESIGEI => tpTab%ESIGEI,
+     .  NXCXI => tpTab%NXCXI,
+     .  SIGVCX => tpTab%SIGVCX, ESIGCX => tpTab%ESIGCX,
+     .  PXEL => tpTab%PXEL,
+     .  ESIGEL => tpTab%ESIGEL)
+
+C  MARK THE CELLS OF THIS TRACK (PRIVATE TALLIES OF OPENMP THREADS)
+      IF (ASSOCIATED(threadScoredV)) THEN
+        DO I=1,NCOU
+          IRDO=NRCELL+NUPC(I)*NR1P2+NBLCKA
+          threadScoredV(NCLTAL(IRDO)) = .TRUE.
+        END DO
+      END IF
 
 C  TAKE CARE OF SCORING OF PHOTONS
 
@@ -189,13 +244,13 @@ C
 C  PARTICLE, MOMENTUM AND ENERGY DENSITY ESTIMATORS
 C
         IF (LEDENX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           EDENX(IRD)=EDENX(IRD)+WTRE0
         ENDIF
         IF (LPDENX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           PDENX(IRD)=PDENX(IRD)+WTR
@@ -204,19 +259,19 @@ C
      .      LMETSP(NMETOFF+IXSPZ)=.TRUE.
 
         IF (LVXDENX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           VXDENX(IRD)=VXDENX(IRD)+WTRV*VELX
         ENDIF
         IF (LVYDENX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           VYDENX(IRD)=VYDENX(IRD)+WTRV*VELY
         ENDIF
         IF (LVZDENX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           VZDENX(IRD)=VZDENX(IRD)+WTRV*VELZ
@@ -240,14 +295,14 @@ C
         WTRSIG=WTR*(SIGTOT-SIGBGK)
 
         IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)-WTRSIG
           IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
             PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)-WTRSIG
@@ -255,7 +310,7 @@ C
             LMETSP2(IXSPZ,0) = .TRUE.
             LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
             PXX(IXSPZ+IXSPZ*NDXX,IRD)=PXX(IXSPZ+IXSPZ*NDXX,IRD)-WTRSIG
@@ -266,7 +321,7 @@ C
         ENDIF
 
         IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
           EXX(IRD)=EXX(IRD)-WTRSIG*E0
@@ -283,7 +338,7 @@ C  DEFAULT TRACKLENGTH ESTIMATOR
           IPLS=LGXCX(IXCX,1)
 
           IF (LGVAC(IRDO,IPLS)) CYCLE
-          LOGPLS(IPLS,ISTRA)=.TRUE.
+          IF (.NOT.LOGPLS(IPLS,ISTRA)) LOGPLS(IPLS,ISTRA)=.TRUE.
 C
           WTRSIG=WTR*SIGVCX(IRCX)
 C
@@ -293,14 +348,14 @@ C
           IF (IESTCX(IRCX,1).NE.0) THEN
 
             IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)+WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)+WTRSIG
@@ -308,7 +363,7 @@ C
                 LMETSP2(IXSPZ,0) = .TRUE.
                 LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX(IXSPZ+IXSPZ*NDXX,IRD)=
@@ -323,14 +378,14 @@ C
 C  PRE-COLLISION RATES, BULK IONS
 C
             IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXPL(IPLS,IRD)=PXPL(IPLS,IRD)-WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL2(IPLS,IXSPZ)=PXPL2(IPLS,IXSPZ)-WTRSIG
@@ -338,7 +393,7 @@ C
                 LMETSP2(IPLS,0) = .TRUE.
                 LMETSP2(IPLS,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPLS+IXSPZ*NPLS,IRD)=
@@ -354,16 +409,16 @@ C  POST-COLLISION RATES, ALL SECONDARIES (TEST AND BULK PARTICLES)
 C  FIRST SECONDARY: PREVIOUS BULK ION IPL
             IF (N1STX(IRCX,1).EQ.1) THEN
               IAT1=N1STX(IRCX,2)
-              LOGATM(IAT1,ISTRA)=.TRUE.
+              IF (.NOT.LOGATM(IAT1,ISTRA)) LOGATM(IAT1,ISTRA)=.TRUE.
               IF (LPXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXAT(IAT1,IRD)= PXAT(IAT1,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXAT2(1:NATM,0:NDXX) => PXAT(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT2(IAT1,IXSPZ)=PXAT2(IAT1,IXSPZ)+WTRSIG
@@ -371,7 +426,7 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
                   LMETSP2(IAT1,IXSPZ) = .TRUE.
                   LMETSP2(IAT1,0) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT(IAT1+IXSPZ*NATM,IRD)=
@@ -384,16 +439,16 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
               END IF
             ELSEIF (N1STX(IRCX,1).EQ.2) THEN
               IML1=N1STX(IRCX,2)
-              LOGMOL(IML1,ISTRA)=.TRUE.
+              IF (.NOT.LOGMOL(IML1,ISTRA)) LOGMOL(IML1,ISTRA)=.TRUE.
               IF (LPXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXML(IML1,IRD)= PXML(IML1,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXML2(1:NMOL,0:NDXX) => PXML(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML2(IML1,IXSPZ)=PXML2(IML1,IXSPZ)+WTRSIG
@@ -401,7 +456,7 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
                   LMETSP2(IML1,0) = .TRUE.
                   LMETSP2(IML1,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML(IML1+IXSPZ*NMOL,IRD)=
@@ -414,16 +469,16 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
               END IF
             ELSEIF (N1STX(IRCX,1).EQ.3) THEN
               IIO1=N1STX(IRCX,2)
-              LOGION(IIO1,ISTRA)=.TRUE.
+              IF (.NOT.LOGION(IIO1,ISTRA)) LOGION(IIO1,ISTRA)=.TRUE.
               IF (LPXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXIO(IIO1,IRD)= PXIO(IIO1,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXIO2(1:NION,0:NDXX) => PXIO(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO2(IIO1,IXSPZ)=PXIO2(IIO1,IXSPZ)+WTRSIG
@@ -431,7 +486,7 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
                   LMETSP2(IIO1,0) = .TRUE.
                   LMETSP2(IIO1,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO(IIO1+IXSPZ*NION,IRD)=
@@ -444,16 +499,16 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
               END IF
             ELSEIF (N1STX(IRCX,1).EQ.4) THEN
               IPL1=N1STX(IRCX,2)
-              LOGPLS(IPL1,ISTRA)=.TRUE.
+              IF (.NOT.LOGPLS(IPL1,ISTRA)) LOGPLS(IPL1,ISTRA)=.TRUE.
               IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPL1,IRD)= PXPL(IPL1,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL2(IPL1,IXSPZ)=PXPL2(IPL1,IXSPZ)+WTRSIG
@@ -461,7 +516,7 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
                   LMETSP2(IPL1,0) = .TRUE.
                   LMETSP2(IPL1,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL(IPL1+IXSPZ*NPLS,IRD)=
@@ -476,16 +531,16 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
 C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
             IF (N2NDX(IRCX,1).EQ.1) THEN
               IAT2=N2NDX(IRCX,2)
-              LOGATM(IAT2,ISTRA)=.TRUE.
+              IF (.NOT.LOGATM(IAT2,ISTRA)) LOGATM(IAT2,ISTRA)=.TRUE.
               IF (LPXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXAT(IAT2,IRD)= PXAT(IAT2,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXAT2(1:NATM,0:NDXX) => PXAT(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT2(IAT2,IXSPZ)=PXAT2(IAT2,IXSPZ)+WTRSIG
@@ -493,7 +548,7 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
                   LMETSP2(IAT2,0) = .TRUE.
                   LMETSP2(IAT2,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT(IAT2+IXSPZ*NATM,IRD)=
@@ -506,16 +561,16 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
               END IF
             ELSEIF (N2NDX(IRCX,1).EQ.2) THEN
               IML2=N2NDX(IRCX,2)
-              LOGMOL(IML2,ISTRA)=.TRUE.
+              IF (.NOT.LOGMOL(IML2,ISTRA)) LOGMOL(IML2,ISTRA)=.TRUE.
               IF (LPXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXML(IML2,IRD)= PXML(IML2,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXML2(1:NMOL,0:NDXX) => PXML(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML2(IML2,IXSPZ)=PXML2(IML2,IXSPZ)+WTRSIG
@@ -523,7 +578,7 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
                   LMETSP2(IML2,0) = .TRUE.
                   LMETSP2(IML2,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML(IML2+IXSPZ*NMOL,IRD)=
@@ -536,16 +591,16 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
               END IF
             ELSEIF (N2NDX(IRCX,1).EQ.3) THEN
               IIO2=N2NDX(IRCX,2)
-              LOGION(IIO2,ISTRA)=.TRUE.
+              IF (.NOT.LOGION(IIO2,ISTRA)) LOGION(IIO2,ISTRA)=.TRUE.
               IF (LPXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXIO(IIO2,IRD)= PXIO(IIO2,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXIO2(1:NION,0:NDXX) => PXIO(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO2(IIO2,IXSPZ)=PXIO2(IIO2,IXSPZ)+WTRSIG
@@ -553,7 +608,7 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
                   LMETSP2(IIO2,0) = .TRUE.
                   LMETSP2(IIO2,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO(IIO2+IXSPZ*NION,IRD)=
@@ -566,16 +621,16 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
               END IF
             ELSEIF (N2NDX(IRCX,1).EQ.4) THEN
               IPL2=N2NDX(IRCX,2)
-              LOGPLS(IPL2,ISTRA)=.TRUE.
+              IF (.NOT.LOGPLS(IPL2,ISTRA)) LOGPLS(IPL2,ISTRA)=.TRUE.
               IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPL2,IRD)= PXPL(IPL2,IRD)+WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL2(IPL2,IXSPZ)=PXPL2(IPL2,IXSPZ)+WTRSIG
@@ -583,7 +638,7 @@ C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
                   LMETSP2(IPL2,0) = .TRUE.
                   LMETSP2(IPL2,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL(IPL2+IXSPZ*NPLS,IRD)=
@@ -603,7 +658,7 @@ C
           IF (LEX) THEN
             IF (IESTCX(IRCX,3).NE.0) THEN
               IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXX(IRD) = EXX(IRD) + WTRSIG*E0
@@ -613,7 +668,7 @@ C
 C  PRE-COLLISION RATES, BULK IONS
 C
               IF (LEXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXPL(IPLS,IRD) = EXPL(IPLS,IRD) - WTRSIG*ESIGCX(IRCX,1)
@@ -624,36 +679,36 @@ C  POST-COLLISION RATES, ALL SECONDARIES (TEST AND BULK PARTICLES)
 C  FIRST SECONDARY: PREVIOUS BULK ION IPL
               IF (N1STX(IRCX,1).EQ.1) THEN
                 IAT1=N1STX(IRCX,2)
-                LOGATM(IAT1,ISTRA)=.TRUE.
+                IF (.NOT.LOGATM(IAT1,ISTRA)) LOGATM(IAT1,ISTRA)=.TRUE.
                 IF (LEXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXAT(IRD) = EXAT(IRD) + WTRSIG*ESIGCX(IRCX,1)
                 ENDIF
               ELSEIF (N1STX(IRCX,1).EQ.2) THEN
                 IML1=N1STX(IRCX,2)
-                LOGMOL(IML1,ISTRA)=.TRUE.
+                IF (.NOT.LOGMOL(IML1,ISTRA)) LOGMOL(IML1,ISTRA)=.TRUE.
                 IF (LEXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXML(IRD) = EXML(IRD) + WTRSIG*ESIGCX(IRCX,1)
                 ENDIF
               ELSEIF (N1STX(IRCX,1).EQ.3) THEN
                 IIO1=N1STX(IRCX,2)
-                LOGION(IIO1,ISTRA)=.TRUE.
+                IF (.NOT.LOGION(IIO1,ISTRA)) LOGION(IIO1,ISTRA)=.TRUE.
                 IF (LEXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXIO(IRD) = EXIO(IRD) + WTRSIG*ESIGCX(IRCX,1)
                 ENDIF
               ELSEIF (N1STX(IRCX,1).EQ.4) THEN
                 IPL1=N1STX(IRCX,2)
-                LOGPLS(IPL1,ISTRA)=.TRUE.
+                IF (.NOT.LOGPLS(IPL1,ISTRA)) LOGPLS(IPL1,ISTRA)=.TRUE.
                 IF (LEXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXPL(IPL1,IRD) = EXPL(IPL1,IRD)+ WTRSIG*ESIGCX(IRCX,1)
@@ -663,36 +718,36 @@ C  FIRST SECONDARY: PREVIOUS BULK ION IPL
 C  SECOND SECONDARY: PREVIOUS TEST PARTICLE IXSPZ
               IF (N2NDX(IRCX,1).EQ.1) THEN
                 IAT2=N2NDX(IRCX,2)
-                LOGATM(IAT2,ISTRA)=.TRUE.
+                IF (.NOT.LOGATM(IAT2,ISTRA)) LOGATM(IAT2,ISTRA)=.TRUE.
                 IF (LEXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXAT(IRD) = EXAT(IRD) + WTRSIG*E0
                 ENDIF
               ELSEIF (N2NDX(IRCX,1).EQ.2) THEN
                 IML2=N2NDX(IRCX,2)
-                LOGMOL(IML2,ISTRA)=.TRUE.
+                IF (.NOT.LOGMOL(IML2,ISTRA)) LOGMOL(IML2,ISTRA)=.TRUE.
                 IF (LEXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXML(IRD) = EXML(IRD) + WTRSIG*E0
                 ENDIF
               ELSEIF (N2NDX(IRCX,1).EQ.3) THEN
                 IIO2=N2NDX(IRCX,2)
-                LOGION(IIO2,ISTRA)=.TRUE.
+                IF (.NOT.LOGION(IIO2,ISTRA)) LOGION(IIO2,ISTRA)=.TRUE.
                 IF (LEXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXIO(IRD) = EXIO(IRD) + WTRSIG*E0
                 ENDIF
               ELSEIF (N2NDX(IRCX,1).EQ.4) THEN
                 IPL2=N2NDX(IRCX,2)
-                LOGPLS(IPL2,ISTRA)=.TRUE.
+                IF (.NOT.LOGPLS(IPL2,ISTRA)) LOGPLS(IPL2,ISTRA)=.TRUE.
                 IF (LEXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXPL(IPL2,IRD) = EXPL(IPL2,IRD) + WTRSIG*E0
@@ -722,7 +777,7 @@ C  EXX AND EXPL SHOULD NOT BE UPDATED HERE, BECAUSE THEY ARE SUMMED OVER SPECIES
 
           IF (LGVAC(IRDO,IPLS)) CYCLE
 
-          LOGPLS(IPLS,ISTRA)=.TRUE.
+          IF (.NOT.LOGPLS(IPLS,ISTRA)) LOGPLS(IPLS,ISTRA)=.TRUE.
 C
           WTRSIG=WTR*SIGVEL(IREL)
 C
@@ -731,14 +786,14 @@ C  COMPENSATE PRE-COLLISION RATES HERE
 C
           IF (IESTEL(IREL,1).NE.0) THEN
             IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)+WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)+WTRSIG
@@ -746,7 +801,7 @@ C
                 LMETSP2(IXSPZ,0) = .TRUE.
                 LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX(IXSPZ+IXSPZ*NDXX,IRD)=
@@ -769,14 +824,14 @@ C             END IF
 C             LMETSP(NSPAMI+IPLS)=.TRUE.
 C           END IF
             IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)+WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)+WTRSIG
@@ -784,7 +839,7 @@ C           END IF
                 LMETSP2(IXSPZ,0) = .TRUE.
                 LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX(IXSPZ+IXSPZ*NDXX,IRD)=
@@ -807,7 +862,7 @@ C
 C  COLLISION ESTIMATOR IN SUBR. COLLIDE ?
 C  COMPENSATE SUBTRACTED PRE-COLLISION RATES HERE
               IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXX(IRD)=EXX(IRD)+WTRSIG*E0
@@ -822,7 +877,7 @@ C
 C  PRE-COLLISION RATES, BULK IONS
 C
               IF (LEXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXPL(IPLS,IRD)=EXPL(IPLS,IRD)-WTRSIG*ESIGEL(IREL,1)
@@ -831,7 +886,7 @@ C
 C
 C  FIRST SECONDARY: = INCIDENT ION. REMAINS SAME PARTICLE BY DEFAULT
               IF (LEXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXPL(IPLS,IRD)=EXPL(IPLS,IRD)+WTRSIG*E0
@@ -839,7 +894,7 @@ C  FIRST SECONDARY: = INCIDENT ION. REMAINS SAME PARTICLE BY DEFAULT
               END IF
 C  SECOND SECONDARY: = INCIDENT TEST PARTICLE IXSPZ REMAINS SAME PARTICLE BY DEFAULT
               IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXX(IRD)=EXX(IRD)+WTRSIG*ESIGEL(IREL,1)
@@ -869,14 +924,14 @@ C  COMPENSATE PRE-COLLISION RATES HERE
 C
           IF (IESTEI(IREI,1).NE.0) THEN
             IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)+WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)+WTRSIG
@@ -884,7 +939,7 @@ C
                 LMETSP2(IXSPZ,0) = .TRUE.
                 LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX(IXSPZ+IXSPZ*NDXX,IRD)=
@@ -903,7 +958,7 @@ C
 C  ELECTRONS: DO NOT SEPARATE PRE- AND POST-COLLISION. UPDATE NET RATES
 C
             IF (LPXEL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXEL(IRD)=PXEL(IRD)+WTRSIG*PELEI(IREI)
@@ -912,16 +967,16 @@ C
 C  POST-COLLISION CONTRIBUTIONS
             DO IA=1,IPATEI(IREI,0)
               IAT=IPATEI(IREI,IA)
-              LOGATM(IAT,ISTRA)=.TRUE.
+              IF (.NOT.LOGATM(IAT,ISTRA)) LOGATM(IAT,ISTRA)=.TRUE.
               IF (LPXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXAT(IAT,IRD)=PXAT(IAT,IRD)+PATEI(IREI,IAT)*WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXAT2(1:NATM,0:NDXX) => PXAT(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT2(IAT,IXSPZ)=PXAT2(IAT,IXSPZ)+
@@ -930,7 +985,7 @@ C  POST-COLLISION CONTRIBUTIONS
                   LMETSP2(IAT,0) = .TRUE.
                   LMETSP2(IAT,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT(IAT+IXSPZ*NATM,IRD)=
@@ -945,16 +1000,16 @@ C  POST-COLLISION CONTRIBUTIONS
 
             DO IM=1,IPMLEI(IREI,0)
               IML=IPMLEI(IREI,IM)
-              LOGMOL(IML,ISTRA)=.TRUE.
+              IF (.NOT.LOGMOL(IML,ISTRA)) LOGMOL(IML,ISTRA)=.TRUE.
               IF (LPXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXML(IML,IRD)=PXML(IML,IRD)+PMLEI(IREI,IML)*WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXML2(1:NMOL,0:NDXX) => PXML(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML2(IML,IXSPZ)=PXML2(IML,IXSPZ)+
@@ -963,7 +1018,7 @@ C  POST-COLLISION CONTRIBUTIONS
                   LMETSP2(IML,0) = .TRUE.
                   LMETSP2(IML,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML(IML+IXSPZ*NMOL,IRD)=
@@ -978,16 +1033,16 @@ C  POST-COLLISION CONTRIBUTIONS
 
             DO II=1,IPIOEI(IREI,0)
               IIO=IPIOEI(IREI,II)
-              LOGION(IIO,ISTRA)=.TRUE.
+              IF (.NOT.LOGION(IIO,ISTRA)) LOGION(IIO,ISTRA)=.TRUE.
               IF (LPXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXIO(IIO,IRD)=PXIO(IIO,IRD)+PIOEI(IREI,IIO)*WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXIO2(1:NION,0:NDXX) => PXIO(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO2(IIO,IXSPZ)=PXIO2(IIO,IXSPZ)+
@@ -996,7 +1051,7 @@ C  POST-COLLISION CONTRIBUTIONS
                   LMETSP2(IIO,0) = .TRUE.
                   LMETSP2(IIO,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO(IIO+IXSPZ*NION,IRD)=
@@ -1011,16 +1066,16 @@ C  POST-COLLISION CONTRIBUTIONS
 
             DO IP=1,IPPLEI(IREI,0)
               IPL=IPPLEI(IREI,IP)
-              LOGPLS(IPL,ISTRA)=.TRUE.
+              IF (.NOT.LOGPLS(IPL,ISTRA)) LOGPLS(IPL,ISTRA)=.TRUE.
               IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPL,IRD)=PXPL(IPL,IRD)+PPLEI(IREI,IPL)*WTRSIG
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL2(IPL,IXSPZ)=PXPL2(IPL,IXSPZ)+
@@ -1029,7 +1084,7 @@ C  POST-COLLISION CONTRIBUTIONS
                   LMETSP2(IPL,0) = .TRUE.
                   LMETSP2(IPL,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL(IPL+IXSPZ*NPLS,IRD)=
@@ -1050,7 +1105,7 @@ C  (STILL: EI PROCESSES)
 C
           IF (IESTEI(IREI,3).EQ.0) THEN
             IF (LEXEL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               EXEL(IRD)=EXEL(IRD)+WTRSIG*ESIGEI(IREI,5)
@@ -1073,7 +1128,7 @@ C
                 EHEAVY = EIRENE_FEHVEI1(IREI,IRDO)
               END IF
               PRAD=ELEI+EHEAVY-DELE
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               RXEL(IXSPZ,IRD)=RXEL(IXSPZ,IRD)+WTRSIG*PRAD
@@ -1087,7 +1142,7 @@ C  COLLISION ESTIMATOR
 C  COMPENSATE PRE-COLLISION CONTRIBUTION
 C
               IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXX(IRD)=EXX(IRD)+WTRSIG*E0
@@ -1098,19 +1153,19 @@ C
 C  TRACKLENGH ESTIMATOR: HEAVY (AND BULK) PARTICLE ENERGY LOSS/GAIN RATES
 C
               IF (LEXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXAT(IRD)=EXAT(IRD)+WTRSIG*ESIGEI(IREI,1)
               ENDIF
               IF (LEXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXML(IRD)=EXML(IRD)+WTRSIG*ESIGEI(IREI,2)
               ENDIF
               IF (LEXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXIO(IRD)=EXIO(IRD)+WTRSIG*ESIGEI(IREI,3)
@@ -1118,7 +1173,7 @@ C
               IF (LEXPL) THEN
                 DO IP=1,IPPLEI(IREI,0)
                   IPL=IPPLEI(IREI,IP)
-                  LOGPLS(IPL,ISTRA)=.TRUE.
+                  IF (.NOT.LOGPLS(IPL,ISTRA)) LOGPLS(IPL,ISTRA)=.TRUE.
 cdr  This part appeared in code probably during some emc3 related extensions (2016?)
 cdr  This is incorrect. esigei is sum over post collision bulk ipl species.
 cdr  It only happens to be correct if all post-collision bulk species are the same (ipl),
@@ -1127,7 +1182,7 @@ cdr  Tbd.: Must be fragmented into individual ipl contributions
 cdr  Therefore: EI processes with more than one (different) post-collision bulk: disabled.
 cdr             same for PI processes.
 cdr  Example: dissociative ionisation of DT+ molecular ion cannot be handled any more.
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXPL(IPL,IRD)=EXPL(IPL,IRD)+WTRSIG*ESIGEI(IREI,4)
@@ -1152,7 +1207,7 @@ C
           IPLS=LGXPI(IXPI,1)
           IF (LGVAC(IRDO,IPLS)) CYCLE
 
-          LOGPLS(IPLS,ISTRA)=.TRUE.
+          IF (.NOT.LOGPLS(IPLS,ISTRA)) LOGPLS(IPLS,ISTRA)=.TRUE.
 
           WTRSIG=WTR*SIGVPI(IRPI)
 C
@@ -1161,14 +1216,14 @@ C  COMPENSATE PRE-COLLISION RATES HERE
 C
           IF (IESTPI(IRPI,1).NE.0) THEN
             IF (LPXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXX(IXSPZ,IRD)=PXX(IXSPZ,IRD)+WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXX2(1:NDXX,0:NDXX) => PXX(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX2(IXSPZ,IXSPZ)=PXX2(IXSPZ,IXSPZ)+WTRSIG
@@ -1176,7 +1231,7 @@ C
                 LMETSP2(IXSPZ,0) = .TRUE.
                 LMETSP2(IXSPZ,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXX(IXSPZ+IXSPZ*NDXX,IRD)=
@@ -1194,14 +1249,14 @@ C
 C  PRE-COLLISION BULK ION CONTRIBUTION, ASSUME: INCIDENT ION IS LOST
 C
             IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXPL(IPLS,IRD)=PXPL(IPLS,IRD)-WTRSIG
               IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                 PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL2(IPLS,IXSPZ)=PXPL2(IPLS,IXSPZ)-WTRSIG
@@ -1209,7 +1264,7 @@ C
                 LMETSP2(IPLS,0) = .TRUE.
                 LMETSP2(IPLS,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPLS+IXSPZ*NPLS,IRD)=
@@ -1224,7 +1279,7 @@ C
 C  ELECTRONS: HERE: ONLY POST-COLLISION CONTRIBUTIONS
 C
             IF (LPXEL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               PXEL(IRD)=PXEL(IRD)+WTRSIG*PELPI(IRPI)
@@ -1232,16 +1287,16 @@ C
 C
             DO IA=1,IPATPI(IRPI,0)
               IAT=IPATPI(IRPI,IA)
-              LOGATM(IAT,ISTRA)=.TRUE.
+              IF (.NOT.LOGATM(IAT,ISTRA)) LOGATM(IAT,ISTRA)=.TRUE.
               IF (LPXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXAT(IAT,IRD)= PXAT(IAT,IRD)+WTRSIG*PATPI(IRPI,IAT)
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXAT2(1:NATM,0:NDXX) => PXAT(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT2(IAT,IXSPZ)=PXAT2(IAT,IXSPZ)+
@@ -1250,7 +1305,7 @@ C
                   LMETSP2(IAT,0) = .TRUE.
                   LMETSP2(IAT,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXAT(IAT+IXSPZ*NATM,IRD)=
@@ -1265,16 +1320,16 @@ C
 C
             DO IM=1,IPMLPI(IRPI,0)
               IML=IPMLPI(IRPI,IM)
-              LOGMOL(IML,ISTRA)=.TRUE.
+              IF (.NOT.LOGMOL(IML,ISTRA)) LOGMOL(IML,ISTRA)=.TRUE.
               IF (LPXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXML(IML,IRD)= PXML(IML,IRD)+WTRSIG*PMLPI(IRPI,IML)
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXML2(1:NMOL,0:NDXX) => PXML(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML2(IML,IXSPZ)=PXML2(IML,IXSPZ)+
@@ -1283,7 +1338,7 @@ C
                   LMETSP2(IML,0) = .TRUE.
                   LMETSP2(IML,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXML(IML+IXSPZ*NMOL,IRD)=
@@ -1298,16 +1353,16 @@ C
 C
             DO II=1,IPIOPI(IRPI,0)
               IIO=IPIOPI(IRPI,II)
-              LOGION(IIO,ISTRA)=.TRUE.
+              IF (.NOT.LOGION(IIO,ISTRA)) LOGION(IIO,ISTRA)=.TRUE.
               IF (LPXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXIO(IIO,IRD)= PXIO(IIO,IRD)+WTRSIG*PIOPI(IRPI,IIO)
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXIO2(1:NION,0:NDXX) => PXIO(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO2(IIO,IXSPZ)=PXIO2(IIO,IXSPZ)+
@@ -1316,7 +1371,7 @@ C
                   LMETSP2(IIO,0) = .TRUE.
                   LMETSP2(IIO,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXIO(IIO+IXSPZ*NION,IRD)=
@@ -1331,16 +1386,16 @@ C
 
             DO IP=1,IPPLPI(IRPI,0)
               IPL=IPPLPI(IRPI,IP)
-              LOGPLS(IPL,ISTRA)=.TRUE.
+              IF (.NOT.LOGPLS(IPL,ISTRA)) LOGPLS(IPL,ISTRA)=.TRUE.
               IF (LPXPL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 PXPL(IPL,IRD)= PXPL(IPL,IRD)+WTRSIG*PPLPI(IRPI,IPL)
                 IF (LSCX) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
                   PXPL2(1:NPLS,0:NDXX) => PXPL(:,IRD)
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL2(IPL,IXSPZ)=PXPL2(IPL,IXSPZ)+
@@ -1349,7 +1404,7 @@ C
                   LMETSP2(IPL,0) = .TRUE.
                   LMETSP2(IPL,IXSPZ) = .TRUE.
 #else
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   PXPL(IPL+IXSPZ*NPLS,IRD)=
@@ -1370,7 +1425,7 @@ C  (STILL: PI PROCESSES)
 C
           IF (IESTPI(IRPI,3).EQ.0) THEN
             IF (LEXEL) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               EXEL(IRD)=EXEL(IRD)+WTRSIG*ESIGPI(IRPI,5)
@@ -1393,7 +1448,7 @@ C
                 EHEAVY = EIRENE_FEHVEI1(IREI,IRDO)
               END IF
               PRAD=ELEI+EHEAVY-DELE
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               RXEL(IXSPZ,IRD)=RXEL(IXSPZ,IRD)+WTRSIG*PRAD
@@ -1407,7 +1462,7 @@ C  COLLISION ESTIMATOR
 C  COMPENSATE PRE-COLLISION CONTRIBUTION
 C
               IF (LEXX) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXX(IRD)=EXX(IRD)+WTRSIG*E0
@@ -1416,19 +1471,19 @@ C
             ELSE
 C
               IF (LEXAT) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXAT(IRD)=EXAT(IRD)+WTRSIG*ESIGPI(IRPI,1)
               ENDIF
               IF (LEXML) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXML(IRD)=EXML(IRD)+WTRSIG*ESIGPI(IRPI,2)
               ENDIF
               IF (LEXIO) THEN
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 EXIO(IRD)=EXIO(IRD)+WTRSIG*ESIGPI(IRPI,3)
@@ -1436,13 +1491,13 @@ C
               IF (LEXPL) THEN
                 DO IP=1,IPPLPI(IRPI,0)
                   IPL=IPPLPI(IRPI,IP)
-                  LOGPLS(IPL,ISTRA)=.TRUE.
+                  IF (.NOT.LOGPLS(IPL,ISTRA)) LOGPLS(IPL,ISTRA)=.TRUE.
 cdr  Same issue as above for EI processes.
 cdr  This is incorrect. esigpi is sum over ipl species.
 cdr  it only happens to be correct if the post-collision bulk species are all the same (ipl),
 cdr  because then esigpi is the total for this species.
 cdr  Must be fragmented into individual ipl contributions
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                   EXPL(IPL,IRD)=EXPL(IPL,IRD)+WTRSIG*ESIGPI(IRPI,4)
@@ -1567,7 +1622,7 @@ C
 C  PREVIOUS BULK ION IPLS, NOW LOST.  REMOVE ITS MOMENTUM
             DO ICO=0,2
               KK=ICO*NPLS
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               MXPL_VEC(KK+IPLS,IRD)=MXPL_VEC(KK+IPLS,IRD)-
@@ -1580,7 +1635,7 @@ CDR           MASS OF INCIDENT TEST PARTICLE = MASS OF ISP2?
               IPL=ISP1 ! ??
               IF (N1STX(IRCX,1).EQ.4) THEN
                 NSP1=NSPAMI+ISP1
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 MXPL_VEC(KK+ISP1,IRD)=MXPL_VEC(KK+ISP1,IRD)+
@@ -1596,7 +1651,7 @@ C  NEW BULK ION ISP2 from former incident test particle
 CDR           MASS OF INCIDENT TEST PARTICLE = MASS OF ISP2?
               IF (N2NDX(IRCX,1).EQ.4) THEN
                 NSP2=NSPAMI+ISP2
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                 MXPL_VEC(KK+ISP2,IRD)=MXPL_VEC(KK+ISP2,IRD)+WTRSIG*
@@ -1629,7 +1684,7 @@ C  COLLISION ESTIMATOR IN SUBR. COLLIDE ?
 C  NEW BULK ION IPL
                   DO ICO=0,2
                     KK=ICO*NPLS
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
                     MXPL_VEC(KK+IPL,IRD)=MXPL_VEC(KK+IPL,IRD)+
@@ -1674,14 +1729,14 @@ C
 C
             DO ICO=0,2
               KK=ICO*NPLS
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               MXPL_VEC(KK+IPLS,IRD)=MXPL_VEC(KK+IPLS,IRD)-
      .                              WTRSIG*VSIG_PARB(ICO,IPLS)
               LMETSP(NSPAMI+KK+IPLS)=.TRUE.
               IPL2=IPLS
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_EXT_OPENMP) || ( defined(USE_OPENMP) && defined(EIRENE_SHARED_TALLIES) ) )
 !$OMP ATOMIC
 #endif
               MXPL_VEC(KK+IPL2,IRD)=MXPL_VEC(KK+IPL2,IRD)+WTRSIG*
@@ -1695,6 +1750,7 @@ C
         END IF
    51 CONTINUE
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPDATE
 
       SUBROUTINE EIRENE_UPDATE_REINIT
