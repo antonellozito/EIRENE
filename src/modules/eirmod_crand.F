@@ -7,7 +7,7 @@ cdr  precomputed arrays of 3D random vectors, length up to 64 vectors
 
       PUBLIC
 cdr  begin threadprivate here
-      REAL(DP), DIMENSION(64), PUBLIC, SAVE ::
+      REAL(DP), DIMENSION(64), PUBLIC, SAVE, TARGET ::
      R FM1, FM2, FM3,  ! Maxwellian flux, FMAXW.f, INIV1
                        ! FM1 is in direction of flux.
      R FG1, FG2, FG3,  ! std. Gaussian, Mean=0, Variance =1,
@@ -16,7 +16,7 @@ cdr  begin threadprivate here
                        ! centered around (-1.,0.,0.)
      R FI1, FI2, FI3   ! Isotropic distribution, FISOTR, INIV3
 
-      INTEGER, PUBLIC, SAVE ::
+      INTEGER, PUBLIC, SAVE, TARGET ::
 ! counters for still unused random vectors. Arrays are refreshed if counter = 0
      I INIV1,  INIV2,  INIV3,  INIV4,
 
