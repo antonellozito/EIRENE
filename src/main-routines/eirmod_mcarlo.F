@@ -68,6 +68,7 @@ cym will disappear when parallel zone will encompass the whole code
 #endif
       USE EIRMOD_PLT2D, ONLY: EIRENE_CHCTRC
       USE EIRMOD_OPENMP
+      USE EIRMOD_TPTAB, ONLY: EIRENE_TPTAB_SET
       USE EIRMOD_INFCOP, ONLY: EIRENE_IF3COP, EIRENE_INFCOP_PRE_STRATA,
      .                         EIRENE_INFCOP_POST_STRATUM,
      .                         EIRENE_IF3COP_SUM
@@ -924,7 +925,10 @@ csw
 #if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
           call eirene_check_exit
 !$OMP BARRIER
+          CALL EIRENE_OMP_TIMER_START()
 #endif
+C  pointer table of the thread-private variables (EIRMOD_TPTAB)
+          CALL EIRENE_TPTAB_SET()
 C  PARTICLE LOOP WITHIN STRATUM ISTRA
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 !$OMP  DO REDUCTION(.OR.:LMETSPW,LMETSP)
@@ -938,6 +942,10 @@ C  PARTICLE LOOP WITHIN STRATUM ISTRA
 !pb#ifdef USE_OPENMP
             IF(LGABORT) cycle
 !pb#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+            CALL EIRENE_OMP_TIMER_COUNT()
+            CALL EIRENE_FIRST_TOUCH_BEGIN()
+#endif
 
             call calstr_progress_message(iptsi, istra, nparts_loc)
 C  SOME PREPARATORY WORK, ONCE FOR EACH NEW PARTICLE HISTORY
@@ -1235,10 +1243,28 @@ C
               if (secdel.gt.0.1)
      .          write (iunout,*) 'LONG HISTORY ',npanu,secdel
             ENDIF
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+C  records when this thread finished its last history
+            CALL EIRENE_OMP_TIMER_LAP()
+            CALL EIRENE_FIRST_TOUCH_END()
+#endif
   100     CONTINUE    !  nparts_loc(istra)
 
-#if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+!$OMP END DO NOWAIT
+          CALL EIRENE_OMP_TIMER_STOP()
+!$OMP BARRIER
+#elif ( defined(USE_EXT_OPENMP) )
 !$OMP END DO
+#endif
+
+C  sum the private tally copies of all threads into ESTIMV/ESTIMS
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+          CALL EIRENE_REDUCE_TALLIES_OPENMP()
+C  the post-processing of this stratum (master) hands loops to the other
+C  threads: their tally pointers address the global tallies until the
+C  end of the stratum
+          CALL EIRENE_CESTIM_VIEW(.TRUE.)
 #endif
 
           IF (.NOT.LGABORT) THEN
@@ -1256,6 +1282,9 @@ C
             call system_clock (itimend, itimrate)
             timused=real(itimend-itimstart,DP)/REAL(itimrate,DP)
             CALL EIRENE_MASR1('TIMUSED ',TIMUSED)
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
+            CALL EIRENE_OMP_TIMER_REPORT(ISTRA,TRCTIM)
+#endif
 
             IF (NPRNLI.GT.0) THEN
               WRITE (iunout,*) 'M.C. HISTORIES THAT SCORED AT CENSUS'
@@ -1663,6 +1692,9 @@ cdr  not ready. currently we do this in next time-cycle
 #if( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) )
         CALL EIRENE_CHECK_EXIT
 !$OMP BARRIER
+#endif
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && !defined(EIRENE_SHARED_TALLIES) )
+        CALL EIRENE_CESTIM_VIEW(.FALSE.)
 #endif
 
       END DO                    ! ISTR

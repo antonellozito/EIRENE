@@ -30,18 +30,24 @@ cmathematics/h1rnv.f:19:      COMMON /RASET2/ FLAG
 cmathematics/h1rnv.f:20:!$omp threadprivate(/raset2/)
 
 
+C  State of the generator, as one variable: with OpenMP it is thread-
+C  private, and one variable costs one thread-private access per call
+C  (instead of one per state variable) where thread-local storage is
+C  emulated. The routines refer to its components by the former names.
+      TYPE :: ei_h1rn_state_t
 cym - former RASET1 common
-      real(dp) :: U(97)
-      real(dp) :: C,CD,CM
+        REAL(DP) :: U(97)
+        REAL(DP) :: C,CD,CM
 cym these where IP,JP in some places and I,J elsewhere
-      integer :: IM,JM
-
+        INTEGER :: IM,JM
 cym - former RASET2 common
+        CHARACTER(16) :: FLAG
+      END TYPE ei_h1rn_state_t
 
-      CHARACTER*16 :: FLAG
+      TYPE(ei_h1rn_state_t), SAVE :: rngState
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$omp threadprivate(U,C,CD,CM,IM,JM,FLAG)
+!$OMP THREADPRIVATE(rngState)
 #endif
 
       LOGICAL, SAVE :: FIRST1=.TRUE.
@@ -102,6 +108,10 @@ cym      LOGICAL, SAVE :: FIRST1=.TRUE.
 
       DATA CHECK /'H1RN INITIALISED'/
 *
+      ASSOCIATE (U => rngState%U, C => rngState%C, CD => rngState%CD,
+     .  CM => rngState%CM,
+     .           IM => rngState%IM, JM => rngState%JM,
+     .           FLAG => rngState%FLAG)
       IF (FIRST1) THEN
          IF (FLAG .NE. CHECK) THEN
 
@@ -140,6 +150,7 @@ cym cccccccccccccccccc
       IF(H1RN .LE. 0.) H1RN = H1RN + 1.
       IF(H1RN .GE. 1.) GOTO 100
       RETURN
+      END ASSOCIATE
       END FUNCTION H1RN
 
 cdr  Initializes random number generator H1RN  ( = RANMAR, F. James, see below)
@@ -210,6 +221,10 @@ cdr                        change back to original generator from
 cdr                        F. James, CPC 60 (1990) 329 - 344, page 340
 cdr  the max legal 4 digit seed is:      IJKL_max=(30082*31329)-1 = 942......,
 cdr  but to avoid round-off errors take: IJKL_max= 30082*31328    = 942.408.896
+      ASSOCIATE (U => rngState%U, C => rngState%C, CD => rngState%CD,
+     .  CM => rngState%CM,
+     .           IM => rngState%IM, JM => rngState%JM,
+     .           FLAG => rngState%FLAG)
       IJ = IJKL/30082
       KL = IJKL-30082*IJ    ! = MOD(IJKL,30082)
 c
@@ -249,6 +264,7 @@ c
 
 c
       RETURN
+      END ASSOCIATE
       END SUBROUTINE H1RNIN
 
 c
@@ -282,6 +298,10 @@ cym ccccccccccccccccccccccccccccccccccccccc
       DATA CHECK /'H1RN INITIALISED'/
       EXTERNAL :: EIRENE_EXIT_OWN
 *
+      ASSOCIATE (U => rngState%U, C => rngState%C, CD => rngState%CD,
+     .  CM => rngState%CM,
+     .           IM => rngState%IM, JM => rngState%JM,
+     .           FLAG => rngState%FLAG)
       IF (FIRST) THEN
          IF (FLAG .NE. CHECK) THEN
             WRITE(IUNOUT,*)
@@ -315,6 +335,7 @@ cym cccccccccccccccccc
          RVEC(IVEC) = UNI
   200 CONTINUE
       RETURN
+      END ASSOCIATE
       END SUBROUTINE H1RNV
 *
 *
@@ -341,6 +362,10 @@ cym      COMMON /RASET2/ FLAG
 cym      !$omp threadprivate(/raset2/)
 cym cccccccccccccccccccccccccccccccccccccccc
 *
+      ASSOCIATE (U => rngState%U, C => rngState%C, CD => rngState%CD,
+     .  CM => rngState%CM,
+     .           IM => rngState%IM, JM => rngState%JM,
+     .           FLAG => rngState%FLAG)
       DO 400 IC = 1, 97
         U(IC) = VEC(IC)
   400 CONTINUE
@@ -359,6 +384,7 @@ c    .           ' H1RNIV: H1RN (RANMAR) INITIALISED/RESTARTED WITH',
 c    >           ' SEED ARRAY VEC(100)'
 *
       RETURN
+      END ASSOCIATE
       END SUBROUTINE H1RNIV
 
 
@@ -388,6 +414,10 @@ cym      !$omp threadprivate(/raset1/)
 cym cccccccccccccccccccccccccccccccccccccc
 
 *
+      ASSOCIATE (U => rngState%U, C => rngState%C, CD => rngState%CD,
+     .  CM => rngState%CM,
+     .           IM => rngState%IM, JM => rngState%JM,
+     .           FLAG => rngState%FLAG)
       DO 10 IC = 1, 97
         VEC(IC) = U(IC)
    10 CONTINUE
@@ -397,6 +427,7 @@ cym I,J -> IM,JM
       VEC(99) = REAL(IM)
       VEC(100)= REAL(JM)
       RETURN
+      END ASSOCIATE
       END SUBROUTINE H1RNSV
 
 

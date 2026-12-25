@@ -97,8 +97,13 @@ cdr          tbd: for PI, EL, processes
 
       PUBLIC :: EIRENE_COLLIDE
 
-      REAL(DP) :: DUMT(3), DUMV(3)
-      REAL(DP) :: SIGSUM, WGHTO, FRSTP, SCNDP, PTOT,
+C  Work data of EIRENE_COLLIDE (thread-private with OpenMP), as one
+C  variable: one thread-private access per call where thread-local
+C  storage is emulated. The routines refer to the components by their
+C  names (ASSOCIATE).
+      TYPE :: ei_collide_work_t
+        REAL(DP) :: DUMT(3), DUMV(3)
+        REAL(DP) :: SIGSUM, WGHTO, FRSTP, SCNDP, PTOT,
      .          VELXO, VELYO, VELZO, VELO, E0O,
      .          BX(0:2), BY(0:2), BZ(0:2),
      .          V0_O(0:2), M0_O(0:2), MP_O(0:2),
@@ -107,42 +112,35 @@ c    .          V0_PARB, V0_PARBO,  ! is now: M0_N(0) and M0_O(0), resp.
      .          V0_N(0:2), M0_N(0:2), MP_N(0:2),
      .          FP, FLTEST, ZEP3, VELQ,
      .          RMXIO, BF, ZEP
-      REAL(DP) :: SIG_ELIM, SIG_TOT_N, SIG_TOT_O, SIG_TEST
-      INTEGER :: IOLD, NOLD, INEW, NNEW, ITYPO, ITYPN, IPLSO,
+        REAL(DP) :: SIG_ELIM, SIG_TOT_N, SIG_TOT_O, SIG_TEST
+        INTEGER :: IOLD, NOLD, INEW, NNEW, ITYPO, ITYPN, IPLSO,
      .           IRCX, IREI, IRPI, IREL, !IRPH,
      .           IBGK, NFLAG,
      .           IATMN, IPLSN,
      .           NCLLO, IPLSV, IPL,
      .           IPTYPO, IPTYPN
+        CHARACTER(50) :: CCOLEST
+      END TYPE ei_collide_work_t
+
+      TYPE(ei_collide_work_t) :: collideWork
 
 Cdr  additional arrays for ANALOG CASCADE and SPLITTING AT COLLISIONS.
 Cdr (should be set in initialization phase, not here)
 CDR  check: are the corresponding arrays PATEI,PMLEI, PIOEI real
 CDR         or integer (1/2 particle possible?)
       INTEGER, ALLOCATABLE :: NAMIEI(:), NAMIPI(:)
-      CHARACTER(50) :: CCOLEST
 
       SAVE
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
 cym IAPH, RMMIO, RMIIO and IRPH removed during merge
-!$OMP THREADPRIVATE (dumt,dumv,
-!$OMP& SIGSUM, WGHTO, FRSTP, SCNDP, PTOT, VELXO,
-!$OMP& VELYO, VELZO, VELO, E0O, BX, BY, BZ,
-!$OMP& V0_O, M0_O, MP_O,
-!$OMP& EDEL, VDEL, V0_N, M0_N, MP_N,
-!$OMP& FP, FLTEST, ZEP3, VELQ,
-!$OMP& RMXIO, BF, ZEP,
-!$OMP& SIG_ELIM, SIG_TOT_N, SIG_TOT_O, SIG_TEST,
-!$OMP& IOLD, NOLD, INEW, NNEW, ITYPO, ITYPN, IPLSO,
-!$OMP& IRCX, IREI, IRPI, IREL,
-!$OMP& IBGK, NFLAG, IATMN, IPLSN, IPLSV, IPL, NCLLO,
-!$OMP& NAMIEI, NAMIPI, IPTYPO, IPTYPN, CCOLEST)
+!$OMP THREADPRIVATE (collideWork, NAMIEI, NAMIPI)
 #endif
 
       contains
 
       SUBROUTINE EIRENE_COLLIDE(CFLAG,COLTYP,DIST,KK)
+      USE EIRMOD_TPTAB, ONLY: tpTab
 C
 C  SAMPLE FROM COLLISION KERNEL C
 C
@@ -172,6 +170,87 @@ C
 !$OMP THREADPRIVATE(PXX2, PXPL2, PXAT2)
 #endif
       EXTERNAL :: EIRENE_BFIELD, EIRENE_VELOEI, EIRENE_EXIT_OWN
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, E0 => tpTab%E0, IMETCL => tpTab%IMETCL,
+     .  NMETOFF => tpTab%NMETOFF, IXSPZ => tpTab%IXSPZ,
+     .  VELX => tpTab%VELX,
+     .  VELY => tpTab%VELY, VELZ => tpTab%VELZ, SIGTOT => tpTab%SIGTOT,
+     .  LPXX => tpTab%LPXX, LSCX => tpTab%LSCX, NDXX => tpTab%NDXX,
+     .  NDXXA => tpTab%NDXXA, LEXX => tpTab%LEXX, EXX => tpTab%EXX,
+     .  LGXCX => tpTab%LGXCX, LGXEL => tpTab%LGXEL,
+     .  LGXEI => tpTab%LGXEI,
+     .  LGXPI => tpTab%LGXPI, LMXPL_VEC => tpTab%LMXPL_VEC,
+     .  NCLMT => tpTab%NCLMT, ICLMT => tpTab%ICLMT,
+     .  NXPII => tpTab%NXPII,
+     .  IPLS => tpTab%IPLS, ISTRA => tpTab%ISTRA,
+     .  SIGVPI => tpTab%SIGVPI,
+     .  LEXEL => tpTab%LEXEL, EXEL => tpTab%EXEL,
+     .  ESIGPI => tpTab%ESIGPI,
+     .  LPXPL => tpTab%LPXPL, NTS_PXPLA => tpTab%NTS_PXPLA,
+     .  LPXEL => tpTab%LPXEL, LPXAT => tpTab%LPXAT,
+     .  NTS_PXATA => tpTab%NTS_PXATA, LEXAT => tpTab%LEXAT,
+     .  EXAT => tpTab%EXAT, LEXML => tpTab%LEXML, EXML => tpTab%EXML,
+     .  LEXIO => tpTab%LEXIO, EXIO => tpTab%EXIO, LEXPL => tpTab%LEXPL,
+     .  EXPL => tpTab%EXPL, X0 => tpTab%X0, Y0 => tpTab%Y0,
+     .  Z0 => tpTab%Z0,
+     .  NXEII => tpTab%NXEII, RMASSX => tpTab%RMASSX,
+     .  SIGVEI => tpTab%SIGVEI,
+     .  MXPL_VEC => tpTab%MXPL_VEC, NXELI => tpTab%NXELI,
+     .  SIGVEL => tpTab%SIGVEL, ESIGEI => tpTab%ESIGEI,
+     .  NXCXI => tpTab%NXCXI,
+     .  SIGVCX => tpTab%SIGVCX, PXEL => tpTab%PXEL,
+     .  SIGEIT => tpTab%SIGEIT,
+     .  SIGPIT => tpTab%SIGPIT, SIGCXT => tpTab%SIGCXT,
+     .  SIGELT => tpTab%SIGELT, IUNOUT => tpTab%IUNOUT,
+     .  XGENER => tpTab%XGENER, LGPART => tpTab%LGPART,
+     .  IPHOT => tpTab%IPHOT,
+     .  NLTRC => tpTab%NLTRC, IATM => tpTab%IATM, NCELL => tpTab%NCELL,
+     .  NLEVEL => tpTab%NLEVEL, MAXLEV => tpTab%MAXLEV,
+     .  NPANU => tpTab%NPANU,
+     .  IMOL => tpTab%IMOL, IION => tpTab%IION, ISPZ => tpTab%ISPZ,
+     .  NGENX => tpTab%NGENX, WMINV => tpTab%WMINV,
+     .  NXCXIM => tpTab%NXCXIM,
+     .  RPST => tpTab%RPST, RSPLST => tpTab%RSPLST, IPST => tpTab%IPST,
+     .  ISPLST => tpTab%ISPLST, NXPIIM => tpTab%NXPIIM,
+     .  NXELIM => tpTab%NXELIM, CVRSSX => tpTab%CVRSSX)
+C  work data (ei_collide_work_t)
+      ASSOCIATE (DUMT => collideWork%DUMT, DUMV => collideWork%DUMV,
+     .  SIGSUM => collideWork%SIGSUM,
+     .  WGHTO => collideWork%WGHTO, FRSTP => collideWork%FRSTP,
+     .  SCNDP => collideWork%SCNDP,
+     .  PTOT => collideWork%PTOT, VELXO => collideWork%VELXO,
+     .  VELYO => collideWork%VELYO,
+     .  VELZO => collideWork%VELZO, VELO => collideWork%VELO,
+     .  E0O => collideWork%E0O, BX => collideWork%BX,
+     .  BY => collideWork%BY, BZ => collideWork%BZ,
+     .  V0_O => collideWork%V0_O, M0_O => collideWork%M0_O,
+     .  MP_O => collideWork%MP_O, EDEL => collideWork%EDEL,
+     .  VDEL => collideWork%VDEL,
+     .  V0_N => collideWork%V0_N, M0_N => collideWork%M0_N,
+     .  MP_N => collideWork%MP_N, FP => collideWork%FP,
+     .  FLTEST => collideWork%FLTEST, ZEP3 => collideWork%ZEP3,
+     .  VELQ => collideWork%VELQ,
+     .  RMXIO => collideWork%RMXIO, BF => collideWork%BF,
+     .  ZEP => collideWork%ZEP,
+     .  SIG_ELIM => collideWork%SIG_ELIM,
+     .  SIG_TOT_N => collideWork%SIG_TOT_N,
+     .  SIG_TOT_O => collideWork%SIG_TOT_O,
+     .  SIG_TEST => collideWork%SIG_TEST,
+     .  IOLD => collideWork%IOLD, NOLD => collideWork%NOLD,
+     .  INEW => collideWork%INEW,
+     .  NNEW => collideWork%NNEW, ITYPO => collideWork%ITYPO,
+     .  ITYPN => collideWork%ITYPN,
+     .  IPLSO => collideWork%IPLSO, IRCX => collideWork%IRCX,
+     .  IREI => collideWork%IREI,
+     .  IRPI => collideWork%IRPI, IREL => collideWork%IREL,
+     .  IBGK => collideWork%IBGK,
+     .  NFLAG => collideWork%NFLAG, IATMN => collideWork%IATMN,
+     .  IPLSN => collideWork%IPLSN,
+     .  NCLLO => collideWork%NCLLO, IPLSV => collideWork%IPLSV,
+     .  IPL => collideWork%IPL,
+     .  IPTYPO => collideWork%IPTYPO, IPTYPN => collideWork%IPTYPN,
+     .  CCOLEST => collideWork%CCOLEST)
 
 C  INIT
       KK = 0
@@ -211,6 +290,9 @@ cdr  called from folion
 cdr  called from folneut
         IPTYPO=0
       ENDIF
+
+C  mark this cell (private tallies of OpenMP threads)
+      IF (ASSOCIATED(threadScoredV)) threadScoredV(NCELL) = .TRUE.
 
       IF (IMETCL(NCELL) == 0) THEN
         NCLMT = NCLMT+1
@@ -1523,6 +1605,8 @@ C
       WRITE (iunout,*) 'ITYP ',ITYP,IPHOT,IATM,IMOL,IION,IPLS
       CALL EIRENE_EXIT_OWN(1)
 
+      END ASSOCIATE
+      END ASSOCIATE
       CONTAINS
 
       SUBROUTINE EIRENE_GENLIM_POST(PWGHT,EWGHT,NSPZ2)
@@ -1534,6 +1618,10 @@ cdr  An analogous routine for PRE-COLLISION generation limit is
 cdr  contained in UPDATE.f and called from there.
       REAL(DP), INTENT(IN) :: PWGHT, EWGHT
       INTEGER, INTENT(IN) :: NSPZ2
+      ASSOCIATE (V0_N => collideWork%V0_N, M0_N => collideWork%M0_N,
+     .  BX => collideWork%BX,
+     .  BY => collideWork%BY, BZ => collideWork%BZ,
+     .  NCLLO => collideWork%NCLLO)
 
       IF (LPGENX) THEN
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
@@ -1577,6 +1665,7 @@ cdr  also exit the calling routine
       NCELL = NCLLO
 cdr   write (iunout,*) 'collide: genlim_post, npanu ',npanu
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_GENLIM_POST
 
       END SUBROUTINE EIRENE_COLLIDE

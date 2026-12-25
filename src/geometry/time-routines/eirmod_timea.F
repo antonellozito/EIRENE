@@ -569,6 +569,7 @@ C
       SUBROUTINE EIRENE_TIMEA1
      . (MSURF,NCELL,NLI,NLE,NTCELL,IPERID,XX,YY,ZZ,TMT,
      .  VXX,VYY,VZZ,VV,MASURF,XR,YR,ZR,SG,TL,NLTRC,LCNDEXP)
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
 cym separate arguments of subroutine from other local variables
@@ -618,6 +619,8 @@ cym      SAVE
           REAL(DP), INTENT(out) :: XR, YR, ZR, SG, TL
         END SUBROUTINE
       END INTERFACE
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (IUNOUT => tpTab%IUNOUT)
 
 !pb 08.01.14
       LCNDEXP = .FALSE.
@@ -789,6 +792,7 @@ c       check if we are inside of the octree space anymore...
 !trc        WRITE(TRCNUM,*) MASURF, XX, YY, ZZ, XR, YR, ZR, VXX, VYY, VZZ
 !trc      end if
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIMEA1
 
 c     subroutine to call the octree building internal subroutine

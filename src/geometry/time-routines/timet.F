@@ -77,6 +77,7 @@ C
       USE EIRMOD_COMSOU
       USE EIRMOD_CLGIN
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(INOUT) :: ZRAD
@@ -89,6 +90,18 @@ C
 #ifdef TRACE
       EXTERNAL :: EIRENE_LEER, EIRENE_MASR3
 #endif
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (WEIGHT => tpTab%WEIGHT, NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD, NUPC => tpTab%NUPC, NRCELL => tpTab%NRCELL,
+     .  VELZ => tpTab%VELZ, Z0 => tpTab%Z0, IUNOUT => tpTab%IUNOUT,
+     .  NLSRFZ => tpTab%NLSRFZ, IPCELL => tpTab%IPCELL,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  IRCELL => tpTab%IRCELL, X01 => tpTab%X01, Z01 => tpTab%Z01,
+     .  NCOUNT => tpTab%NCOUNT, MTSURF => tpTab%MTSURF,
+     .  PHI => tpTab%PHI,
+     .  NPANU => tpTab%NPANU, NINCZ => tpTab%NINCZ,
+     .  NCOUT => tpTab%NCOUT,
+     .  BLPD => tpTab%BLPD, KUPC => tpTab%KUPC)
 
       ZRADS=ZRAD
 C
@@ -209,12 +222,14 @@ C
       WRITE (iunout,*) 'NPANU,AA,BB ',NPANU,AA,BB
       RETURN
 
+      END ASSOCIATE
       CONTAINS
 
 !---------------------------------------------------------------
 
       SUBROUTINE EIRENE_TIMET_CYLINDER_GEOMETRY(ZRAD, IRET)
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(INOUT) :: ZRAD
       INTEGER, INTENT(OUT) :: IRET
@@ -224,6 +239,21 @@ C
 #ifdef TRACE
       EXTERNAL :: EIRENE_MASR3
 #endif
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, NRCELL => tpTab%NRCELL,
+     .  VELX => tpTab%VELX, VELY => tpTab%VELY, VELZ => tpTab%VELZ,
+     .  X0 => tpTab%X0, Y0 => tpTab%Y0, IUNOUT => tpTab%IUNOUT,
+     .  NLSRFZ => tpTab%NLSRFZ, IPOLGN => tpTab%IPOLGN,
+     .  ITCELL => tpTab%ITCELL, IPCELL => tpTab%IPCELL,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  MPSURF => tpTab%MPSURF, IRCELL => tpTab%IRCELL,
+     .  Z00 => tpTab%Z00,
+     .  Z01 => tpTab%Z01, ISRFCL => tpTab%ISRFCL,
+     .  MTSURF => tpTab%MTSURF,
+     .  NINCX => tpTab%NINCX, MASURF => tpTab%MASURF,
+     .  NINCZ => tpTab%NINCZ,
+     .  NINCY => tpTab%NINCY, JUPC => tpTab%JUPC, NCOUT => tpTab%NCOUT,
+     .  BLPD => tpTab%BLPD, KUPC => tpTab%KUPC)
 C
 C  CYLINDRICAL OR CARTESIAN COORDINATE SYSTEM.
 C  Z COORDINATE IS A STRAIGHT LINE.
@@ -452,16 +482,32 @@ C
 C  BLOCK 1 (NLTRZ)  done ::::::::::::::::::::::::::::::::::::::
 C
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIMET_CYLINDER_GEOMETRY
 
 !---------------------------------------------------------------
 
       SUBROUTINE EIRENE_TIMET_TOR_APPROX(ZRAD,IRET)
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(INOUT) :: ZRAD
       INTEGER, INTENT(OUT) :: IRET
       INTEGER :: ISTS
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ,
+     .  IUNOUT => tpTab%IUNOUT, NLSRFZ => tpTab%NLSRFZ,
+     .  IPOLGN => tpTab%IPOLGN, IPCELL => tpTab%IPCELL,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  IRCELL => tpTab%IRCELL, X01 => tpTab%X01, Z01 => tpTab%Z01,
+     .  ISRFCL => tpTab%ISRFCL, MTSURF => tpTab%MTSURF,
+     .  NINCX => tpTab%NINCX,
+     .  IPERID => tpTab%IPERID, MASURF => tpTab%MASURF,
+     .  PHI => tpTab%PHI,
+     .  NPANU => tpTab%NPANU, NINCZ => tpTab%NINCZ,
+     .  NCOUT => tpTab%NCOUT,
+     .  BLPD => tpTab%BLPD, KUPC => tpTab%KUPC, NNTCLL => tpTab%NNTCLL)
 C
 C  BLOCK 2B: DISCRETE TOROIDAL APPROXIMATION,
 C            also: default toroidal periodicity model.
@@ -697,6 +743,7 @@ C  BLOCK 2B DONE.... NLTRA
 C                 polygonal in x-z, (rather than x-y, as in timep.f).
 C::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIMET_TOR_APPROX
 
       END SUBROUTINE EIRENE_TIMET

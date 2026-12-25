@@ -30,21 +30,20 @@ C
       USE EIRMOD_CSDVI
       USE EIRMOD_COMXS
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
      .                        XSTORV2(NSTORV,N2ND+N3RD), WV
 
       REAL(DP) :: WTRSIG, EEION, DIST, WTR
-      INTEGER :: IRD, IFIRST,
+      INTEGER :: IRD,
      .           IRCX, ICOU, IACX, IRDD, IPLSTI
-      INTEGER :: NMTSP
+C  IFIRST and NMTSP are kept between calls (NMTSP set at the first call)
+      INTEGER, SAVE :: IFIRST, NMTSP
 
 #if ( defined(USE_OPENMP) || defined(USE_EXT_OPENMP) )
-!$OMP THREADPRIVATE(WTRSIG,EEION,DIST,WTR,
-!$OMP&              IRD,IFIRST,
-!$OMP&              IRCX,ICOU,IACX,IRDD,IPLSTI,
-!$OMP&              NMTSP)
+!$OMP THREADPRIVATE(IFIRST,NMTSP)
 #endif
 
 CDR
@@ -53,7 +52,15 @@ CDR
 !    .         VPX(:),    VPY(:),    VRX(:),    VRY(:)
 CDR
       DATA IFIRST/0/
-      SAVE
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD,
+     .  E0 => tpTab%E0, NUPC => tpTab%NUPC, NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA, LMETSP => tpTab%LMETSP,
+     .  XSTOR => tpTab%XSTOR,
+     .  XSTORV => tpTab%XSTORV, IPLS => tpTab%IPLS,
+     .  SIGVCX => tpTab%SIGVCX,
+     .  IATM => tpTab%IATM, COPV => tpTab%COPV)
       IF (IFIRST.EQ.0) THEN
         IFIRST=1
 
@@ -146,4 +153,5 @@ C
       ENDIF
 C
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPTCOP

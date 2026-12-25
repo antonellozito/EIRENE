@@ -85,6 +85,7 @@ C
       USE EIRMOD_PLT2D, ONLY: EIRENE_CHCTRC
       USE EIRMOD_SHEATH, ONLY: EIRENE_SHEATH
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: PR, SG
@@ -107,6 +108,38 @@ C
      .            EIRENE_UPDATE_SPTFLX, EIRENE_UPDATE_SURFACE,
      .            EIRENE_UPSUSR, EIRENE_VECUSR, EIRENE_VELOCS,
      .            EIRENE_LEER, EIRENE_EXIT_OWN
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, E0 => tpTab%E0, NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, IPLS => tpTab%IPLS, ISTRA => tpTab%ISTRA,
+     .  X0 => tpTab%X0, Y0 => tpTab%Y0, Z0 => tpTab%Z0,
+     .  IUNOUT => tpTab%IUNOUT,
+     .  XGENER => tpTab%XGENER, LGPART => tpTab%LGPART,
+     .  IPHOT => tpTab%IPHOT,
+     .  NLTRC => tpTab%NLTRC, IPOLG => tpTab%IPOLG,
+     .  IPOLGN => tpTab%IPOLGN,
+     .  MRSURF => tpTab%MRSURF, NTCELL => tpTab%NTCELL,
+     .  NPCELL => tpTab%NPCELL, MSURFG => tpTab%MSURFG,
+     .  IATM => tpTab%IATM,
+     .  MPSURF => tpTab%MPSURF, ICOL => tpTab%ICOL,
+     .  NINCX => tpTab%NINCX,
+     .  NLEVEL => tpTab%NLEVEL, MSURF => tpTab%MSURF,
+     .  NPANU => tpTab%NPANU,
+     .  IMOL => tpTab%IMOL, IION => tpTab%IION, ISPZ => tpTab%ISPZ,
+     .  NINCZ => tpTab%NINCZ, NINCY => tpTab%NINCY, RPST => tpTab%RPST,
+     .  RSPLST => tpTab%RSPLST, IPST => tpTab%IPST,
+     .  ISPLST => tpTab%ISPLST,
+     .  SPUMP => tpTab%SPUMP, COLFLAG => tpTab%COLFLAG,
+     .  CRTX => tpTab%CRTX,
+     .  CRTY => tpTab%CRTY, CRTZ => tpTab%CRTZ, IMETWL => tpTab%IMETWL,
+     .  NWLMT => tpTab%NWLMT, IWLMT => tpTab%IWLMT,
+     .  WGHTSP => tpTab%WGHTSP,
+     .  WGHTSC => tpTab%WGHTSC, WMINS => tpTab%WMINS,
+     .  ERFPHPHT => tpTab%ERFPHPHT, ERFAAT => tpTab%ERFAAT,
+     .  ERFMML => tpTab%ERFMML, ERFIIO => tpTab%ERFIIO,
+     .  INIV4 => tpTab%INIV4,
+     .  FC1 => tpTab%FC1, FC2 => tpTab%FC2, FC3 => tpTab%FC3)
 C
       IRET = 0
 
@@ -211,6 +244,7 @@ c         FLX=FLXOUT(MSURFG)
         IRET = 0
         RETURN
       ENDIF
+      CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
 C
 C  FLUXES ARE UPDATED HERE IN THE FOLLOWING CASES:
 C
@@ -1585,4 +1619,5 @@ C
       WRITE (iunout,*) 'SPECIES INDEX OUT OF RANGE IN ESCAPE '
       WRITE (iunout,*) 'IMOL, MSURF ',IMOL,MSURF
       CALL EIRENE_EXIT_OWN(1)
+      END ASSOCIATE
       END SUBROUTINE EIRENE_ESCAPE
