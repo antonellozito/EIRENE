@@ -212,6 +212,9 @@ cdr  called from folneut
         IPTYPO=0
       ENDIF
 
+C  mark this cell (private tallies of OpenMP threads)
+      IF (ASSOCIATED(threadScoredV)) threadScoredV(NCELL) = .TRUE.
+
       IF (IMETCL(NCELL) == 0) THEN
         NCLMT = NCLMT+1
         ICLMT(NCLMT) = NCELL

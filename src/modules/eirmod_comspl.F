@@ -30,7 +30,7 @@ cpb             storing not yet followed secondaries needs to be somewhat larger
      R WMINV,    WMINS,     WMINC,     WMINL,     SPLPAR,
      R RNUMB(:), PRMSPL(:)
 
-      REAL(DP), PUBLIC, ALLOCATABLE, SAVE ::
+      REAL(DP), PUBLIC, ALLOCATABLE, SAVE, TARGET ::
      R RSPLST(:,:)
 
       INTEGER, PUBLIC, PARAMETER :: MAXLEVEL=300
@@ -42,7 +42,7 @@ cpb             storing not yet followed secondaries needs to be somewhat larger
      I MAXRAD, MAXPOL, MAXTOR, MAXADD,
      I NODES(:), NSSPL(:)
 
-      INTEGER, PUBLIC, ALLOCATABLE, SAVE ::
+      INTEGER, PUBLIC, ALLOCATABLE, SAVE, TARGET ::
      I ISPLST(:,:)
 
       LOGICAL, PUBLIC, TARGET, ALLOCATABLE, SAVE :: LCMSPL(:)
