@@ -42,7 +42,7 @@ C
      >                         LSPUMP,
      >                         EOTPHT, EOTAT, EOTIO, EOTML,
      >                         POTPHT, POTAT, POTIO, POTML,
-     >                         SPUMP
+     >                         SPUMP, EIRENE_MARK_SURFACE
       USE EIRMOD_CCONA, ONLY: PI2A
       USE EIRMOD_CLOGAU, ONLY: NLMOVIE, NLTRA
       USE EIRMOD_CUPD, ONLY: NNTCLL, X00, X01, Y00, Z00, Z01
@@ -185,6 +185,7 @@ cxpb      IOLD = 0
 cxpb    end select
 
         MSURFG=0
+        CALL EIRENE_MARK_SURFACE(MSURF,MSURFG)
         WGHTSG=WEIGHT
         IND=1
 

@@ -104,6 +104,7 @@ C  MAXWELLIAN (NFLAG=2), WEIGHTED BY SIGMA*VREL (NFLAG=3)
 C  ADDITIONALLY:
 C  USED E.G. FOR VOLUME RECOMBINATION SOURCE (NFLAG=2)
 C
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 
       REAL(DP), INTENT(IN) :: DUMT(3), DUMV(3)
@@ -120,7 +121,18 @@ C
 !$OMP THREADPRIVATE( J, IRL )
 #endif
 
-      SAVE
+      SAVE J, IRL
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, VELX => tpTab%VELX, VELY => tpTab%VELY,
+     .  VELZ => tpTab%VELZ, IPLS => tpTab%IPLS, X0 => tpTab%X0,
+     .  Y0 => tpTab%Y0,
+     .  Z0 => tpTab%Z0, SIGVCX => tpTab%SIGVCX, IUNOUT => tpTab%IUNOUT,
+     .  IATM => tpTab%IATM, IMOL => tpTab%IMOL, IION => tpTab%IION,
+     .  INIV2 => tpTab%INIV2, FG1 => tpTab%FG1, FG2 => tpTab%FG2,
+     .  FG3 => tpTab%FG3, IFLRCX => tpTab%IFLRCX,
+     .  NCMEAN => tpTab%NCMEAN,
+     .  XCMEAN => tpTab%XCMEAN, SGCVMX => tpTab%SGCVMX)
 C
 c initialize arrays for "on the fly" rejection efficiency estimates
 C NFLAG=1 AND NFLAG=3 OPTIONS
@@ -372,6 +384,7 @@ C
       WRITE (iunout,*)
      .  'PARAMETER ERROR IN SUBR. VELOCX. EXIT CALLED'
       CALL EIRENE_EXIT_OWN(1)
+      END ASSOCIATE
       END SUBROUTINE EIRENE_VELOCX
 
 C  the following SUBROUTINE is for reinitialization of EIRENE

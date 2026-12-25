@@ -16,6 +16,7 @@
       use eirmod_cfplk, only : lcart, velpar, vlxpar, vlypar, vlzpar
       use eirmod_openmp
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
       REAL(DP), INTENT(INOUT) :: TL, TF, TT, TS, ZDT1, ZT, ZTST,
      .                           VELS, VELXS, VELYS, VELZS
@@ -25,6 +26,21 @@
       REAL(DP) :: T
       EXTERNAL :: EIRENE_TIMET, EIRENE_LEER, EIRENE_MASAGE,
      .            EIRENE_MASJ4, EIRENE_MASR2
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, VEL => tpTab%VEL,
+     .  NCOU => tpTab%NCOU,
+     .  CLPD => tpTab%CLPD, NUPC => tpTab%NUPC, NRCELL => tpTab%NRCELL,
+     .  VELX => tpTab%VELX, VELY => tpTab%VELY, VELZ => tpTab%VELZ,
+     .  IUNOUT => tpTab%IUNOUT, LGPART => tpTab%LGPART,
+     .  IPOLGN => tpTab%IPOLGN, MRSURF => tpTab%MRSURF,
+     .  NTCELL => tpTab%NTCELL, NPCELL => tpTab%NPCELL,
+     .  NCOUNT => tpTab%NCOUNT, NCOUNP => tpTab%NCOUNP,
+     .  NCELL => tpTab%NCELL,
+     .  NACELL => tpTab%NACELL, ITIME => tpTab%ITIME,
+     .  NPANU => tpTab%NPANU,
+     .  EIRENE_ITHREAD => tpTab%EIRENE_ITHREAD, LCART => tpTab%LCART,
+     .  VLXPAR => tpTab%VLXPAR, VLYPAR => tpTab%VLYPAR,
+     .  VLZPAR => tpTab%VLZPAR, VELPAR => tpTab%VELPAR)
 C
 C  TS:   DISTANCE TO NEXT RADIAL SURFACE OF STANDARD MESH
 C  ZDT1: DISTANCE TRAVELLED IN CURRENT RADIAL CELL
@@ -240,4 +256,5 @@ C
       ZT=TL
       RETURN
 
+      END ASSOCIATE
       END SUBROUTINE EIRENE_TIME_TO_STANDARD_SURFACE

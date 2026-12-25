@@ -14,14 +14,14 @@ C   local, along the trajectory
       PUBLIC :: EIRENE_ALLOC_CFPLK, EIRENE_DEALLOC_CFPLK
 
 cdr  begin threadprivate here
-      REAL(DP), PUBLIC, SAVE ::
+      REAL(DP), PUBLIC, SAVE, TARGET ::
      R E0PAR, VELPAR, VELPER, VLXPAR, VLYPAR, VLZPAR, SIGPAR,
      R BVEC(3),  !dr local B field vector, cartesian
 cdr B field, full transf. tensor (dyadic)
 cdr cart. B field components wrt. par,(0) perp,(1) and dia,(2) components, resp.
      R BX(0:2), BY(0:2), BZ(0:2),
      R TAUE
-      LOGICAL, public, save :: LCART,COLFLAG
+      LOGICAL, PUBLIC, SAVE, TARGET :: LCART,COLFLAG
 
       REAL(DP), PUBLIC, ALLOCATABLE, SAVE :: FNUIAR(:)
 
