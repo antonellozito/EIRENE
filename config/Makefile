@@ -156,8 +156,10 @@ EIRENE_DEFINES += -DOPEN_MPI=${OPEN_MPI}
 endif
 LDLIBS += ${LD_MPI}
 endif
+# -D_OPENMP (SETUP/openmp of SOLPS-ITER) gives _OPENMP the value 1, not the
+# OpenMP version: the preprocessor would leave out the OpenMP 4.5 task loops
 ifdef USE_OPENMP
-EIRENE_DEFINES += ${USE_OPENMP}
+EIRENE_DEFINES += $(filter-out -D_OPENMP,${USE_OPENMP})
 endif
 ifdef USE_IMPGYRO
 EIRENE_DEFINES += ${USE_IMPGYRO}

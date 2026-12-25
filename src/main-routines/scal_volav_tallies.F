@@ -43,7 +43,7 @@ c                or  also: cumulated (flight times/reaction time) [1] to source 
       REAL(DP) :: DEL, DELI, ELEFT, ERIGHT
       INTEGER :: IATM, I, J, IMOL, IION, IPHOT, IPLS, IADV, ICLV,
      .           ISNV, ICPV, IBGV, ISPC, ICL,
-     .           KK, ICO
+     .           KK, ICO, JC
 #if ( defined(G95) || defined(LEGACYCOMP) )
       INTEGER :: JATM, JMOL, JION, JPHOT
 #endif
@@ -53,9 +53,20 @@ C*****VOLUME-AVERAGED TALLIES  220 - 239
 C
 C  ATOMIC PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
-      DO 220 IATM=1,NATMI
-        IF (LOGATM(IATM,ISTR)) THEN
-          DO 221 J=1,NSBOX_TAL
+C  Cells (surfaces) outside, species inside: contiguous in memory. The
+C  blocks of cells are tasks: this routine runs on the master thread
+C  after the reduction of a stratum, and the other threads take tasks
+C  while they wait at the end of the stratum.
+C  Only the cells in which the stratum has scored (scoredCells).
+C  128 tasks: see EIRENE_SCALE_TALLIES.
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IATM)
+#endif
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
+        DO IATM=1,NATMI
+          IF (.NOT.LOGATM(IATM,ISTR)) CYCLE
             IF (LPDENA) PDENA(IATM,J)=PDENA(IATM,J)*ZVOLIN(J)
             IF (LEDENA) EDENA(IATM,J)=EDENA(IATM,J)*ZVOLIN(J)
             IF (LPAAT) THEN
@@ -126,8 +137,12 @@ C
             IF (LVYDENA) VYDENA(IATM,J)=VYDENA(IATM,J)*ZVOLIN(J)
             IF (LVZDENA) VZDENA(IATM,J)=VZDENA(IATM,J)*ZVOLIN(J)
             IF (LRAEL)  RAEL(IATM,J) =RAEL(IATM,J) *ZVOLIW(J)
-  221     CONTINUE
-        ENDIF
+        END DO
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      DO 220 IATM=1,NATMI
         SCLTAL(IATM,1)=1
         SCLTAL(IATM,5)=1
         SCLTAL(IATM,10)=3
@@ -146,9 +161,14 @@ C
 C
 C  MOLECULAR PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
-      DO 222 IMOL=1,NMOLI
-        IF (LOGMOL(IMOL,ISTR)) THEN
-          DO 223 J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IMOL)
+#endif
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
+        DO IMOL=1,NMOLI
+          IF (.NOT.LOGMOL(IMOL,ISTR)) CYCLE
             IF (LPDENM) PDENM(IMOL,J)=PDENM(IMOL,J)*ZVOLIN(J)
             IF (LEDENM) EDENM(IMOL,J)=EDENM(IMOL,J)*ZVOLIN(J)
             IF (LPAML) THEN
@@ -219,8 +239,12 @@ C
             IF (LVYDENM) VYDENM(IMOL,J)=VYDENM(IMOL,J)*ZVOLIN(J)
             IF (LVZDENM) VZDENM(IMOL,J)=VZDENM(IMOL,J)*ZVOLIN(J)
             IF (LRMEL)  RMEL(IMOL,J) =RMEL(IMOL,J) *ZVOLIW(J)
-  223     CONTINUE
-        ENDIF
+        END DO
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      DO 222 IMOL=1,NMOLI
         SCLTAL(IMOL,2)=1
         SCLTAL(IMOL,6)=1
         SCLTAL(IMOL,11)=3
@@ -239,9 +263,14 @@ C
 C
 C  TEST ION PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
-      DO 225 IION=1,NIONI
-        IF (LOGION(IION,ISTR)) THEN
-          DO 226 J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IION)
+#endif
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
+        DO IION=1,NIONI
+          IF (.NOT.LOGION(IION,ISTR)) CYCLE
             IF (LPDENI) PDENI(IION,J)=PDENI(IION,J)*ZVOLIN(J)
             IF (LEDENI) EDENI(IION,J)=EDENI(IION,J)*ZVOLIN(J)
             IF (LPAIO) THEN
@@ -312,8 +341,12 @@ C
             IF (LVYDENI) VYDENI(IION,J)=VYDENI(IION,J)*ZVOLIN(J)
             IF (LVZDENI) VZDENI(IION,J)=VZDENI(IION,J)*ZVOLIN(J)
             IF (LRIEL)  RIEL(IION,J) =RIEL(IION,J)*ZVOLIW(J)
-  226     CONTINUE
-        ENDIF
+        END DO
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      DO 225 IION=1,NIONI
         SCLTAL(IION,3)=1
         SCLTAL(IION,7)=1
         SCLTAL(IION,12)=3
@@ -332,9 +365,14 @@ C
 C
 C  PHOTON PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C
-      DO IPHOT=1,NPHOTI
-        IF (LOGPHOT(IPHOT,ISTR)) THEN
-          DO J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IPHOT)
+#endif
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
+        DO IPHOT=1,NPHOTI
+          IF (.NOT.LOGPHOT(IPHOT,ISTR)) CYCLE
             IF (LPDENPH) PDENPH(IPHOT,J)=PDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LEDENPH) EDENPH(IPHOT,J)=EDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LPAPHT) THEN
@@ -404,8 +442,12 @@ C
             IF (LVXDENPH) VXDENPH(IPHOT,J)=VXDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LVYDENPH) VYDENPH(IPHOT,J)=VYDENPH(IPHOT,J)*ZVOLIN(J)
             IF (LVZDENPH) VZDENPH(IPHOT,J)=VZDENPH(IPHOT,J)*ZVOLIN(J)
-          END DO
-        ENDIF
+        END DO
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      DO IPHOT=1,NPHOTI
         SCLTAL(IPHOT,4)=1
         SCLTAL(IPHOT,8)=1
         SCLTAL(IPHOT,13)=3
@@ -424,9 +466,14 @@ C
 C  BULK ION PARTICLE SPECIES LOOP FOR THE STRATUM ISTRA
 C  ONLY SOURCE RATES, NO DENSITIES
 C
-      DO 227 IPLS=1,NPLSI
-        IF (LOGPLS(IPLS,ISTR)) THEN
-          DO 228 J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IPLS,KK,ICO)
+#endif
+      DO JC=1,numScoredCells
+        J = scoredCells(JC)
+        DO IPLS=1,NPLSI
+          IF (.NOT.LOGPLS(IPLS,ISTR)) CYCLE
             IF (LPAPL) THEN
               IF (NLSPCSCL_ATM) THEN
 #if ( !defined(G95) && !defined(LEGACYCOMP) )
@@ -506,7 +553,13 @@ C
               IF (LMPHPL_VEC) MPHPL_VEC(KK+IPLS,J)=
      .                        MPHPL_VEC(KK+IPLS,J)*ZVOLIW(J)
             ENDDO
-  228     CONTINUE
+        END DO
+      END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
+      DO 227 IPLS=1,NPLSI
+        IF (LOGPLS(IPLS,ISTR)) THEN
           SCLTAL(IPLS,14)=3
           SCLTAL(IPLS,20)=3
           SCLTAL(IPLS,26)=3
@@ -533,33 +586,43 @@ C
         DO 230 IADV=1,NADVI
           IF (IADVE(IADV).EQ.1) THEN
 C  SCALE # PER VOLUME
-            DO 231 J=1,NSBOX_TAL
-              ADDV(IADV,J)=ADDV(IADV,J)*ZVOLIN(J)
-  231       CONTINUE
             SCLTAL(IADV,NTALA)=1
           ELSEIF (IADVE(IADV).EQ.2) THEN
 C  SCALE # PER CELL
-            DO 232 J=1,NSBOX_TAL
-              ADDV(IADV,J)=ADDV(IADV,J)*ZW
-  232       CONTINUE
             SCLTAL(IADV,NTALA)=2
 C  SCALE # AMP/S PER VOLUME
           ELSEIF (IADVE(IADV).EQ.3) THEN
-            DO 233 J=1,NSBOX_TAL
-              ADDV(IADV,J)=ADDV(IADV,J)*ZVOLIW(J)
-  233       CONTINUE
             SCLTAL(IADV,NTALA)=3
 C  SCALE # AMP/S PER CELL
           ELSEIF (IADVE(IADV).EQ.4) THEN
-            DO 234 J=1,NSBOX_TAL
-              ADDV(IADV,J)=ADDV(IADV,J)*ZWW
-  234       CONTINUE
             SCLTAL(IADV,NTALA)=4
           ELSE
 C  DO NOT SCALE AT ALL
             SCLTAL(IADV,NTALA)=0
           ENDIF
   230   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IADV)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
+          DO IADV=1,NADVI
+            SELECT CASE (IADVE(IADV))
+            CASE (1)
+              ADDV(IADV,J)=ADDV(IADV,J)*ZVOLIN(J)
+            CASE (2)
+              ADDV(IADV,J)=ADDV(IADV,J)*ZW
+            CASE (3)
+              ADDV(IADV,J)=ADDV(IADV,J)*ZVOLIW(J)
+            CASE (4)
+              ADDV(IADV,J)=ADDV(IADV,J)*ZWW
+            END SELECT
+          END DO
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 C
 C  ADDITIONAL COLLISION-ESTIMATED TALLIES FOR THE STRATUM ISTRA
@@ -569,33 +632,43 @@ C
         DO 235 ICLV=1,NCLVI
           IF (ICLVE(ICLV).EQ.1) THEN
 C  SCALE # PER VOLUME
-            DO 236 J=1,NSBOX_TAL
-              COLV(ICLV,J)=COLV(ICLV,J)*ZVOLIN(J)
-  236       CONTINUE
             SCLTAL(ICLV,NTALC)=1
           ELSEIF (ICLVE(ICLV).EQ.2) THEN
 C  SCALE # PER CELL
-            DO 237 J=1,NSBOX_TAL
-              COLV(ICLV,J)=COLV(ICLV,J)*ZW
-  237       CONTINUE
             SCLTAL(ICLV,NTALC)=2
           ELSEIF (ICLVE(ICLV).EQ.3) THEN
 C  SCALE # AMP/S PER VOLUME
-            DO 238 J=1,NSBOX_TAL
-              COLV(ICLV,J)=COLV(ICLV,J)*ZVOLIW(J)
-  238       CONTINUE
             SCLTAL(ICLV,NTALC)=3
           ELSEIF (ICLVE(ICLV).EQ.4) THEN
 C  SCALE # AMP/S PER CELL
-            DO 239 J=1,NSBOX_TAL
-              COLV(ICLV,J)=COLV(ICLV,J)*ZWW
-  239       CONTINUE
             SCLTAL(ICLV,NTALC)=4
           ELSE
 C  DO NOT SCALE AT ALL
             SCLTAL(ICLV,NTALC)=0
           ENDIF
   235   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,ICLV)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
+          DO ICLV=1,NCLVI
+            SELECT CASE (ICLVE(ICLV))
+            CASE (1)
+              COLV(ICLV,J)=COLV(ICLV,J)*ZVOLIN(J)
+            CASE (2)
+              COLV(ICLV,J)=COLV(ICLV,J)*ZW
+            CASE (3)
+              COLV(ICLV,J)=COLV(ICLV,J)*ZVOLIW(J)
+            CASE (4)
+              COLV(ICLV,J)=COLV(ICLV,J)*ZWW
+            END SELECT
+          END DO
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 C
 C  ADDITIONAL SNAPSHOT-ESTIMATED TALLIES, FOR THE STRATUM ISTRA
@@ -608,36 +681,45 @@ C
         DO 245 ISNV=1,NSNVI
           IF (ISNVE(ISNV).EQ.1) THEN
 C  SCALE # PER VOLUME
-            DO 246 J=1,NSBOX_TAL
-              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZVOLIN(J)
-  246       CONTINUE
             SCLTAL(ISNV,NTALT)=1
           ELSEIF (ISNVE(ISNV).EQ.2) THEN
 C  SCALE # PER CELL
-            DO 247 J=1,NSBOX_TAL
-              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZW
-  247       CONTINUE
             SCLTAL(ISNV,NTALT)=2
           ELSEIF (ISNVE(ISNV).EQ.3) THEN
 C  SCALE # AMP/S PER VOLUME
-            DO 248 J=1,NSBOX_TAL
-              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZVOLIW(J)
-  248       CONTINUE
             SCLTAL(ISNV,NTALT)=3
           ELSEIF (ISNVE(ISNV).EQ.4) THEN
 C  SCALE # AMP/S PER CELL
-            DO 249 J=1,NSBOX_TAL
-              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZWW
-  249       CONTINUE
             SCLTAL(ISNV,NTALT)=4
           ELSE
 C  DO NOT SCALE AT ALL
-            DO J=1,NSBOX_TAL
-              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT
-            ENDDO
             SCLTAL(ISNV,NTALT)=0
           ENDIF
   245   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,ISNV)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
+          DO ISNV=1,NSNVI
+            SELECT CASE (ISNVE(ISNV))
+            CASE (1)
+              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZVOLIN(J)
+            CASE (2)
+              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZW
+            CASE (3)
+              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZVOLIW(J)
+            CASE (4)
+              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT*ZWW
+            CASE DEFAULT
+              SNAPV(ISNV,J)=SNAPV(ISNV,J)*FACDT
+            END SELECT
+          END DO
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 C
 C  TALLIES FOR FLUID CODE COUPLING FOR THE STRATUM ISTRA
@@ -647,33 +729,43 @@ C
         DO 255 ICPV=1,NCPVI
           IF (ICPVE(ICPV).EQ.1) THEN
 C  SCALE # PER VOLUME
-            DO 256 J=1,NSBOX_TAL
-              COPV(ICPV,J)=COPV(ICPV,J)*ZVOLIN(J)
-  256       CONTINUE
             SCLTAL(ICPV,NTALM)=1
           ELSEIF (ICPVE(ICPV).EQ.2) THEN
 C  SCALE # PER CELL
-            DO 257 J=1,NSBOX_TAL
-              COPV(ICPV,J)=COPV(ICPV,J)*ZW
-  257       CONTINUE
             SCLTAL(ICPV,NTALM)=2
           ELSEIF (ICPVE(ICPV).EQ.3) THEN
 C  SCALE # AMP/S PER VOLUME
-            DO 258 J=1,NSBOX_TAL
-              COPV(ICPV,J)=COPV(ICPV,J)*ZVOLIW(J)
-  258       CONTINUE
             SCLTAL(ICPV,NTALM)=3
           ELSEIF (ICPVE(ICPV).EQ.4) THEN
 C  SCALE # AMP/S PER CELL
-            DO 259 J=1,NSBOX_TAL
-              COPV(ICPV,J)=COPV(ICPV,J)*ZWW
-  259       CONTINUE
             SCLTAL(ICPV,NTALM)=4
           ELSE
 C  DO NOT SCALE AT ALL
             SCLTAL(ICPV,NTALM)=0
           ENDIF
   255   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,ICPV)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
+          DO ICPV=1,NCPVI
+            SELECT CASE (ICPVE(ICPV))
+            CASE (1)
+              COPV(ICPV,J)=COPV(ICPV,J)*ZVOLIN(J)
+            CASE (2)
+              COPV(ICPV,J)=COPV(ICPV,J)*ZW
+            CASE (3)
+              COPV(ICPV,J)=COPV(ICPV,J)*ZVOLIW(J)
+            CASE (4)
+              COPV(ICPV,J)=COPV(ICPV,J)*ZWW
+            END SELECT
+          END DO
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 C
 C  TALLIES FOR ITERATIVE MODE, E.G.: BGK OPTION. STRATUM ISTRA
@@ -683,38 +775,52 @@ C
         DO 265 IBGV=1,NBGVI
           IF (IBGVE(IBGV).EQ.1) THEN
 C  SCALE # PER VOLUME
-            DO 266 J=1,NSBOX_TAL
-              BGKV(IBGV,J)=BGKV(IBGV,J)*ZVOLIN(J)
-  266       CONTINUE
             SCLTAL(IBGV,NTALB)=1
           ELSEIF (IBGVE(IBGV).EQ.2) THEN
 C  SCALE # PER CELL
-            DO 267 J=1,NSBOX_TAL
-              BGKV(IBGV,J)=BGKV(IBGV,J)*ZW
-  267       CONTINUE
             SCLTAL(IBGV,NTALB)=2
           ELSEIF (IBGVE(IBGV).EQ.3) THEN
 C  SCALE # AMP/S PER VOLUME
-            DO 268 J=1,NSBOX_TAL
-              BGKV(IBGV,J)=BGKV(IBGV,J)*ZVOLIW(J)
-  268       CONTINUE
             SCLTAL(IBGV,NTALB)=3
           ELSEIF (IBGVE(IBGV).EQ.4) THEN
 C  SCALE # AMP/S PER CELL
-            DO 269 J=1,NSBOX_TAL
-              BGKV(IBGV,J)=BGKV(IBGV,J)*ZWW
-  269       CONTINUE
             SCLTAL(IBGV,NTALB)=4
           ELSE
 C  DO NOT SCALE AT ALL
             SCLTAL(IBGV,NTALB)=0
           ENDIF
   265   CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128)
+!$OMP& PRIVATE(J,IBGV)
+#endif
+        DO JC=1,numScoredCells
+          J = scoredCells(JC)
+          DO IBGV=1,NBGVI
+            SELECT CASE (IBGVE(IBGV))
+            CASE (1)
+              BGKV(IBGV,J)=BGKV(IBGV,J)*ZVOLIN(J)
+            CASE (2)
+              BGKV(IBGV,J)=BGKV(IBGV,J)*ZW
+            CASE (3)
+              BGKV(IBGV,J)=BGKV(IBGV,J)*ZVOLIW(J)
+            CASE (4)
+              BGKV(IBGV,J)=BGKV(IBGV,J)*ZWW
+            END SELECT
+          END DO
+        END DO
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       END IF
 C
 C  OTHER TALLIES ESTIMATED FROM HISTORIES, NO FIRST (SPECIES) INDEX
 C
-      DO 270 J=1,NSBOX_TAL
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP TASKLOOP DEFAULT(SHARED) NUM_TASKS(128) PRIVATE(J)
+#endif
+      DO 270 JC=1,numScoredCells
+        J = scoredCells(JC)
         IF (LPAEL)  PAEL(J) =PAEL(J) *ZVOLIW(J)
         IF (LEAEL)  EAEL(J) =EAEL(J) *ZVOLIW(J)
         IF (LEAAT)  EAAT(J) =EAAT(J) *ZVOLIW(J)
@@ -748,6 +854,9 @@ C
         IF (LEPIO)  EPIO(J) =EPIO(J) *ZVOLIW(J)
         IF (LEPPHT) EPPHT(J)=EPPHT(J)*ZVOLIW(J)
   270 CONTINUE
+#if ( defined(USE_OPENMP) && !defined(USE_EXT_OPENMP) && ( !defined(_OPENMP) || _OPENMP >= 201511 ) )
+!$OMP END TASKLOOP
+#endif
       SCLTAL(1,9)=3
       SCLTAL(1,15)=3
       SCLTAL(1,21)=3

@@ -96,6 +96,7 @@ C          (BOTH SOURCE (DUE TO C) AND SINK (DUE TO B))
       USE EIRMOD_UPTBGK, ONLY: EIRENE_UPTBGK
       USE EIRMOD_UPTUSR
 
+      USE EIRMOD_TPTAB, ONLY: tpTab
       IMPLICIT NONE
 C
       REAL(DP), INTENT(IN OUT) :: XSTOR2(MSTOR1,MSTOR2,N2ND+N3RD),
@@ -145,6 +146,60 @@ C EI PROCESSES
 #endif
       EXTERNAL :: EIRENE_BFIELD, EIRENE_UPDPHOT, EIRENE_UPTCOP,
      .            EIRENE_VECUSR
+C  thread-private variables through the pointer table (EIRMOD_TPTAB)
+      ASSOCIATE (ITYP => tpTab%ITYP, WEIGHT => tpTab%WEIGHT,
+     .  VEL => tpTab%VEL, NPBGKX => tpTab%NPBGKX,
+     .  IUPDTE => tpTab%IUPDTE,
+     .  NCOU => tpTab%NCOU, CLPD => tpTab%CLPD, E0 => tpTab%E0,
+     .  CNDYNX => tpTab%CNDYNX, NUPC => tpTab%NUPC,
+     .  NRCELL => tpTab%NRCELL,
+     .  NBLCKA => tpTab%NBLCKA, IMETCL => tpTab%IMETCL,
+     .  LEDENX => tpTab%LEDENX, LVXDENX => tpTab%LVXDENX,
+     .  LVYDENX => tpTab%LVYDENX, LVZDENX => tpTab%LVZDENX,
+     .  LPDENX => tpTab%LPDENX, PDENX => tpTab%PDENX,
+     .  NMETOFF => tpTab%NMETOFF, IXSPZ => tpTab%IXSPZ,
+     .  VXDENX => tpTab%VXDENX, VELX => tpTab%VELX,
+     .  VYDENX => tpTab%VYDENX,
+     .  VELY => tpTab%VELY, VZDENX => tpTab%VZDENX, VELZ => tpTab%VELZ,
+     .  SIGTOT => tpTab%SIGTOT, SIGBGK => tpTab%SIGBGK,
+     .  LPXX => tpTab%LPXX,
+     .  LSCX => tpTab%LSCX, NDXX => tpTab%NDXX, NDXXA => tpTab%NDXXA,
+     .  LEXX => tpTab%LEXX, EXX => tpTab%EXX, LGXCX => tpTab%LGXCX,
+     .  LGXEL => tpTab%LGXEL, LGXEI => tpTab%LGXEI,
+     .  LGXPI => tpTab%LGXPI,
+     .  LMXPL_VEC => tpTab%LMXPL_VEC, NCLMT => tpTab%NCLMT,
+     .  ICLMT => tpTab%ICLMT, EDENX => tpTab%EDENX,
+     .  XSTOR => tpTab%XSTOR,
+     .  XSTORV => tpTab%XSTORV, NXPII => tpTab%NXPII,
+     .  IPLS => tpTab%IPLS,
+     .  ISTRA => tpTab%ISTRA, SIGVPI => tpTab%SIGVPI,
+     .  LEXEL => tpTab%LEXEL,
+     .  EXEL => tpTab%EXEL, ESIGPI => tpTab%ESIGPI,
+     .  LRXEL => tpTab%LRXEL,
+     .  RXEL => tpTab%RXEL, LEX => tpTab%LEX, LPXPL => tpTab%LPXPL,
+     .  NTS_PXPLA => tpTab%NTS_PXPLA, LPXEL => tpTab%LPXEL,
+     .  LPXAT => tpTab%LPXAT, NTS_PXATA => tpTab%NTS_PXATA,
+     .  LPXML => tpTab%LPXML, NTS_PXMLA => tpTab%NTS_PXMLA,
+     .  LPXIO => tpTab%LPXIO, NTS_PXIOA => tpTab%NTS_PXIOA,
+     .  LEXAT => tpTab%LEXAT, EXAT => tpTab%EXAT, LEXML => tpTab%LEXML,
+     .  EXML => tpTab%EXML, LEXIO => tpTab%LEXIO, EXIO => tpTab%EXIO,
+     .  LEXPL => tpTab%LEXPL, EXPL => tpTab%EXPL, X0 => tpTab%X0,
+     .  Y0 => tpTab%Y0, Z0 => tpTab%Z0, NXEII => tpTab%NXEII,
+     .  RMASSX => tpTab%RMASSX, SIGVEI => tpTab%SIGVEI,
+     .  MXPL_VEC => tpTab%MXPL_VEC, NXELI => tpTab%NXELI,
+     .  SIGVEL => tpTab%SIGVEL, ESIGEI => tpTab%ESIGEI,
+     .  NXCXI => tpTab%NXCXI,
+     .  SIGVCX => tpTab%SIGVCX, ESIGCX => tpTab%ESIGCX,
+     .  PXEL => tpTab%PXEL,
+     .  ESIGEL => tpTab%ESIGEL)
+
+C  MARK THE CELLS OF THIS TRACK (PRIVATE TALLIES OF OPENMP THREADS)
+      IF (ASSOCIATED(threadScoredV)) THEN
+        DO I=1,NCOU
+          IRDO=NRCELL+NUPC(I)*NR1P2+NBLCKA
+          threadScoredV(NCLTAL(IRDO)) = .TRUE.
+        END DO
+      END IF
 
 C  TAKE CARE OF SCORING OF PHOTONS
 
@@ -1695,6 +1750,7 @@ C
         END IF
    51 CONTINUE
       RETURN
+      END ASSOCIATE
       END SUBROUTINE EIRENE_UPDATE
 
       SUBROUTINE EIRENE_UPDATE_REINIT

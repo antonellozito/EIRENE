@@ -70,6 +70,7 @@ c
 c  Input:  istra, ityp, iphot, iatm, imol, iion, ipls
 c  Output: ixspz, nmetoff, logphot, logatm, logmol, logion
 
+      USE eirmod_tptab, ONLY: eirene_tptab_switch
       implicit none
 
       real(dp) :: tim_spent
@@ -750,6 +751,9 @@ cdr now: allocatable, rather than pointer
          write (iunout,*) ' ITYP = ',ITYP
       end select
 
+c  refresh the pointer table entries re-pointed above (eirmod_tptab);
+c  the early return above leaves all pointers as they are
+      CALL eirene_tptab_switch()
       return
 
       end subroutine eirene_switch_partinfo
