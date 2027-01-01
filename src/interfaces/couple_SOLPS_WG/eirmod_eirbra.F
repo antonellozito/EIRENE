@@ -15,11 +15,11 @@ csw mpi
       public :: eirene_mpisend_eirbra, eirene_mpirecv_eirbra
 csw
 
-      REAL(DP), PUBLIC, ALLOCATABLE, SAVE ::
+      REAL(DP), PUBLIC, ALLOCATABLE, TARGET, SAVE ::
      R SNI(:,:,:), SMO(:,:,:),
      R SEE(:,:),   SEI(:,:,:)
 cdjm Jan2017
-      REAL(DP), PUBLIC, ALLOCATABLE, SAVE ::
+      REAL(DP), PUBLIC, ALLOCATABLE, TARGET, SAVE ::
      R SNE_PAEL(:,:), SNE_PMEL(:,:), SNE_PIEL(:,:),
      R SNA_PAAT(:,:,:), SNA_PMAT(:,:,:),
      R SNA_PIAT(:,:,:), SNA_PAML(:,:,:),
